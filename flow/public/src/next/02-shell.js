@@ -924,7 +924,22 @@
       else if (name === 'growth') { setNav('me'); await growthView(a ? decodeURIComponent(a) : ''); }
       else if (name === 'two') { setNav('today'); await twoView(decodeURIComponent(a || '')); }  // 听两句、答一句 (26-two-lines.js)
       else if (name === 'mix') { setNav('practice'); await mixView(a === 'pair' || a === 'topic' || a === 'exam' || a === 'more' ? a : 'due', b ? decodeURIComponent(b) : ''); }
-      else if (name === 'm' && a) { setNav('today'); await study(decodeURIComponent(a), b || 'listen', sameMaterial); }
+      else if (name === 'm' && a) {
+        setNav('today');
+        const owner = snapOwner();
+        const activeStudy = () => {
+          if (!activeRoute()) return false;
+          // A different tab can switch accounts without changing this page's user or hash.
+          const snap = snapGet();
+          if (owner === snapOwner() && !snapInvalidated() && (!snap || !snap.owner || snap.owner === owner)) return true;
+          view.innerHTML = `<div class="empty"><p role="alert">${zhEn('账号已切换，请刷新页面确认当前账号。', 'Account changed. Reload to confirm the current account.')}</p>
+            <button class="btn" id="reloadStudy">${zhEn('刷新页面', 'Reload page')}</button></div>`;
+          view.querySelector('#reloadStudy').onclick = () => location.reload();
+          return false;
+        };
+        if (!activeStudy()) return;
+        await study(decodeURIComponent(a), b || 'listen', sameMaterial, activeStudy);
+      }
       else if (name === 'graph') { setNav('practice'); await (a ? nodeView(decodeURIComponent(a)) : graphView()); }
       // 查词 (51-lookup.js): #/lookup/<词> (a phone's 分享 brings a passage here too; the page picks the words out of it)
       else if (name === 'lookup') { setNav('cards'); let w = ''; try { w = parts().slice(1).map(x => decodeURIComponent(x)).join('/'); } catch (e) { w = ''; } await lookupView(w); }
@@ -968,9 +983,15 @@
       view.innerHTML = `<div class="empty"><div class="big">⚠︎</div><p>${esc(e.message)}</p><button class="btn" id="retry">重试</button>
         ${kept.length ? `<p class="small">没网时，这些已存到本机的材料还能学：</p><div class="mlist">${kept.map(k => mrow(k, null, '', '')).join('')}</div>` : ''}
         <p class="small"><a class="link" href="#/feedback">反馈这个问题</a></p></div>`;
-      // an older front end than the server's may be what failed: a new version first (04-home-app.js), then the page again
-      document.getElementById('retry').onclick = async ev => { ev.currentTarget.disabled = true; if (!(await retryOrUpdate())) route(); };
-      errorPageUpdate();
+      // A failed material fetch can recover while the version endpoint is still unreachable.
+      const direct = name === 'm' && e.network;
+      document.getElementById('retry').onclick = async ev => {
+        const button = ev.currentTarget;
+        button.disabled = true;
+        if (!direct && await retryOrUpdate()) return;
+        if (activeRoute() && button.isConnected) route();
+      };
+      if (!direct) errorPageUpdate();
     } finally { if (again && activeRoute()) view.removeAttribute('data-busy'); if (activeRoute() && !keepScroll && !sameMaterial && !quiet && !(view.contains(document.activeElement) && isTyping({ target: document.activeElement }))) view.focus({ preventScroll: true }); }  // a box the page put the cursor in keeps it (查词 by ⌘K)
   }
   // How the page changed (the Navigation API where there is one; else a longer history means a link, and a back or a

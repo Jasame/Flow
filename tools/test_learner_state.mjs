@@ -857,3 +857,23 @@ test('a late home or article response cannot restore a snapshot cleared in anoth
     assert.equal(current.snapMaterialGet('b').id, 'b');
   }
 });
+
+test('zero voice allowance is not daily exhaustion, and shared balance is not usage', () => {
+  for (const en of [false, true]) {
+    const e = { window: {}, zhEn: (zh, english) => en ? english : zh };
+    vm.runInNewContext(part('81-me', 'function voiceUsageStatus(', 'let usageTurn'), e);
+    const voice = { enabled: true, remaining: 0, limit: 0, import_limit: 0, import_remaining: 0 };
+    const status = patch => e.voiceUsageStatus({ voice: { ...voice, ...patch } });
+    assert.match(status({}), en ? /No daily voice allowance/ : /未分配每日朗读额度/);
+    assert.match(status({ limit: 100 }), en ? /Personal voice allowance used up/ : /个人朗读额度已用完/);
+    assert.match(status({ limit: 100, remaining: 50 }), en ? /No daily import allowance/ : /未分配每日导入朗读额度/);
+    assert.match(status({ limit: 100, remaining: 50, import_limit: 20 }), en ? /Import allowance used up/ : /导入朗读额度已用完/);
+    assert.match(status({ site_full: true }), en ? /Site voice/ : /全站朗读/);
+    const html = e.voiceUsageHTML({ voice: { ...voice, limit: 100, remaining: 5, used: 95,
+      import_limit: 50, import_remaining: 5, import_used: 0 } });
+    assert.match(html, /5 \/ 50/);
+    assert.match(html, en ? /Used today: 95/ : /今日已用 95/);
+    assert.match(html, en ? /Imports: 0/ : /其中导入 0/);
+    assert.doesNotMatch(e.voiceUsageHTML({ voice }), /undefined|NaN/);
+  }
+});

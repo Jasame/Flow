@@ -45,6 +45,45 @@ class ConsoleAiQuota(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b'{}')
 
+    def test_quota_readback_failure_rolls_back_change_and_logs(self):
+        import console_data
+        voice = '/learner/tts-quota'
+        ai = '/learner/ai-quota'
+        v = dict(id=self.lin, daily=55, imports=22, reason='调整')
+        a = dict(id=self.lin, mode='daily', value=24, reason='调整')
+        for path, data in [(voice, v), (ai, a)]:
+            self.assertEqual(self.call(path, data)[0], 200)
+
+        def snapshot():
+            with app.db() as c:
+                return [list(map(tuple, c.execute('SELECT * FROM ' + table)))
+                        for table in ('tts_quota', 'ai_quota_log', 'flow_admin_log')]
+
+        before = snapshot()
+        with patch.object(console_data, 'ai_quota_view', side_effect=RuntimeError('readback')):
+            for path, data in [(voice, dict(v, daily=88)), (voice, dict(v, daily=None, imports=None)),
+                               (ai, dict(a, value=55)), (ai + '/clear', dict(id=self.lin))]:
+                self.assertEqual(self.call(path, data)[0], 500)
+                self.assertEqual(snapshot(), before)
+        with patch.object(console_data, 'ai_quota_view', return_value={'invalid': object()}):
+            self.assertEqual(self.call(voice, dict(v, daily=88))[0], 400)
+            self.assertEqual(snapshot(), before)
+        result = self.call(f'/learner?id={self.lin}')[1]['ai']['quota']
+        self.assertEqual((result['limit'], result['voice']['limit']), (24, 55))
+
+    def test_quota_does_not_truncate_values_or_turn_invalid_days_into_permanent_limits(self):
+        path = '/learner/ai-quota'
+        change = dict(id=self.lin, mode='daily', value='25', days='7', reason='调整')
+        for bad in ({'value': True}, {'value': 1.9}, {'mode': 'factor', 'value': True},
+                    {'days': 1.9}, {'days': -0.1}, {'days': False}, {'days': []}, {'days': None}):
+            self.assertEqual(self.call(path, dict(change, **bad))[0], 400)
+        self.assertEqual(self.call(path, change)[1]['quota']['limit'], 25)
+
+    def test_quota_rejects_invalid_account_before_lookup(self):
+        for uid in (True, 1.5, 0, -1, 2**63):
+            for path in ('/learner/tts-quota', '/learner/ai-quota', '/learner/ai-quota/clear'):
+                self.assertEqual(self.call(path, dict(id=uid, mode='pause', reason='调整', daily=1, imports=1))[0], 400)
+
     def test_voice_only_accounts_appear_once_and_match_the_drawer(self):
         import tts_service as voice
         with app.db() as c:
