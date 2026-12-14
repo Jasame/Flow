@@ -156,7 +156,7 @@ def feedback_checks(pg, lang):
         if (e.isTrusted && e.target.closest('.wpic-bad')) feedbackClicks++;
       }, true);
     }""")
-    for count, (w, h) in enumerate([(568, 320), (480, 280), (740, 320)], 1):
+    for count, (w, h) in enumerate([(568, 320), (480, 280), (740, 320), (568, 321), (568, 324), (568, 360)], 1):
         pg.set_viewport_size(dict(width=w, height=h))
         pg.wait_for_timeout(250)
         result = pg.evaluate(MEASURE)
@@ -358,4 +358,4 @@ if __name__ == '__main__':
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, six feedback taps and eight grades passed')
+        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, twelve feedback taps and eight grades passed')
