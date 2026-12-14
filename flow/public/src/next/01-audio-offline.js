@@ -318,15 +318,35 @@
     return `${m.base}/${url.split('?')[0].slice(7).replace(/\.mp4$/, '.m4a')}?v=${encodeURIComponent(m.version)}`;
   }
   const mainDown = () => Date.now() - (S.mediaMainDown || 0) < 120000;  // after a failure, the other line for 2 minutes
+  // Include the JSON body in the deadline. A service worker may outlive an abort.
+  async function timingRequest(url, ms) {
+    const controller = new AbortController();
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('no audio timing'));
+        controller.abort();
+      }, ms);
+    });
+    try {
+      const read = fetch(url, { signal: controller.signal }).then(r => {
+        if (!r.ok) throw new Error('no audio timing');
+        return r.json();
+      });
+      return await Promise.race([read, deadline]);
+    } finally { clearTimeout(timer); }
+  }
   async function mediaJSON(url) {
     const alt = mediaAlt(url);
-    if (!(alt && mainDown())) {
-      try { const r = await fetch(url); if (r.ok) return await r.json(); } catch (e) { /* this server did not answer */ }
-      if (!alt) throw new Error('no audio timing');
-      S.mediaMainDown = Date.now();
+    const tryBoth = alt && !mainDown();
+    if (!alt || tryBoth) {
+      try { return await timingRequest(url, alt ? 4000 : 8000); }
+      catch (e) {
+        if (!alt || navigator.onLine === false) throw new Error('no audio timing');
+        S.mediaMainDown = Date.now();
+      }
     }
-    const r = await fetch(alt); if (!r.ok) throw new Error('no audio timing');
-    return r.json();
+    return timingRequest(alt, tryBoth ? 4000 : 8000);
   }
   // Point an <audio> at this server; if it fails, or waits more than 8 s while playing, switch once to the media
   // domain, keeping the position and whether it was playing (a.dataset.want).
