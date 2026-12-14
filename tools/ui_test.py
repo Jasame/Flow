@@ -3752,6 +3752,95 @@ def ielts_home_check(browser):
     ctx.close()
 
 
+class ImportListenFailure(AssertionError):
+    """Only fixed labels and numeric observations may reach the UI report."""
+
+
+def imported_step(pg, errors, path, *, title=None, text=None, csrf=None, previous=None):
+    """Observe only the import and the transition under test. Never replay a failed action."""
+    from urllib.parse import urlsplit, parse_qs
+    from playwright.sync_api import TimeoutError as BrowserTimeout, Error as BrowserError
+
+    if path not in ('direct', 'read', 'after-read'):
+        raise ImportListenFailure('invalid import-listen path')
+    start, first_error = time.monotonic(), len(errors)
+    stage, pid, status = 'import', None, 0
+    requests = failures = material_status = 0
+    target = None
+
+    def material(req):
+        url = urlsplit(req.url)
+        return url.path == '/api/next/material' and pid and pid in parse_qs(url.query).get('id', [])
+
+    def requested(req):
+        nonlocal requests
+        if material(req):
+            requests += 1
+
+    def failed(req):
+        nonlocal failures
+        if material(req):
+            failures += 1
+
+    def response(res):
+        nonlocal material_status
+        if material(res.request):
+            material_status = res.status
+
+    listeners = [('request', requested), ('requestfailed', failed), ('response', response)]
+    for event, handler in listeners:
+        pg.on(event, handler)
+    try:
+        if previous is None:
+            status, pid = pg.evaluate("""async ([title, text, csrf]) => {
+                const r = await fetch('/api/next/import', {method:'POST', headers:{'Content-Type':'application/json',
+                    'X-CSRF-Token':csrf}, body:JSON.stringify({title, text})});
+                const body = await r.json().catch(() => null);
+                return [r.status, body?.id];
+            }""", [title, text, csrf])
+            stage = 'http'
+            if type(status) is not int or not 200 <= status < 300:
+                raise ValueError()
+            stage = 'id'
+            if not isinstance(pid, str) or not re.fullmatch(r'imp-[A-Za-z0-9_-]+', pid):
+                raise ValueError()
+        else:
+            pid, status = previous['id'], previous['status']
+        stage = 'route'
+        target = f"#/m/{pid}/{'read' if path == 'read' else 'listen'}"
+        go(pg, target)
+        if not pg.url.endswith(target):
+            raise ValueError()
+        if path == 'read':
+            stage = 'read-along'
+            pg.wait_for_selector('#readAlong')
+        else:
+            stage = 'mode'
+            pg.wait_for_selector('[data-mode="listen"]')
+            stage = 'click'
+            pg.click('[data-mode="listen"]')
+            stage = 'lines' if path == 'direct' else 'play'
+            pg.wait_for_selector('#view .line.jump' if path == 'direct' else '#playAll')
+        return {'id': pid, 'status': status}
+    except Exception as exc:
+        kind = 'timeout' if isinstance(exc, BrowserTimeout) else 'browser' if isinstance(exc, BrowserError) else 'invalid' if isinstance(exc, ValueError) else 'other'
+        ms = int((time.monotonic() - start) * 1000)
+        same = busy = retry = None
+        try:
+            same = pg.url.endswith(target) if target else None
+            busy = pg.is_visible('#view[data-busy], #view .skeleton, #splash')
+            retry = pg.is_visible('#retry')
+        except Exception:
+            pass
+        raise ImportListenFailure(
+            f'import-listen path={path} stage={stage} error={kind} ms={ms} http={status if type(status) is int else 0} '
+            f'same={same} requests={requests} failed={failures} material={material_status} busy={busy} retry={retry}') from None
+    finally:
+        for event, handler in listeners:
+            pg.remove_listener(event, handler)
+        errors[first_error:] = ['import-listen script error'] * (len(errors) - first_error)
+
+
 def listen_speak_run(pw):
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -3826,9 +3915,7 @@ def listen_speak_run(pw):
             if size == 'phone':  # one size only: every size would cost the CI share its 15 minutes
                 jt = ' '.join(['The market opens at eight in the morning.', 'My neighbour sells fresh bread near the gate.', 'She always saves two warm loaves for me.',
                                'On Sundays the queue reaches the old bridge.', 'We talk about the weather while we wait.', 'Then I walk home before the rain starts.'])
-                ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
-                                 "body: JSON.stringify({title: '早市', text: t})}).then(r => r.json())", [jt, CFG['learners'][learner]['csrf']])
-                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('[data-mode="listen"]'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('#view .line.jump')
+                ji = imported_step(pg, errors, 'direct', title='早市', text=jt, csrf=CFG['learners'][learner]['csrf'])
                 clear_progress(pg); pg.wait_for_timeout(200)
                 NOW = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
                 def point(i, what):  # a spot on screen in line i: its blank (the padding beside the text) or its first word
@@ -3936,9 +4023,8 @@ def listen_speak_run(pw):
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
                                  'Others work on group projects at the long tables.', 'By noon most seats are taken.', 'In the evening it is quiet again.'])
-                imp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
-                                  "body: JSON.stringify({title: '图书馆的一天', text: t})}).then(r => r.json())", [text, CFG['learners'][learner]['csrf']])
-                go(pg, f"#/m/{imp['id']}/read"); pg.wait_for_selector('#readAlong'); pg.wait_for_timeout(300)
+                imp = imported_step(pg, errors, 'read', title='图书馆的一天', text=text, csrf=CFG['learners'][learner]['csrf'])
+                pg.wait_for_timeout(300)
                 pg.click('#readAlong'); pg.wait_for_selector('#reader .sent.now', timeout=5000)
                 pg.wait_for_function("performance.getEntriesByType('resource').some(e => e.name.includes('/audio/own/'))", timeout=8000)
                 got = pg.evaluate("""() => { const r = performance.getEntriesByType('resource').map(e => e.name);
@@ -3992,7 +4078,7 @@ def listen_speak_run(pw):
                 # sentences 伴读 made are the same files (one address book); 暂停 / 继续 goes on in the same sentence, not
                 # from the top; leaving and coming back offers 「从第 N 句继续」 and 从头开始
                 pg.evaluate("window.__speaks = []")
-                go(pg, f"#/m/{imp['id']}/listen"); pg.wait_for_selector('[data-mode="listen"]'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll')
+                imported_step(pg, errors, 'after-read', previous=imp)
                 asked = []
                 on_req = lambda q: asked.append((q.post_data_json or {}).get('text')) if q.url.endswith('/api/next/tts') and q.method == 'POST' else None
                 pg.on('request', on_req)
@@ -9835,6 +9921,8 @@ def main():
         if not ONLY or 'listen-speak' in ONLY:
             try:
                 listen_speak_run(pw)
+            except ImportListenFailure as exc:
+                check('listen-speak', 'run finished', False, str(exc))
             except Exception:
                 print(traceback.format_exc())
                 check('listen-speak', 'run finished', False, traceback.format_exc()[-600:])
