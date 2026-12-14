@@ -239,6 +239,22 @@ class NextServiceTests(unittest.TestCase):
         st = __import__('event_service').state(self.c, 1, 'skill:reading')
         self.assertEqual((st['verified'], st['independent']), (3, 1))  # only the one answered with nothing seen
 
+    def test_check_records_the_help_level_on_the_beta_only(self):
+        # G1's contract batch 1: support is the level (reading the text is the task: 0), kept on the 内测版 only
+        pid = self.pid()
+        qs = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['questions']
+        bodies = [{}, {'assisted': False, 'support': []}, {'assisted': True, 'support': ['lookup']}, {'assisted': True, 'support': ['zh']}]
+        with patch.object(nx, 'phase1', return_value=True):
+            for i, extra in enumerate(bodies[:3]):
+                nx.check(self.c, 1, dict({'pack': pid, 'index': i, 'choice': qs[i]['answer']}, **extra))
+        other = nx.home(self.c, None, 'B2')['today'][1]['id']
+        oq = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (other,)).fetchone()[0])['questions']
+        with patch.object(nx, 'phase1', return_value=False):
+            nx.check(self.c, 1, dict({'pack': other, 'index': 0, 'choice': oq[0]['answer']}, **bodies[3]))
+        got = {r['source']: (r['support'], r['assisted']) for r in self.c.execute("SELECT source, support, assisted FROM learning_events WHERE user_id=1 AND kind='next-check'")}
+        self.assertEqual([got[f"next:{pid}:q{i}"] for i in range(3)], [(0, None), (0, 0), (1, 1)])  # an older page: level 0 (G1 SUP-04), assisted unknown
+        self.assertEqual(got[f"next:{other}:q0"], (None, 1))  # 正式版: no level kept, assisted as before
+
     def test_check_round_out_of_order_replay_and_retake(self):
         pid = self.pid()
         m = nx.material(self.c, 1, pid, offline=True)[0]
@@ -546,6 +562,33 @@ class NextGraphTests(unittest.TestCase):
         self.assertEqual((ev(ids[2])['assisted'], json.loads(ev(ids[2])['details'])['support']), (1, ['hint']))
         nx.node_answer(self.c, 1, {'question': ids[3], 'choice': right[ids[3]], 'assisted': 'no'})  # malformed: not known
         self.assertIsNone(ev(ids[3])['assisted'])
+
+    def test_point_answers_record_the_help_level_of_where_they_were_answered_on_the_beta_only(self):
+        # G1's contract batch 1 (evidence_rules.SURFACE_DEFAULT): a point's page shows its lesson beside the question (1),
+        # 辨析 its 「怎么区分」 (1), a mistake back as another question names its point (1); mix and exam show neither (0)
+        right = {r['id']: r['answer'] for r in self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic'")}
+        ids = sorted(right)[:6]
+        row = lambda q: tuple(self.c.execute("SELECT support, assisted FROM learning_events WHERE user_id=1 AND source LIKE ?", (f"next-node:{q}:%",)).fetchone())
+        froms = [None, 'mix', 'mix-pair', 'review', 'exam']
+        with patch.object(nx, 'phase1', return_value=True):
+            for q, f in zip(ids, froms):
+                r, _ = nx.node_answer(self.c, 1, dict({'question': q, 'choice': right[q], 'assisted': False}, **({'from': f} if f else {})))
+        self.assertEqual([row(q) for q in ids[:5]], [(1, 0), (0, 0), (1, 0), (1, 0), (0, 0)])  # assisted as before: the page's states do not move
+        self.assertEqual(r['status'], 'tried')
+        with patch.object(nx, 'phase1', return_value=False):
+            nx.node_answer(self.c, 1, {'question': ids[5], 'choice': right[ids[5]], 'assisted': False})
+        self.assertEqual(row(ids[5]), (None, 0))  # 正式版: no level kept
+        d = json.loads(self.c.execute("SELECT details FROM learning_events WHERE source LIKE ?", (f"next-node:{ids[2]}:%",)).fetchone()[0])
+        self.assertEqual(d['from'], 'mix-pair')
+
+    def test_once_the_owner_decides_assisted_follows_the_level(self):
+        # G1.md §7 item 1, not yet decided (evidence_rules.ASSISTED_FROM_SUPPORT): then a point's page is not unaided
+        q, a = self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic' ORDER BY id").fetchone()
+        import evidence_rules as ER
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', True), patch.object(nx, 'phase1', return_value=True):
+            r, _ = nx.node_answer(self.c, 1, {'question': q, 'choice': a, 'assisted': False})
+        self.assertEqual(tuple(self.c.execute("SELECT support, assisted FROM learning_events WHERE user_id=1").fetchone()), (1, 1))
+        self.assertNotEqual(r['status'], 'tried')
 
     def test_a_question_whose_answer_came_back_within_a_day_is_not_unaided(self):
         q, a = self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic' ORDER BY id").fetchone()
