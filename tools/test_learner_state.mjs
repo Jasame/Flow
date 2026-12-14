@@ -484,7 +484,7 @@ test('hands-free offers close listening only when heard is the final open step',
     env.renderOne(home);
     const html = env.view.innerHTML;
     for (const tap of ['one-go', 'one-start', 'one-step-listen']) {
-      assert.ok(html.includes('href="#/m/demo/listen" data-tap="' + tap + '"'), tap);
+      assert.ok(html.includes('href="#/m/demo/listen/close" data-tap="' + tap + '"'), tap);
     }
     assert.ok(html.includes(english ? 'Close listening' : '去精听完成'));
     assert.ok(html.includes(english ? 'Play all' : '播放全文'));
@@ -501,6 +501,30 @@ test('hands-free offers close listening only when heard is the final open step',
     line.stage = 'first-week';
     env.renderOne(home);
     assert.doesNotMatch(env.view.innerHTML, /去精听完成|Close listening|data-walk-min/);
+  }
+});
+
+test('close listening deep link keeps the plan step on reload and leaves normal listening preferences alone', () => {
+  const { env, line, steps, go } = todayLine();
+  steps[1].state = 'done';
+  steps[2].state = 'heard';
+  const init = part('21-study-listen', 'const MODES =', 'const stripLabel =');
+  const today = part('15-today-one', 'function renderOne(', 'function oneMoreDayHTML(');
+  assert.doesNotMatch(today, /flow-next-listen-mode/);
+  for (const mode of ['shadow', 'dictate']) {
+    for (const [path, expected] of [['listen/close', 'listen'], ['listen/close', 'listen'], ['listen', mode]]) {
+      env.location.hash = '#/m/demo/' + path;
+      const e = { st: {}, parts: () => env.location.hash.slice(2).split('/'), load: () => mode };
+      vm.runInNewContext(init, e);
+      assert.equal(e.st.mode, expected);
+      env.oneFlowMount();
+      assert.match(env.view.querySelector().innerHTML, /3 \/ 4 · 听/);
+      assert.equal(go(), undefined);
+    }
+  }
+  for (const hash of ['#/m/other/listen/close', '#/m/demo/listen/close/extra', '#/m/demo/read/close']) {
+    env.location.hash = hash;
+    assert.equal(env.flowStepNow(line), null);
   }
 });
 

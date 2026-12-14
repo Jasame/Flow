@@ -10,6 +10,8 @@
     // Bare bookmarks still open Listen. Only this text's comprehension belongs to Read.
     const check = /^(#\/m\/[^/?#]+)\/check$/.exec(h);
     if (check) return L.steps.find(s => s.key === 'read' && oneStepHref(s) === check[1] + '/read') || null;
+    const close = /^(#\/m\/[^/?#]+\/listen)\/close$/.exec(h);
+    if (close) return L.steps.find(s => s.key === 'listen' && s.href === close[1]) || null;
     const target = /^#\/m\/[^/?#]+$/.test(h) ? h + '/listen' : h;
     return L.steps.find(s => oneStepHref(s) === target) || null;
   }
