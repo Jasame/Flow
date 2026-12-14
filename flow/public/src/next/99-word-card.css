@@ -199,3 +199,43 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
     bottom:calc(5px + var(--sab));box-shadow:0 calc(5px + var(--sab)) 0 var(--bg)
   }
 }
+
+/* In very shallow windows put the picture beside the term. Leave the meaning
+   full width and the examples, feedback and sticky controls in reading order. */
+@media (min-width:480px) and (max-height:279px){
+ @supports selector(:has(*)){
+  body.wreview .review.open-card:not(.q):not(.vtest):has(>.picture-pair){
+    display:grid;grid-template-columns:minmax(0,1fr) 128px;align-items:start;gap:2px 0
+  }
+  body.wreview .review.open-card>.picture-pair,body.wreview .review.open-card>.picture-pair>.tr{display:contents}
+  .review.open-card>*:not(.review-term),.picture-pair>.tl,.picture-pair>.tr>*{grid-column:1/-1}
+  .review.open-card>.picture-pair>.tr>.wpic{grid-area:1/2;align-self:center;max-width:100%}
+  body.wreview .review.open-card:has(>.picture-pair) .review-term{flex-wrap:wrap;gap:0 6px}
+  body.wreview .review.open-card:has(>.picture-pair) .wordbig{max-width:100%}
+ }
+}
+
+/* Share the last row with a short count. Long batch/ETA text wraps below. */
+@media (max-height:279px),(max-width:479px) and (max-height:360px){
+  body.wreview .review.open-card:not(.q):not(.vtest):has(.wpic)>.ractions{
+    display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;bottom:calc(4px + var(--sab));
+    padding-top:4px;background:linear-gradient(transparent,var(--bg) 4px)
+  }
+  body.wreview .review.open-card:has(.wpic)>.ractions .choice{flex:1 0 76%}
+  body.wreview .review.open-card:has(.wpic)>.ractions .rfoot{margin-inline:auto;line-height:1.2}
+  /* Release fitWords' inline reserve for the unscaled size, never the glyphs. */
+  body.wreview .review.open-card:has(.wpic) .review-term .wordbig{min-height:0!important}
+}
+@media (max-width:479px) and (max-height:440px){
+  body.wreview .rhead:has(+.open-card>.wpic) .easy-btn{margin-bottom:0}
+  body.wreview .review.open-card:has(>.wpic) .review-term .wordbig:not(.phrase){letter-spacing:-.025em}
+  body.wreview .review.open-card:has(>.wpic) .review-term .ph{line-height:1.2}
+  body.wreview .review.open-card:not(.q)>.review-term:first-child+.wpic{
+    display:grid;grid-template-columns:auto 74px;align-items:center;width:auto;gap:4px
+  }
+  body.wreview .review.open-card:not(.q):not(.vtest):has(>.wpic){gap:2px;padding-top:4px}
+  body.wreview .review.open-card>.wpic .wpic-box{width:clamp(52px,calc(100dvh - 302px),68px)}
+}
+@media (min-width:480px) and (max-width:639px) and (min-height:280px) and (max-height:360px){
+  body.wreview .review.open-card:has(>.picture-pair) .review-term .wordbig:not(.phrase){max-width:90%}
+}
