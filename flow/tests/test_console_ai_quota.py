@@ -65,6 +65,9 @@ class ConsoleAiQuota(unittest.TestCase):
                                (ai, dict(a, value=55)), (ai + '/clear', dict(id=self.lin))]:
                 self.assertEqual(self.call(path, data)[0], 500)
                 self.assertEqual(snapshot(), before)
+        with patch.object(console_data, 'ai_quota_view', return_value={'invalid': object()}):
+            self.assertEqual(self.call(voice, dict(v, daily=88))[0], 400)
+            self.assertEqual(snapshot(), before)
         result = self.call(f'/learner?id={self.lin}')[1]['ai']['quota']
         self.assertEqual((result['limit'], result['voice']['limit']), (24, 55))
 

@@ -26,7 +26,7 @@
   function getJSON(path) {
     return fetch(API + path, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {  // a hash change reads afresh (A1: a stale 邀请码 switch)
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status });
         return j;
       });
     });
@@ -59,9 +59,14 @@
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'xmc' },
       body: JSON.stringify(body)
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status }); return j; }); });
   }
-  function fail(e) { main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p><p class="muted">Flow 服务没有启动管理端口，或 nginx 的 ' + esc(API) + '/ 转发没有配置。</p></div>'; }
+  function fail(e) {
+    if (e.status === 403 || e.status === 401) {
+      main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';
+      return;
+    }
+    main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p><p class="muted">Flow 服务没有启动管理端口，或 nginx 的 ' + esc(API) + '/ 转发没有配置。</p></div>'; }
 
   function bars(options, total, opts) {
     opts = opts || {};
@@ -642,6 +647,12 @@
         after(r, a.username);
       }).catch(function (err) {
         if (!current()) return;
+        if (err.status === 403 || err.status === 401) {
+          closeDrawer();
+          alert('无法修改朗读额度，请重新确认登录状态和管理员权限。');
+          location.reload();
+          return;
+        }
         button.disabled = false;
         if (!err.cancelled) alert('「' + a.username + '」的朗读额度未确认保存，请核对后重试。' + err.message);
       });
@@ -1732,7 +1743,7 @@
   /* ---------- 路由：#tab 或 #tab/参数（#learners/12 打开 12 号学员；#learners/f=disabled 先筛选） ---------- */
   var VIEWS = { overview: overview, learning: learningView, funnel: funnelView, compare: compareView, speed: speedView, survey: surveyStats, responses: responses,
     learners: learnersView, classes: classesView, aiquota: aiQuotaView, invites: invitesView, feedback: feedbackView, content: contentView, books: booksView, extras: extrasView, images: imagesView, lookups: lookupsView, announce: announceView, ai: aiView, tasks: tasksView, tests: testsView, errors: errorsView, log: logView };
-  var ADMIN_TABS = ['responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
+  var ADMIN_TABS = ['aiquota', 'responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
   var GROUP_HOME = { data: 'overview', people: 'learners', content: 'content', ops: 'ai' };
   function route() {
     var h = (location.hash || '#overview').slice(1), cut = h.indexOf('/');

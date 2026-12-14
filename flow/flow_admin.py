@@ -203,6 +203,8 @@ def ai_quota_post(c, path, data, op, who):
         # log_action commits. Build the response first, while changes can still roll back.
         with c:
             quota = cd.ai_quota_view(c, uid)
+            # Match _send before committing, including UTF-8 encoding failures.
+            json.dumps(quota, ensure_ascii=False).encode()
             if action:
                 log_action(c, op, action, co.target(u), detail)
         return {'ok': True, 'quota': quota}, 200

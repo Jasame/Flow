@@ -29,13 +29,13 @@ function fixture() {
   const fetch = (url, options) => new Promise(resolve => {
     calls.push({
       url, body: options.body && JSON.parse(options.body),
-      async reply(data, ok = true) {
-        resolve({ ok, json: async () => data });
+      async reply(data, ok = true, status = ok ? 200 : 500) {
+        resolve({ ok, status, json: async () => data });
         await tick();
       },
     });
   });
-  vm.runInNewContext(source, { document, window, fetch, location: { pathname: '/flow/' }, alert: v => alerts.push(v) });
+  vm.runInNewContext(source, { document, window, fetch, location: { pathname: '/flow/', reload() { fields.reloaded = true; } }, alert: v => alerts.push(v) });
   const detail = (id, daily = 0) => ({
     account: { id, username: 'student' + id }, study: { calendar: [] }, materials: [], exams: [], feedback: [], log: [],
     ai: { days: [], kinds: [], quota: { voice: { override: { daily, imports: null } } } },
@@ -116,4 +116,16 @@ test('a late class response cannot replace a learner in the shared drawer', asyn
     f.submit();
     assert.equal(f.calls[2].body.id, 2);
   }
+});
+
+test('lost quota permission closes the stale form and asks to recheck identity', async () => {
+  const f = fixture();
+  f.openLearner('1');
+  await f.calls[0].reply(f.detail(1));
+  f.submit();
+  await f.calls[1].reply({ error: 'denied' }, false, 403);
+  assert.equal(f.drawer.hidden, true);
+  assert.equal(f.fields.reloaded, true);
+  assert.match(f.alerts[0], /管理员权限/);
+  assert.doesNotMatch(f.alerts[0], /重试/);
 });
