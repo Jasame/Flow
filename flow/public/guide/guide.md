@@ -618,6 +618,8 @@ This page shows your local result. For each question in this round, the first an
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
 - 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。
 - If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
+- 还有记录没上传时，「我的」入口旁会显示一个灰色数字，「我的」页顶部会出现「还有 N 条没上传」。点开能看到是哪几类记录，联网时可以点「现在重试」；上传前，别的设备上看不到这些记录。
+- **Not synced yet** — While some of your work is still waiting to send, a grey number shows by 我的 (Me), and the top of that page says “N not synced yet”. Tap it to see what is waiting and, when online, tap “Try again now”. Your other devices see this work only after it is sent.
 - 断网时页面会提示「现在没网：已存到本机的 N 篇还能学」；页面打不开时，下面也会列出存好的材料，点一篇就能学。
 
 ## 把学会的一句做成卡片

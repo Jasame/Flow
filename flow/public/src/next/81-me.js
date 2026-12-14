@@ -471,7 +471,7 @@
           <span class="me-line">${[untested ? '水平还没测' : lv ? `${esc(lv.label)}（${lv.id}）` : '还没有设置水平', minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设', p.exam && examShort(p.exam)].filter(Boolean).join(' · ')}</span>
           ${st ? `<span class="me-line">${meTotals(st, days)}</span>` : u ? '' : '<span class="me-line">登录后才能保存进度、收藏表达和使用 AI。</span>'}</div>
         ${u ? '' : '<button class="btn primary small" id="lg" type="button">登录 / 注册</button>'}</section>
-      ${u ? '<div id="meTeach"></div>' : ''}
+      ${u ? '<div id="meTeach"></div><div class="me-pending-slot" id="mePendingSlot" hidden></div>' : ''}
       ${u ? sec('进步', `<div class="me-tiles four">${meTile('#/growth', 'trend', '我的进步', st && st.habit ? `达标 ${st.habit.weeks || 0} 周` : '', '', 'me-growth')}${meTile('#/report', 'week', '周报', '最近 7 天', '', 'me-report')}${meTile('#/cards/mistake', 'bookx', '错题本', '', 'meMistakeV', 'me-mistake')}${meTile('#/history', 'clock', '练习记录', '', 'meHistV', 'me-history')}</div>`) : ''}
       ${u ? '</div><div class="me-side">' : ''}
       ${sec('设置', `<div class="glist me-list">${settings.join('')}</div>`)}
@@ -531,6 +531,7 @@
       document.getElementById('meDelete').onclick = deleteAccountSheet;
       document.getElementById('meSwitch').onclick = () => switchSheet(); const swt = document.getElementById('meSwitchTop'); if (swt) swt.onclick = () => switchSheet();
       fillSwitchRow();  // 切换账号 (81-switch.js)
+      pendingShow();  // 还有 N 条没上传 (06-pending.js)
       // 退出登录: only this account; with others remembered here, they are offered (none is opened by itself)
       document.getElementById('out').onclick = e => logoutHere(e.currentTarget, false, true);
       paneSetup(kept);  // a tablet: the column on the right
