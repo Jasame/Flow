@@ -63,7 +63,11 @@
   function tabSplit() {
     const card = view.querySelector('.review.open-card'); if (!card) return;
     const sp = card.querySelector(':scope > .tsplit');
-    const pair = picturePair.matches && !!card.querySelector('.wpic');
+    // Keep the layout hooks in sync when a picture is removed or restored (Safari 15.0).
+    const illustrated = !!card.querySelector('.wpic');
+    card.classList.toggle('illustrated', illustrated);
+    view.querySelector('.rhead')?.classList.toggle('illustrated', illustrated);
+    const pair = picturePair.matches && illustrated;
     const split = TABLET_WIDE.matches || pair;
     if (split && !sp) {
       const parts = [...card.children].filter(x => splitRank(x) >= 0);
