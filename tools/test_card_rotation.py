@@ -253,16 +253,17 @@ def feedback_checks(pg, lang, batch, remaining):
         assert pg.locator('.wordbig').first.inner_text() == LONG['text']
 
 
-def shallow_checks(pg):
-    # A clipped picture or speaker can send its intended tap to a grade instead.
-    # Exercise tall fallback metrics without requiring a particular Linux font package.
-    tall = """
+TALL_IPA = """
       @font-face{font-family:CardTall;src:local("DejaVu Serif"),local("Liberation Serif"),
         local("Times New Roman"),local("Georgia"),local("Noto Serif CJK SC");
         ascent-override:116%;descent-override:29%}
       .review .review-term .ph{font-family:CardTall,serif}
     """
-    for top, bottom, font in [(0, 0, ''), (32, 20, ''), (0, 0, tall)]:
+
+def shallow_checks(pg):
+    # A clipped picture or speaker can send its intended tap to a grade instead.
+    # Exercise tall fallback metrics without requiring a particular Linux font package.
+    for top, bottom, font in [(0, 0, ''), (32, 20, ''), (0, 0, TALL_IPA)]:
         style = pg.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px}}' + font)
         for w, h in [(480, 220), (320, 320)]:
             pg.set_viewport_size(dict(width=w, height=h))
@@ -292,11 +293,14 @@ def layout_checks(pg, lang, defs, pic):
     # A split iPad window reserves the status bar even at phone widths.
     splits = [(480, 280), (320, 320)] if not pic and defs == 'both' else []
     sizes = SIZES + ([(320, 361), (480, 220)] if pic else [])
-    for i, (w, h) in enumerate(sizes + splits):
+    for i, (w, h) in enumerate(sizes + splits + splits[:1]):
         if i == len(sizes):
             pg.add_style_tag(content=':root{--sat:32px}')
             assert pg.evaluate("getComputedStyle(document.body).paddingTop === '32px'")
         pg.set_viewport_size(dict(width=w, height=h))
+        if i == len(sizes) + len(splits):
+            pg.add_style_tag(content=TALL_IPA)
+            pg.evaluate('document.fonts.ready')
         # fitWords runs 120 ms after resize. Test first-screen clearance separately from scroll reach.
         pg.wait_for_timeout(225)
         result = pg.evaluate(MEASURE)
@@ -453,4 +457,4 @@ if __name__ == '__main__':
                                      LONG_READING, batch=40, remaining=9999))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 12} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, twelve speaker taps and fourteen grades passed')
+        print(f'{4 * len(SIZES) + 13} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, twelve speaker taps and fourteen grades passed')

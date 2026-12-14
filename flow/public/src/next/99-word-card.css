@@ -311,7 +311,10 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   body.wreview .review.open-card:not(.illustrated):not(.vtest):not(.q) .review-term .wordbig{min-height:0!important}
 }
 @media (max-width:639px) and (max-height:300px){
-  body.wreview .review.open-card:not(.illustrated) .review-term .ph{align-items:flex-start;line-height:1.2}
+  body.wreview .review.open-card:not(.illustrated) .review-term .ph{
+    align-items:flex-start;line-height:1.2;padding-top:6px
+  }
+  body.wreview .review.open-card:not(.illustrated) .review-term .ph .say-btn{margin-top:-6px}
   html.bar-off body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions{
     display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding-top:0;bottom:var(--sab);background:var(--bg)
   }
