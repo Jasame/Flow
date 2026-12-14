@@ -2920,10 +2920,14 @@ def post(c, uid, path, data):
         at = None
         if data.get('step') == 'listen' and 'at' in data:
             # Same offline window as listening reports, but never credit a bad timestamp to today.
-            from relisten_service import LATE_DAYS
+            from relisten_service import AHEAD, LATE_DAYS
             now, at = time.time(), data['at']
-            if type(at) not in (int, float) or not 0 < at <= now:
-                return {'error': '听力完成时间无效'}, 400
+            if type(at) not in (int, float) or not 0 < at <= now + AHEAD:
+                return {'error': '听力完成时间无效'}
+            if at > now:
+                if datetime.datetime.fromtimestamp(at, TZ).date() != datetime.datetime.fromtimestamp(now, TZ).date():
+                    return {'error': '听力完成时间无效'}, 400
+                at = now  # tolerate a fast device clock without awarding tomorrow's step
             if at < now - LATE_DAYS * 86400:
                 return {'error': '听力完成记录已过期'}, 410
         mark(c, uid, data['pack'], data.get('step'), at=at)

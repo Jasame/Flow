@@ -161,6 +161,19 @@ class NextServiceTests(unittest.TestCase):
             self.assertEqual([tuple(r) for r in rows], [('2026-12-13', yesterday), ('2026-12-14', midnight)])
             self.assertEqual(self.c.execute("SELECT created FROM next_progress WHERE step='listen'").fetchone()[0], yesterday)
 
+    def test_listen_fast_device_clock(self):
+        import relisten_service as rl
+        pid = self.pid()
+        midnight = datetime.datetime(2026, 12, 14, tzinfo=nx.TZ).timestamp()
+        def post(at):
+            return nx.post(self.c, 1, '/api/next/progress', {'pack': pid, 'step': 'listen', 'at': at})[1]
+        with patch('time.time', return_value=midnight - 1):
+            self.assertEqual(post(midnight), 400)
+        with patch('time.time', return_value=midnight):
+            self.assertEqual(post(midnight + rl.AHEAD), 200)
+        for table in ('next_progress', 'next_step_log'):
+            self.assertEqual([r[0] for r in self.c.execute('SELECT created FROM ' + table)], [midnight])
+
     def test_listen_at_bounds_legacy_clients_and_quiz_guard(self):
         import relisten_service as rl
         pid = self.pid()
@@ -170,7 +183,7 @@ class NextServiceTests(unittest.TestCase):
         with patch('time.time', return_value=now):
             def post(**body):
                 return nx.post(self.c, 1, path, {'pack': pid, 'step': 'listen', **body})[1]
-            for bad in [None, True, '123', [], {}, float('nan'), float('inf'), -float('inf'), 0, -1, now + 0.1, now * 1000, 10**400]:
+            for bad in [None, True, '123', [], {}, float('nan'), float('inf'), -float('inf'), 0, -1, now + rl.AHEAD + 1, now * 1000, 10**400]:
                 with self.subTest(at=bad):
                     self.assertEqual(post(at=bad), 400)
             self.assertEqual(post(at=oldest - 1), 410)
