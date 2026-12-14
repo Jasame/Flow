@@ -715,11 +715,141 @@ class Journey(unittest.TestCase):
         self.assertEqual(self.pending, [])
         self.assertFalse(self.errors)
 
+    def test_playing_article_switch_from_me(self):
+        p = self.page
+        article = self.material('imp-a')
+        article['sentences'] = ['Private sentence %d.' % n for n in range(8)]
+        p.route('**/api/next/material?*', lambda r: r.fulfill(json=article))
+        p.add_init_script("""
+          window.said = []; window.atSwitch = null;
+          addEventListener('storage', e => {
+            if (e.key === 'flow-snap-epoch') window.atSwitch = said.length;
+          });
+          speechSynthesis.getVoices = () => [];
+          speechSynthesis.speak = u => {
+            if (!u.text.trim()) return;
+            said.push(u.text);
+            window.speechTimer = setTimeout(() => { u.onstart?.(); u.onend?.(); }, 350);
+          };
+          speechSynthesis.cancel = () => clearTimeout(window.speechTimer);
+        """)
+        self.open('m/imp-a/listen')
+        other = self.context.new_page()
+        other.on('pageerror', lambda e: self.errors.append(str(e)))
+        accounts = [dict(id=7, username='First', current=True), dict(id=8, username='Second', current=False)]
+        other.route('**/api/next/meta', lambda r: r.fulfill(json=dict(levels=[], goals=[], themes=[])))
+        other.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript',
+                    body=JS.replace("id:window.fixtureId || 7", "id:7,username:'First',age:'18+'")))
+        other.route('**/api/account/list', lambda r: r.fulfill(json=dict(items=accounts)))
+        user = dict(id=7, username='First', age='18+', storage='ok', terms='ok', csrf='fixture')
+
+        def switch_account(r):
+            user.update(id=8, username='Second')
+            r.fulfill(json=dict(ok=True, username='Second'))
+
+        other.route('**/api/account/switch', switch_account)
+        other.route('**/api/next/home*', lambda r: r.fulfill(json=dict(session=dict(user=user))))
+        other.goto('https://flow.invalid/#/me')
+        other.locator('#meSwitchTop').click(timeout=2000)
+        p.locator('[data-mode=listen]').click()
+        p.locator('#playAll').click()
+        p.wait_for_function('said.length >= 2', timeout=3000)
+        with other.expect_request('**/api/account/switch') as switch:
+            other.locator('[data-sw="8"]').click()
+        self.assertEqual(switch.value.post_data_json['id'], 8)
+        expect(p.locator('#reloadStudy')).to_be_visible(timeout=1500)
+        other.wait_for_function("JSON.parse(localStorage.getItem('flow-snap'))?.owner === 'u8'", timeout=1500)
+        p.wait_for_timeout(950)
+        self.assertGreaterEqual(p.evaluate('atSwitch'), 2)
+        self.assertEqual(p.evaluate('said.length'), p.evaluate('atSwitch'))
+        expect(p.locator('#playAll')).not_to_be_visible()
+        self.assertNotIn('Private sentence', p.inner_text('body'))
+        self.assertFalse(self.errors)
+
+    def test_open_article_storage_switch(self):
+        self.open_article_switch('storage', 'listen')
+
+    def test_open_article_pageshow_epoch(self):
+        self.open_article_switch('pageshow', 'read')
+
+    def test_open_article_visible_switch(self):
+        self.open_article_switch('visibilitychange', 'listen')
+
+    def open_article_switch(self, event, step):
+        p = self.page
+        calls = []
+
+        def material(r):
+            calls.append(r.request.url)
+            r.fulfill(json=self.material('imp-a'))
+
+        bundle = JS.replace('DATA.ok(); SPLASH.done(); route();', """
+            window.watchStops = () => {
+              window.stopped = [];
+              window.nativeGeneration = () => NATIVE.generation;
+              for (const [name, obj] of Object.entries({LONG,TTS,NAR,CLIP,MIC})) {
+                const stop = obj.stop.bind(obj);
+                obj.stop = (...args) => { stopped.push(name); return stop(...args); };
+              }
+              openSheet('<div id="privateNote">Sample imp-a</div>');
+            };
+            DATA.ok(); SPLASH.done(); route();
+        """)
+        p.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript', body=bundle))
+        p.route('**/api/next/material?*', material)
+        self.open('m/imp-a/' + step)
+        expect(p.locator('.study-head h1')).to_have_text('Sample imp-a')
+        keys = ['flow-next-draft-box-u7:essay', 'flow-next-outbox:u7']
+        saved = p.evaluate("""keys => {
+          watchStops();
+          return keys.map((k,i) => {
+            localStorage.setItem(k, JSON.stringify(i ? [{path:'/api/next/progress'}] : {v:'draft'}));
+            return localStorage.getItem(k);
+          });
+        }""", keys)
+        generation = p.evaluate('nativeGeneration()')
+        if event == 'storage':
+            other = self.context.new_page()
+            other.route('https://flow.invalid/', lambda r: r.fulfill(content_type='text/html', body='<body></body>'))
+            other.goto('https://flow.invalid/')
+            p.evaluate("addEventListener('storage', e => { if (e.key === 'flow-snap') window.sameSeen = true; })")
+            other.evaluate("localStorage.setItem('flow-snap',JSON.stringify({v:1,owner:'u7',mats:{}}))")
+            p.wait_for_function('window.sameSeen')
+            self.assertEqual(p.evaluate('stopped'), [])
+            expect(p.locator('.study-head h1')).to_have_text('Sample imp-a')
+            other.evaluate("localStorage.setItem('flow-snap',JSON.stringify({v:1,owner:'u8',mats:{}}))")
+        else:
+            p.evaluate("""event => {
+              const resume = () => event === 'pageshow'
+                ? window.dispatchEvent(new PageTransitionEvent(event,{persisted:true}))
+                : document.dispatchEvent(new Event(event));
+              localStorage.removeItem('flow-snap');
+              resume();
+              if (!document.querySelector('#pane') || stopped.length) throw Error('missing snapshot blocked');
+              if (event === 'pageshow') localStorage.setItem('flow-snap-epoch',JSON.stringify('next'));
+              else localStorage.setItem('flow-snap',JSON.stringify({v:1,owner:'u8',mats:{}}));
+              resume();
+            }""", event)
+        expect(p.locator('#reloadStudy')).to_be_visible(timeout=1200)
+        self.assertNotIn('Sample imp-a', p.locator('body').inner_text())
+        self.assertFalse(p.locator('#pane,.study-head,#privateNote').count())
+        self.assertGreater(p.evaluate('nativeGeneration()'), generation)
+        self.assertTrue({'LONG', 'TTS', 'NAR', 'CLIP', 'MIC'} <= set(p.evaluate('stopped')))
+        self.assertEqual(saved, p.evaluate('keys=>keys.map(k=>localStorage.getItem(k))', keys))
+        p.evaluate("location.hash='#/m/imp-a/check'")
+        p.wait_for_timeout(120)
+        expect(p.locator('#reloadStudy')).to_be_visible()
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(self.errors)
+
     def test_imported_retry_after_switch(self):
         self.switched_material('before')
 
     def test_imported_retry_switch_during_request(self):
         self.switched_material('during')
+
+    def test_imported_switch_before_late_error(self):
+        self.switched_material('late_error')
 
     def test_imported_retry_switch_without_snapshot(self):
         self.switched_material('epoch')
@@ -745,7 +875,14 @@ class Journey(unittest.TestCase):
             p.click('#retry')
         else:
             self.assertEqual(len(held), 1)
-            held.pop().fulfill(json=self.material('imp-a'))
+            if when == 'late_error':
+                expect(p.locator('#reloadStudy')).to_be_visible(timeout=1200)
+                with p.expect_event('requestfailed', predicate=lambda req: '/api/next/material?' in req.url):
+                    held.pop().abort('internetdisconnected')
+                p.wait_for_timeout(100)
+                self.assertFalse(p.locator('#retry').count())
+            else:
+                held.pop().fulfill(json=self.material('imp-a'))
         expect(p.locator('#view')).to_contain_text('账号已切换', timeout=1500)
         self.assertEqual(held, [])
         self.assertFalse(p.locator('#pane,.study-head').count())
