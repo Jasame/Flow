@@ -2794,3 +2794,10 @@
   - #860 修复英文配图词卡在极矮分屏的评分遮挡（网站其他）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49319724197
+
+### b347 · 2026-12-14 23:47
+- main `01548d4`，构建 `75cd42a`
+- 新合并的 PR（自 b346 起）：
+  - #861 正式版更新记录：离线听力、阅读续答和横屏词卡（内容）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49325917852
