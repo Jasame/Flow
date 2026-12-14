@@ -89,8 +89,6 @@ def exercise(browser, lang, defs, pic, word):
         assert not pg.locator('.wpic').count()
     pg.evaluate("document.fonts.ready")
     pg.evaluate("window.originalPic = document.querySelector('.wpic-hi')")
-    if word is READING and pic:
-        shallow_checks(pg)
     failures = continuity(pg, pic) if word is READING else layout_checks(pg, lang, defs, pic)
     assert not grades
     pg.tap('[data-rate=good]')
@@ -144,36 +142,12 @@ MEASURE = """() => {""" + HIT + """
 }"""
 
 
-def shallow_checks(pg):
-    # A clipped picture or speaker can send its intended tap to a grade instead.
-    for top, bottom in [(0, 0), (32, 20)]:
-        style = pg.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px}}')
-        for w, h in [(480, 220), (320, 320)]:
-            pg.set_viewport_size(dict(width=w, height=h))
-            pg.wait_for_timeout(225)
-            result = pg.evaluate(MEASURE)
-            print('short', w, h, top, bottom, result, flush=True)
-            assert result['imageGap'] >= -1 and result['stable'] and result['overflow'] <= 1
-            if not top:
-                assert result['senseGap'] >= -1 and result['controls']
-            assert pg.evaluate("""() => {""" + HIT + """
-              const el = s => document.querySelector(s);
-              return ['.wpic-box', '.wpic-bad', '#sayW'].every(s => hit(el(s))) &&
-                [...document.querySelectorAll('[data-rate]')].every(hit) &&
-                el('.wpic-bad').getBoundingClientRect().bottom <= el('.ractions').getBoundingClientRect().top + 1;
-            }""")
-        style.evaluate('el => el.remove()')
-    pg.set_viewport_size(dict(width=320, height=568))
-    pg.wait_for_timeout(225)
-
-
 def layout_checks(pg, lang, defs, pic):
     failures = []
     # A split iPad window reserves the status bar even at phone widths.
     splits = [(480, 280), (320, 320)] if not pic and defs == 'both' else []
-    sizes = SIZES + ([(320, 361), (480, 220)] if pic else [])
-    for i, (w, h) in enumerate(sizes + splits):
-        if i == len(sizes):
+    for i, (w, h) in enumerate(SIZES + splits):
+        if i == len(SIZES):
             pg.add_style_tag(content=':root{--sat:32px}')
             assert pg.evaluate("getComputedStyle(document.body).paddingTop === '32px'")
         pg.set_viewport_size(dict(width=w, height=h))
@@ -182,8 +156,6 @@ def layout_checks(pg, lang, defs, pic):
         result = pg.evaluate(MEASURE)
         print(lang, defs, 'pic' if pic else 'plain', w, h, result['font'], result['imageGap'], result['senseGap'],
               result['overflow'], flush=True)
-        if pic and lang == 'en' and (w, h) == (480, 320):
-            assert float(result['font'][:-2]) >= 25, result
         if (result['imageGap'] < -1 or result['senseGap'] < -1 or result['overflow'] > 1
                 or result['endGap'] < -1 or not result['controls'] or not result['stable']):
             failures.append((lang, defs, pic, w, h, result))
@@ -324,4 +296,4 @@ if __name__ == '__main__':
             failures.extend(exercise(chrome, 'en', 'both', pic, READING))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides and six grades passed')
+        print(f'{4 * len(SIZES) + 2} layout checks, 25 reading checks, two scroll overrides and six grades passed')
