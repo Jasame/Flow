@@ -146,6 +146,20 @@ class OfflineTabs(unittest.TestCase):
         self.assertEqual(self.a.inner_text('#keepOff'), '存到本机')
         self.assertEqual(self.a.evaluate("[OFF.has('p'),reads,posted.length]"), [False, 0, 0])
 
+    def test_save_asks_to_keep_storage_once(self):
+        # 存到本机 asks the browser not to reclaim the site's storage (B5 handoff 1215), on the learner's tap only
+        for kept, want in ((False, 1), (True, 0)):
+            self.a.evaluate("""kept => { window.asked = 0; Object.defineProperty(navigator, 'storage', { configurable: true,
+              value: { persisted: () => Promise.resolve(kept), persist: () => { window.asked++; return Promise.resolve(true); } } }); }""", kept)
+            self.a.evaluate('mount()')
+            self.assertEqual(self.a.evaluate('asked'), 0)  # not when the page is only drawn
+            self.a.click('button#keepOff')
+            self.a.evaluate("release(pack('v1'))")
+            self.a.wait_for_function('asked === %d' % want if want else 'true', timeout=2500)
+            self.a.wait_for_timeout(100)
+            self.assertEqual(self.a.evaluate('asked'), want)
+            self.a.evaluate("OFF.clear()")
+
     def test_clear_removes_saved_chip(self):
         self.saved_chip()
         self.a.evaluate('OFF.clear()')
