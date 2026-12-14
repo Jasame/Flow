@@ -59,7 +59,12 @@
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'xmc' },
       body: JSON.stringify(body)
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status }); return j; }); });
+    }).then(function (r) {
+      if (r.ok) return r.json();
+      return r.json().catch(function () { return null; }).then(function (j) {
+        throw Object.assign(new Error((j && j.error) || ('HTTP ' + r.status)), { status: r.status });
+      });
+    });
   }
   function fail(e) {
     if (e.status === 403 || e.status === 401) {
@@ -725,7 +730,10 @@
   }
   var CL = { shown: false };
   function classesView() {
+    var request = CL.request = {};
+    function visible() { return CL.request === request && ST.tab === 'classes'; }
     return getJSON('/classes').then(function (d) {
+      if (!visible()) return;
       var live = d.items.filter(function (x) { return x.active; }).length;
       main.innerHTML =
         '<div class="head-row"><div><h1>班级</h1><p class="muted">学员凭邀请码自愿加入，随时可以退出。老师用老师账号（用下面的老师注册链接注册）登录语流，首页就是「我的班级」：自己建班、看邀请码，只看全班汇总：近 7 天几人在学、全班最常错的 5 个语法点；看不到任何学生的名字、作业和记录。不满 ' + d.min + ' 人的班不显示。</p></div>' +
@@ -757,8 +765,24 @@
       var f = document.getElementById('clF'), err = document.getElementById('clErr');
       f.onsubmit = function (e) {
         e.preventDefault(); err.hidden = true;
-        busy(f.querySelector('button'), postJSON('/class/create', { name: f.name.value.trim(), teacher: f.teacher.value.trim() }).catch(function (x) { err.textContent = x.message; err.hidden = false; throw x; }))
-          .then(function (r) { location.hash = '#classes/' + r.id; classesView(); }, function () { /* shown above */ });
+        var button = f.querySelector('button'), at = location.hash, panel = drawer.currentRequest;
+        if (button.disabled) return;
+        button.disabled = true;
+        postJSON('/class/create', { name: f.name.value.trim(), teacher: f.teacher.value.trim() }).then(function (r) {
+          button.disabled = false;
+          if (!visible() || !f.isConnected) return;
+          if (at !== location.hash || !drawer.hidden || panel !== drawer.currentRequest) {
+            err.textContent = '班级已创建，请刷新列表查看。';
+            err.hidden = false;
+            return;
+          }
+          location.hash = '#classes/' + r.id;
+          classesView();
+        }, function (x) {
+          button.disabled = false;
+          if (!visible() || !f.isConnected || x.cancelled) return;
+          err.textContent = x.message; err.hidden = false;
+        });
       };
       var tf = document.getElementById('tlF'), terr = document.getElementById('tlErr');
       tf.onsubmit = function (e) {
@@ -778,7 +802,7 @@
         tr.onclick = open;
         tr.onkeydown = function (e) { if (e.key === 'Enter') open(); };
       });
-    }).catch(fail);
+    }).catch(function (e) { if (visible()) fail(e); });
   }
   // 老师注册链接 (teacher_service.py): who got one, whether it was used and by which account; an unused one can be revoked.
   var TL = { max: 30 };
@@ -937,23 +961,34 @@
     drawer.querySelector('[data-close]').focus();
     document.getElementById('clCopy').onclick = function (e) { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { e.target.textContent = '已复制'; }, function () { prompt('复制这个链接', link); }); };
     var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
-    var after = function () { if (!current()) return; openClass(d.id); if (CL.shown && ST.tab === 'classes') classesView(); };
+    function change(b, path, data) {
+      if (!current() || b.disabled) return;
+      b.disabled = true;
+      postJSON(path, data).then(function () {
+        if (!current()) return;
+        openClass(d.id);
+        if (CL.shown && ST.tab === 'classes') classesView();
+      }, function (e) {
+        b.disabled = false;
+        if (current() && !e.cancelled) alert('「' + d.name + '」' + e.message);
+      });
+    }
     act('rename', function (b) {
       var v = document.getElementById('clName').value.trim(); if (!v || v === d.name) return;
-      busy(b, postJSON('/class/rename', { id: d.id, name: v })).then(after);
+      change(b, '/class/rename', { id: d.id, name: v });
     });
     act('teacher', function (b) {
       var v = document.getElementById('clTeacher').value.trim(); if (!v) return;
       if (!ask('把「' + d.name + '」的老师换成「' + v + '」？\n\n原来的老师马上看不到这个班的汇总。')) return;
-      busy(b, postJSON('/class/teacher', { id: d.id, teacher: v })).then(after);
+      change(b, '/class/teacher', { id: d.id, teacher: v });
     });
     act('code', function (b) {
       if (!ask('给「' + d.name + '」换一个邀请码？\n\n旧邀请码和旧链接马上作废；已经在班里的人不受影响。')) return;
-      busy(b, postJSON('/class/code', { id: d.id })).then(after);
+      change(b, '/class/code', { id: d.id });
     });
     act('active', function (b) {
       if (d.active && !ask('停用「' + d.name + '」？\n\n之后不能再加入，老师也看不到汇总；班里的人照常学习，可以随时退出。可以重新启用。')) return;
-      busy(b, postJSON('/class/active', { id: d.id, active: !d.active })).then(after);
+      change(b, '/class/active', { id: d.id, active: !d.active });
     });
   }
 

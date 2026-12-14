@@ -30,7 +30,7 @@ function fixture() {
     calls.push({
       url, body: options.body && JSON.parse(options.body),
       async reply(data, ok = true, status = ok ? 200 : 500) {
-        resolve({ ok, status, json: async () => data });
+        resolve({ ok, status, json: async () => { if (data === undefined) throw new SyntaxError(); return data; } });
         await tick();
       },
     });
@@ -118,12 +118,12 @@ test('a late class response cannot replace a learner in the shared drawer', asyn
   }
 });
 
-test('lost quota permission closes the stale form and asks to recheck identity', async () => {
+for (const body of [undefined, {error:'denied'}]) test('lost quota permission (' + (body ? 'JSON' : 'HTML') + ') closes the stale form and asks to recheck identity', async () => {
   const f = fixture();
   f.openLearner('1');
   await f.calls[0].reply(f.detail(1));
   f.submit();
-  await f.calls[1].reply({ error: 'denied' }, false, 403);
+  await f.calls[1].reply(body, false, 403);
   assert.equal(f.drawer.hidden, true);
   assert.equal(f.fields.reloaded, true);
   assert.match(f.alerts[0], /管理员权限/);
