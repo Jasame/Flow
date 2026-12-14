@@ -480,6 +480,7 @@ flow/tests/test_review_summary.py
 flow/tests/test_rewrite_minimal.py
 flow/tests/test_search_route.py
 flow/tests/test_shadow_eval.py
+flow/tests/test_skill_operations.py
 flow/tests/test_slim.py
 flow/tests/test_slow_audio.py
 flow/tests/test_speak_rounds.py

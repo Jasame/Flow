@@ -1864,8 +1864,12 @@ def listen_check(c, uid, data):
         return {'error': '题目或选项不正确'}, 400
     q = qs[i]
     correct = choice == q['answer']
-    if uid:
-        __import__('skills_service').log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'])
+    skills = __import__('skills_service')
+    key = skills.operation(data, 'gist', p['id'], i, choice)
+    if key is False:
+        return {'error': '记录格式不正确'}, 400
+    if uid and not skills.log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'], op=key[0], fp=key[1], evaluator='rule'):
+        return {'error': '这个操作号已经用过'}, 409
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
 
 
