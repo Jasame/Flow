@@ -3961,6 +3961,22 @@ def listen_speak_run(pw):
             pg.click('#toRead'); pg.wait_for_timeout(800)
             said = pg.text_content('#toast') or ''
             check(dev, '跟读: 去读 with nothing played leaves 听 unticked and says why', '听过一半以上' in said and not any('"listen"' in x for x in progress), (said, progress[:2]))
+            # 精听: tapping ▶ is not hearing a sentence — more than half of it has to play
+            go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('[data-say]')
+            progress.clear(); pg.evaluate("document.querySelector('#toast').textContent = ''")
+            pg.evaluate("document.querySelectorAll('[data-say]').forEach(b => b.click()); document.querySelector('#toRead').click()")
+            pg.wait_for_timeout(800)
+            said = pg.text_content('#toast') or ''
+            check(dev, '精听: ▶ tapped on every sentence and left at once is not listening', '听过一半以上' in said and not any('"listen"' in x for x in progress), (said, progress[:2]))
+            go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('[data-say]')
+            n = pg.locator('[data-say]').count()
+            for k in range((n + 1) // 2):
+                pg.locator('[data-say]').nth(k).click()
+                pg.wait_for_function("!document.querySelector('.line.now')", timeout=20000)
+            # 听 is already ticked by the 听写 above, so no request is sent again: what is checked is that nothing is refused
+            pg.evaluate("document.querySelector('#toast').textContent = ''"); pg.click('#toRead'); pg.wait_for_timeout(800)
+            said = pg.text_content('#toast') or ''
+            check(dev, '精听: half the sentences played through counts as listened', '还没打勾' not in said and pg.evaluate('location.hash').endswith('/read'), (n, said, pg.evaluate('location.hash')))
             go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="shadow"]'); pg.wait_for_selector('.line.sh.cur [data-r="0"]')
             pg.click('[data-r="0"]')
             if size == 'phone':  # the first time on a device: why the microphone is asked for, then a fresh tap records
