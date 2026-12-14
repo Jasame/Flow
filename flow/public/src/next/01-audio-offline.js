@@ -1666,10 +1666,14 @@
       return this.write(owner, l);
     },
     jobs: new Map(),
+    // what the last send did, for 还有 N 条没上传's 现在重试 (06-pending.js): sent, and how many the server would not take
+    // any more (rejected, or answers to questions that changed); null until a send has finished
+    last: null, quiet: false,
     flush() {
       const owner = snapOwner();
       if (this.jobs.has(owner)) return this.jobs.get(owner);
       if (!S.user || navigator.onLine === false) return Promise.resolve(0);
+      this.last = null;
       const job = this.sendOnce(owner).finally(() => this.jobs.delete(owner));
       this.jobs.set(owner, job);
       return job;
@@ -1706,7 +1710,7 @@
         if (this.ownerChanged(owner, true)) return 0;
         S.csrf = user.csrf;
       }
-      let sent = 0, rejected = 0, duplicates = 0;
+      let sent = 0, rejected = 0, duplicates = 0, stale = 0;
       const expired = new Set();
       while (owner === snapOwner() && navigator.onLine !== false) {
         const it = this.list(owner)[0];
@@ -1732,7 +1736,7 @@
                 saved.version === version && saved.round === round) {
               save(key, { owner, pack, version, round, expired: true });
             }
-            expired.add(pack);
+            expired.add(pack); stale++;
           } else if (it.path === '/api/next/check' && e.status === 409 &&
                      e.code === 'check_already_answered' && it.body.round_id && it.body.check_version) {
             // The server has a receipt for this exact question. Keep its first score and drain later work.
@@ -1759,8 +1763,10 @@
         if (!removed) break;  // storage full, or undone while in flight
       }
       if (owner === snapOwner()) {
+        this.last = { sent, dropped: rejected + stale };
         if (sent) refreshHome().catch(() => {});
-        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
+        if (this.quiet) { /* 现在重试 in 还有 N 条没上传's sheet says it there (06-pending.js), not again in a toast */ }
+        else if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
         else if (duplicates) toast(zhEn('本轮有重复作答，按最先同步成功的答案计分。', 'Repeat answer. The first answer synced this round counts.'));
         else if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
         else if (sent) toast(`没网时做的 ${sent} 项已同步`);
