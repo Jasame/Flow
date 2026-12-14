@@ -2822,3 +2822,10 @@
   - #864 总账：内测版 b347–b349，数一数补到 12-15（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49395668428
+
+### b351 · 2026-12-15 06:07
+- main `9d9ca40`，构建 `158141e`
+- 新合并的 PR（自 b350 起）：
+  - #865 桌面版：缩放记住上次的值；桥接测试接进 CI（网站其他）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49404703935
