@@ -1,3 +1,3 @@
-dced969c1ce6320098c40e43b482dfeea0a54c42 6056d13639559daa015dbbff9d2c3a80993d73023fb0e6a375725eaab8987162 e2e light ref=build-82b36e4db2a7 tag=b349 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
-# b349 main: Merge pull request #863 from Jasame/codex/public-intro-1215 = build of 82b36e4db2a7
+8dbcd5a06457d708752be6fb71881e8af2f37495 d3cc5177693e5f10329147dd555449324dce871302274efc0bf72ca3ea6445f7 e2e light ref=build-91e70bb7424e tag=b350 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
+# b350 main: Merge pull request #864 from Jasame/ledger-b349 = build of 91e70bb7424e
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
