@@ -1,3 +1,3 @@
-8dbcd5a06457d708752be6fb71881e8af2f37495 d3cc5177693e5f10329147dd555449324dce871302274efc0bf72ca3ea6445f7 e2e light ref=build-91e70bb7424e tag=b350 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
-# b350 main: Merge pull request #864 from Jasame/ledger-b349 = build of 91e70bb7424e
+158141e0968359bc02785ce5de672b371cbdd655 6d9ebd6e1ad3565305e8a963222367dd876b49bc541d544af6083653c73308df e2e light ref=build-9d9ca40d5ced tag=b351 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
+# b351 main: 桌面版：缩放记住上次的值；桥接测试接进 CI (#865) = build of 9d9ca40d5ced
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
