@@ -162,6 +162,25 @@ MEASURE = """() => {""" + HIT + """
 }"""
 
 
+def speaker_edges(pg):
+    # Tap at viewport coordinates, before any locator can scroll the answer.
+    button = pg.locator('#sayW').bounding_box()
+    rail = pg.locator('.ractions').bounding_box()
+    header = pg.locator('.rhead').bounding_box()
+    geometry = (pg.viewport_size, button, rail, header)
+    assert header['y'] >= 32 and button['height'] >= 44 and button['width'] >= 44, geometry
+    assert button['y'] + button['height'] <= rail['y'], geometry
+    pg.evaluate("""() => {
+      window.edgeClicks = 0;
+      document.querySelector('#sayW').addEventListener('click', e => {
+        if (e.isTrusted) edgeClicks++;
+      });
+    }""")
+    for count, inset in enumerate((5, 1), 1):
+        pg.touchscreen.tap(button['x'] + button['width']/2, button['y'] + button['height'] - inset)
+        pg.wait_for_function('n => edgeClicks === n', arg=count)
+
+
 def speaker_checks(pg, lang):
     assert '9999' in pg.inner_text('.rfoot')
     pg.add_style_tag(content=':root{--sat:32px;--sab:20px}')
@@ -171,7 +190,7 @@ def speaker_checks(pg, lang):
         if (e.isTrusted) speakerClicks++;
       });
     }""")
-    for count, (w, h) in enumerate([(480, 220), (320, 280)], 1):
+    for count, (w, h) in enumerate([(480, 220), (320, 280), (320, 301)], 1):
         pg.set_viewport_size(dict(width=w, height=h))
         pg.wait_for_timeout(250)
         pg.evaluate('scrollTo(0,0)')
@@ -186,6 +205,9 @@ def speaker_checks(pg, lang):
         assert gap >= 0
         pg.touchscreen.tap(button['x'] + button['width']/2, button['y'] + button['height']/2)
         pg.wait_for_function("n => speakerClicks === n", arg=count)
+        if (w, h) == (320, 301):
+            pg.wait_for_timeout(250)  # measure the resting 44px box after the center tap
+            speaker_edges(pg)
 
 
 def feedback_checks(pg, lang, batch, remaining):
@@ -258,6 +280,8 @@ def shallow_checks(pg):
                 [...document.querySelectorAll('[data-rate]')].every(hit) &&
                 el('.wpic-bad').getBoundingClientRect().bottom <= el('.ractions').getBoundingClientRect().top + 1;
             }"""), case
+            if top and w == 480:
+                speaker_edges(pg)
         style.evaluate('el => el.remove()')
     pg.set_viewport_size(dict(width=320, height=568))
     pg.wait_for_timeout(225)
@@ -429,4 +453,4 @@ if __name__ == '__main__':
                                      LONG_READING, batch=40, remaining=9999))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 12} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, four speaker taps and fourteen grades passed')
+        print(f'{4 * len(SIZES) + 12} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, twelve speaker taps and fourteen grades passed')
