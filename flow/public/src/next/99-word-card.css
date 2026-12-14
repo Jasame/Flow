@@ -272,8 +272,12 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
     grid-column:1/-1;justify-self:center;min-height:0!important
   }
   body.wreview .review.open-card.illustrated .ph{
-    grid-area:2/1;align-self:start;align-items:flex-start;word-break:break-all
+    grid-area:2/1;align-self:start;align-items:flex-start;word-break:break-all;
+    /* Tall fallback glyphs can extend above the IPA line box. Keep the
+       speaker at its original height so it stays clear of sticky grades. */
+    padding-top:6px
   }
+  body.wreview .review.open-card.illustrated .ph .say-btn{margin-top:-6px}
   body.wreview .review.open-card.illustrated>.review-term:first-child+.wpic{align-self:start}
   body.wreview .review.open-card.illustrated>.review-term:first-child+.wpic+.mean-a{
     grid-column:1/-1;grid-row:auto

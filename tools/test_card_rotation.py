@@ -136,18 +136,27 @@ MEASURE = """() => {""" + HIT + """
     r.left >= 0 && r.right <= say.left + 1 && r.bottom <= rail.top &&
     (r.left >= letters.right - 1 || r.top >= letters.bottom - 1));
   const grades = [...document.querySelectorAll('[data-rate]')];
+  const rect = r => [r.left, r.top, r.right, r.bottom].map(n => Math.round(n * 100) / 100);
+  const startHits = grades.map(hit);
+  const speakerHit = hit(q('#sayW'));
+  const headerBottom = box(q('.rhead')).bottom;
   const result = {
     font: getComputedStyle(word).fontSize,
     overflow: Math.max(word.scrollWidth-word.clientWidth, document.documentElement.scrollWidth-innerWidth),
     imageGap: pic ? rail.top-box(pic).bottom : 0,
     senseGap: rail.top-first.bottom,
     stable: originalPic === q('.wpic-hi') && (!originalPic || originalPic.naturalWidth > 0),
-    controls: separate && first.height > 0 && first.top >= box(q('.rhead')).bottom && hit(q('#sayW')) &&
-      grades.length === 3 && grades.every(hit)
+    controls: separate && first.height > 0 && first.top >= headerBottom && speakerHit &&
+      grades.length === 3 && startHits.every(Boolean)
   };
   scrollTo(0,document.documentElement.scrollHeight);
   result.endGap = box(q('.ractions')).top-box(q('.def-en')).bottom;
-  result.controls &&= grades.every(hit);
+  const endHits = grades.map(hit);
+  result.controls &&= endHits.every(Boolean);
+  if (!result.controls || result.senseGap < -1) {
+    result.geometry = {headerBottom, railTop:rail.top, word:rect(letters), ipa:pronunciation.map(rect),
+      separate:!!separate, sense:rect(first), speaker:rect(say), speakerHit, startHits, endHits};
+  }
   scrollTo(0,0);
   return result;
 }"""
@@ -224,22 +233,31 @@ def feedback_checks(pg, lang, batch, remaining):
 
 def shallow_checks(pg):
     # A clipped picture or speaker can send its intended tap to a grade instead.
-    for top, bottom in [(0, 0), (32, 20)]:
-        style = pg.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px}}')
+    # Exercise tall fallback metrics without requiring a particular Linux font package.
+    tall = """
+      @font-face{font-family:CardTall;src:local("DejaVu Serif"),local("Liberation Serif"),
+        local("Times New Roman"),local("Georgia"),local("Noto Serif CJK SC");
+        ascent-override:116%;descent-override:29%}
+      .review .review-term .ph{font-family:CardTall,serif}
+    """
+    for top, bottom, font in [(0, 0, ''), (32, 20, ''), (0, 0, tall)]:
+        style = pg.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px}}' + font)
         for w, h in [(480, 220), (320, 320)]:
             pg.set_viewport_size(dict(width=w, height=h))
+            pg.evaluate('document.fonts.ready')
             pg.wait_for_timeout(225)
             result = pg.evaluate(MEASURE)
-            print('short', w, h, top, bottom, result, flush=True)
-            assert result['imageGap'] >= -1 and result['stable'] and result['overflow'] <= 1
+            case = (w, h, top, bottom, 'tall' if font else 'default', result)
+            print('short', *case, flush=True)
+            assert result['imageGap'] >= -1 and result['stable'] and result['overflow'] <= 1, case
             if not top:
-                assert result['senseGap'] >= -1 and result['controls']
+                assert result['senseGap'] >= -1 and result['controls'], case
             assert pg.evaluate("""() => {""" + HIT + """
               const el = s => document.querySelector(s);
               return ['.wpic-box', '.wpic-bad', '#sayW'].every(s => hit(el(s))) &&
                 [...document.querySelectorAll('[data-rate]')].every(hit) &&
                 el('.wpic-bad').getBoundingClientRect().bottom <= el('.ractions').getBoundingClientRect().top + 1;
-            }""")
+            }"""), case
         style.evaluate('el => el.remove()')
     pg.set_viewport_size(dict(width=320, height=568))
     pg.wait_for_timeout(225)
@@ -411,4 +429,4 @@ if __name__ == '__main__':
                                      LONG_READING, batch=40, remaining=9999))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, four speaker taps and fourteen grades passed')
+        print(f'{4 * len(SIZES) + 12} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, four speaker taps and fourteen grades passed')
