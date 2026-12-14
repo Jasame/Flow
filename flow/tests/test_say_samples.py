@@ -1,6 +1,7 @@
 """「这句话用英语怎么说」 samples (corpus_data/say_samples.json, B4): each intent asks one question and offers senses;
 each sense gives one line to say, a next line, other acceptable lines and literal translations to avoid; its practice
-scenes never show the target line, and keep the communicative goal and the target apart; every line has a recording."""
+scenes never show the target line, and keep the communicative goal and the target apart; every line has a recording.
+Field names agreed with B2 (P04): the learning unit is say:<intent id>/<sense id>, with rev; practice ids tell seen scenes from new ones."""
 import json, re, sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,18 +20,25 @@ class SaySampleTests(unittest.TestCase):
         self.d = json.loads(DATA.read_text(encoding='utf-8'))
 
     def test_shape(self):
+        self.assertRegex(self.d['version'], r'^\d{4}-\d{2}-\d{2}$')
         intents = self.d['intents']
         self.assertTrue(intents)
         self.assertEqual(len({i['id'] for i in intents}), len(intents))
         for it in intents:
-            self.assertTrue(re.fullmatch(r'say-[a-z-]+', it['id']) and HAN.search(it['zh']) and it['ask'], it['id'])
+            self.assertTrue(re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', it['id']) and HAN.search(it['zh']) and it['ask'], it['id'])
             self.assertTrue(2 <= len(it['senses']) <= 6, it['id'])
             self.assertEqual(len({s['id'] for s in it['senses']}), len(it['senses']), it['id'])
             for s in it['senses']:
+                self.assertTrue(re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', s['id']), s['id'])
+                self.assertTrue(isinstance(s['rev'], int) and s['rev'] >= 1, s['id'])  # evidence records the rev it was earned on
                 self.assertTrue(s['label'] and s['say'] and s['next'] and s['register'], s['id'])
+                self.assertFalse({low(a) for a in s['also_ok']} & {low(x['text']) for x in s['avoid']}, s['id'])  # a line is either fine or not
                 self.assertTrue(s['also_ok'] and all(a and low(a) != low(s['say']) for a in s['also_ok']), s['id'])
                 self.assertTrue(all(x['text'] and x['why'] for x in s['avoid']), s['id'])
                 self.assertTrue(s['practice'], s['id'])
+                ids = [p['id'] for p in s['practice']]
+                self.assertEqual(len(ids), len(set(ids)), s['id'])
+                self.assertTrue(all(p.get('mode', 'speak') in ('speak', 'type', 'listen') for p in s['practice']), s['id'])
 
     def test_practice_never_shows_the_target(self):
         for it in self.d['intents']:
@@ -40,7 +48,7 @@ class SaySampleTests(unittest.TestCase):
                     shown = low(p['scene_zh'] + ' ' + p.get('other_en', '') + ' ' + p['goal_zh'] + ' ' + ' '.join(p['success']))
                     self.assertNotIn(low(p['target']), shown, (s['id'], p['scene_zh']))
                     self.assertNotIn(low(s['say']), shown, (s['id'], p['scene_zh']))
-                    if p.get('mode') != 'text':
+                    if p.get('mode', 'speak') != 'type':
                         self.assertTrue(p['other_en'], (s['id'], p['scene_zh']))
 
     def test_every_line_has_a_recording(self):

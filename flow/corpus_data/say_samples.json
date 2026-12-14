@@ -1,14 +1,16 @@
 {
- "notice": "「这句话用英语怎么说」的编辑审定样例（B4；不调用模型；AI 辅助编写）。intent 是一句想说的中文，ask 是先问的问题，sense 是一种意思：say 先给的一句、next 可选的下一句、also_ok 也算对的说法、avoid 常见直译错误、practice 新场景练习（第一项当天练，其余 7–13 天后换场景复测；练习里不出现目标英文，success 是沟通目标，target 是目标表达，两件事分开记）。保存时只存义项和表达，不存用户原话。clips：say 和 next 的录音 id，录音在 /audio/<声音>/<id>.m4a。",
+ "version": "2026-12-15",
+ "notice": "「这句话用英语怎么说」的编辑审定样例（B4；不调用模型；AI 辅助编写）。intent 是一句想说的中文，ask 是先问的问题，sense 是一种意思：say 先给的一句、next 可选的下一句、also_ok 也算对的说法、avoid 常见直译错误、rev 版本（say 或 also_ok 改动时加 1）、practice 新场景练习（id 义项内唯一；mode 是 speak / type / listen，缺省 speak）（第一项当天练，其余 7–13 天后换场景复测；练习里不出现目标英文，success 是沟通目标，target 是目标表达，两件事分开记）。保存时只存义项和表达，不存用户原话。clips：say 和 next 的录音 id，录音在 /audio/<声音>/<id>.m4a。",
  "intents": [
   {
-   "id": "say-didnt-react",
+   "id": "didnt-react",
    "zh": "我刚才没反应过来",
    "ask": "你当时遇到了什么？",
    "senses": [
     {
      "id": "didnt-catch",
      "label": "没听清对方的话",
+     "rev": 1,
      "say": "I didn't catch that.",
      "next": "Could you say it again?",
      "also_ok": [
@@ -25,6 +27,7 @@
      "register": "日常、工作都可以",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "车站广播报了检票口，你没听清，问旁边的工作人员。",
        "other_en": "Your train leaves from gate fourteen.",
        "goal_zh": "请对方再说一遍，并确认检票口号码",
@@ -36,6 +39,7 @@
        "note": "说 “Sorry, which gate was that?” 也完成了沟通目标；目标表达没出现，单独记。"
       },
       {
+       "id": "p2",
        "scene_zh": "电话那头信号不好，快递员报了一个取件码，你只听到一半。",
        "other_en": "Your pickup code is four-seven-two-nine.",
        "goal_zh": "请对方再说一遍，并确认取件码",
@@ -46,6 +50,7 @@
        "target": "I didn't catch that."
       },
       {
+       "id": "p3",
        "scene_zh": "外教上课时说了一个你没听清的作业截止日期。",
        "other_en": "The essay's due on the twenty-third.",
        "goal_zh": "确认截止日期",
@@ -60,6 +65,7 @@
     {
      "id": "need-a-second",
      "label": "听清了，需要时间理解",
+     "rev": 1,
      "say": "It took me a second to process that.",
      "next": "Could we go over the last part?",
      "also_ok": [
@@ -75,6 +81,7 @@
      "register": "日常、工作都可以，偏口语",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "同事一口气讲完新的报销流程，你需要一点时间消化，想请对方再讲一下最后一步。",
        "other_en": "So that's it. Any questions?",
        "goal_zh": "说明你需要一点时间，并请对方重讲最后一步",
@@ -85,6 +92,7 @@
        "target": "It took me a second to process that."
       },
       {
+       "id": "p2",
        "scene_zh": "朋友一口气讲完周末的出行安排，换乘有好几次，你想慢慢理一下。",
        "other_en": "So we take the bus, then the ferry, then walk to the hostel.",
        "goal_zh": "说明你需要一点时间理清，并请对方再说一遍换乘顺序",
@@ -99,6 +107,7 @@
     {
      "id": "didnt-realise",
      "label": "当时没意识到这件事",
+     "rev": 1,
      "say": "I didn't realise it at the time.",
      "next": "It makes sense now.",
      "also_ok": [
@@ -114,6 +123,7 @@
      "register": "日常",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "朋友说上周聚会那次其实是在暗示你帮忙，你当时完全没听出来。",
        "other_en": "I was hinting that I needed help with the move!",
        "goal_zh": "说明你当时没意识到，现在明白了",
@@ -124,6 +134,7 @@
        "target": "I didn't realise it at the time."
       },
       {
+       "id": "p2",
        "scene_zh": "同学提醒你，上次小组作业里你用的那张图其实是另一位组员画的。",
        "other_en": "That chart you used was actually Mia's.",
        "goal_zh": "说明你当时没注意到，并表示会说明或道歉",
@@ -134,6 +145,7 @@
        "target": "I didn't realise it at the time."
       },
       {
+       "id": "p3",
        "scene_zh": "房东说你上个月忘了交水费，你一直以为已经自动扣了。",
        "other_en": "You haven't paid last month's water bill.",
        "goal_zh": "说明你当时没意识到，问怎么补交",
@@ -148,6 +160,7 @@
     {
      "id": "caught-off-guard",
      "label": "突然被问到，没准备好",
+     "rev": 1,
      "say": "I was caught off guard.",
      "next": "Let me think for a moment.",
      "also_ok": [
@@ -163,6 +176,7 @@
      "register": "日常、工作都可以",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "开会时经理突然问你下季度的预算，你完全没准备。",
        "other_en": "What do you think the budget should be next quarter?",
        "goal_zh": "说明你没准备好，争取一点时间或答应会后回复",
@@ -173,6 +187,7 @@
        "target": "I was caught off guard."
       },
       {
+       "id": "p2",
        "scene_zh": "面试官突然问你最大的缺点是什么。",
        "other_en": "What would you say is your biggest weakness?",
        "goal_zh": "承认有点突然，争取几秒钟，然后开始回答",
@@ -183,6 +198,7 @@
        "target": "I was caught off guard."
       },
       {
+       "id": "p3",
        "scene_zh": "朋友当着大家的面问你什么时候请客。",
        "other_en": "So, when are you treating us to dinner?",
        "goal_zh": "轻松地化解，给个大致答复",
@@ -197,13 +213,14 @@
    ]
   },
   {
-   "id": "say-put-on-hold",
+   "id": "put-on-hold",
    "zh": "这个事情先放一放",
    "ask": "你想先放一放，是因为？",
    "senses": [
     {
      "id": "later",
      "label": "现在不讨论，之后再说",
+     "rev": 1,
      "say": "Let's put this on hold for now.",
      "next": "We can come back to it next week.",
      "also_ok": [
@@ -223,6 +240,7 @@
      "register": "工作",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "会议快超时了，同事又提起一个复杂的新话题。",
        "other_en": "Oh, and we still need to decide on the new logo.",
        "goal_zh": "提议今天先不讨论，改天再说",
@@ -233,6 +251,7 @@
        "target": "Let's put this on hold for now."
       },
       {
+       "id": "p2",
        "scene_zh": "小组讨论时，有人想马上定海报的颜色，但大家还没定主题。",
        "other_en": "Should we pick the poster colours now?",
        "goal_zh": "提议先放一放，主题定了再说",
@@ -243,6 +262,7 @@
        "target": "Let's put this on hold for now."
       },
       {
+       "id": "p3",
        "scene_zh": "家庭群里，亲戚问你明年的打算，你想换个时间再聊。",
        "other_en": "So what are your plans for next year?",
        "goal_zh": "礼貌地提议之后再聊",
@@ -257,6 +277,7 @@
     {
      "id": "wait-and-see",
      "label": "先不定，看情况再说",
+     "rev": 1,
      "say": "Let's play it by ear.",
      "next": "We'll decide when we know more.",
      "also_ok": [
@@ -273,6 +294,7 @@
      "note": "如果对方需要一个确定的答复（比如今天必须订票），这句就不合适，要直接说清楚。",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "周末天气说不准，朋友问要不要现在就订露营地。",
        "other_en": "Should I book the campsite now?",
        "goal_zh": "说明先不订，看天气再决定",
@@ -283,6 +305,7 @@
        "target": "Let's play it by ear."
       },
       {
+       "id": "p2",
        "scene_zh": "同事问下周的户外团建要不要改成室内，天气预报还不准。",
        "other_en": "Should we move the team event indoors?",
        "goal_zh": "说明先不定，等天气预报准一点再决定",
@@ -293,6 +316,7 @@
        "target": "Let's play it by ear."
       },
       {
+       "id": "p3",
        "scene_zh": "朋友问你们旅行第二天去哪儿，你想到了再说。",
        "other_en": "What are we doing on the second day?",
        "goal_zh": "说明到时候看情况",
@@ -307,6 +331,7 @@
     {
      "id": "more-urgent",
      "label": "有更急的事要先做",
+     "rev": 1,
      "say": "That can wait. Let's focus on the deadline first.",
      "next": "We'll get to it after that.",
      "also_ok": [
@@ -322,6 +347,7 @@
      "register": "工作",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "明天要交报告，同事却来问你下个月团建的安排。",
        "other_en": "Have you had any thoughts about the team trip next month?",
        "goal_zh": "说明这件事不急，先处理报告",
@@ -332,6 +358,7 @@
        "target": "That can wait."
       },
       {
+       "id": "p2",
        "scene_zh": "考试前一天，室友问你要不要现在去看新开的店。",
        "other_en": "Want to check out that new café now?",
        "goal_zh": "说明这事不急，先复习",
@@ -342,6 +369,7 @@
        "target": "That can wait."
       },
       {
+       "id": "p3",
        "scene_zh": "你在赶一个客户的紧急修改，同事来问你下周的会议室怎么订。",
        "other_en": "How should we book the meeting room for next week?",
        "goal_zh": "说明不急，先把客户的事做完",
@@ -356,6 +384,7 @@
     {
      "id": "not-now",
      "label": "心里不舒服，暂时不想谈",
+     "rev": 1,
      "say": "I'd rather not get into that right now.",
      "next": "Can we talk about it later?",
      "also_ok": [
@@ -371,6 +400,7 @@
      "register": "日常，语气礼貌",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "朋友在饭桌上问起你刚结束的一段不愉快的实习。",
        "other_en": "So, how did the internship end?",
        "goal_zh": "礼貌地表示现在不想谈",
@@ -381,6 +411,7 @@
        "target": "I'd rather not get into that right now."
       },
       {
+       "id": "p2",
        "scene_zh": "同事午饭时问你为什么上次没升职。",
        "other_en": "Why didn't you get the promotion, by the way?",
        "goal_zh": "礼貌地表示现在不想谈",
@@ -395,13 +426,14 @@
    ]
   },
   {
-   "id": "say-reply-when-free",
+   "id": "reply-when-free",
    "zh": "你方便的时候回复我就行",
    "ask": "你希望对方什么时候回复？",
    "senses": [
     {
      "id": "no-rush",
      "label": "完全不急",
+     "rev": 1,
      "say": "No rush. Just get back to me when you can.",
      "next": "Whenever suits you is fine.",
      "also_ok": [
@@ -417,6 +449,7 @@
      "register": "日常、工作都可以",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "你发消息问朋友借一本书，不急着用。",
        "other_en": "Sure, let me check if I still have it.",
        "goal_zh": "告诉对方不急，有空再回",
@@ -427,6 +460,7 @@
        "target": "No rush."
       },
       {
+       "id": "p2",
        "scene_zh": "你请同事帮你看一下简历，不急。",
        "other_en": "Sure, send it over.",
        "goal_zh": "告诉对方不急，有空再看",
@@ -437,6 +471,7 @@
        "target": "No rush."
       },
       {
+       "id": "p3",
        "scene_zh": "你在社交软件上问一个久不联系的老同学一件小事。",
        "other_en": "Hey! Long time no see.",
        "goal_zh": "说明不急，对方有空再回",
@@ -451,6 +486,7 @@
     {
      "id": "soft-deadline",
      "label": "不急，但有个大致期限",
+     "rev": 1,
      "say": "Could you get back to me by Friday, if possible?",
      "next": "Thanks, that would be really helpful.",
      "also_ok": [
@@ -466,6 +502,7 @@
      "register": "工作",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "你请老师看一下你的申请材料，周五前要交。",
        "other_en": "I'm quite busy this week, but I'll take a look.",
        "goal_zh": "礼貌地说出期限",
@@ -476,6 +513,7 @@
        "target": "Could you get back to me by Friday, if possible?"
       },
       {
+       "id": "p2",
        "scene_zh": "你请朋友帮忙填一份活动报名表，下周三截止。",
        "other_en": "I'll try to do it this week.",
        "goal_zh": "礼貌地说出截止时间",
@@ -490,22 +528,26 @@
     {
      "id": "formal-email",
      "label": "正式邮件的结尾",
+     "rev": 1,
      "say": "Please let me know when you have a moment.",
      "next": "Thank you for your time.",
      "also_ok": [
-      "I'd appreciate a reply when you have time.",
-      "I look forward to hearing from you."
+      "I'd appreciate a reply when you have time."
      ],
      "avoid": [
       {
        "text": "Please reply at your convenient time.",
        "why": "convenient time 是中式说法，可以说 at your convenience，但偏旧式。"
+      },
+      {
+       "text": "I look forward to hearing from you.",
+       "why": "礼貌但带着“等你回复”的期待，不是“你方便时再回”；需要催一下回复时才用。"
       }
      ],
      "register": "正式邮件",
-     "note": "I look forward to hearing from you. 礼貌但带着“等你回复”的期待，完全不急时用上面那句更合适。",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "给一位不认识的教授写邮件，问能不能旁听课，邮件要结尾。",
        "other_en": "",
        "goal_zh": "写一句礼貌的邮件结尾，请对方有空时回复",
@@ -514,9 +556,10 @@
         "不催促"
        ],
        "target": "Please let me know when you have a moment.",
-       "mode": "text"
+       "mode": "type"
       },
       {
+       "id": "p2",
        "scene_zh": "给一家公司的招聘负责人写邮件，询问职位是否还开放，邮件要结尾。",
        "other_en": "",
        "goal_zh": "写一句礼貌的邮件结尾，请对方有空时回复",
@@ -525,13 +568,14 @@
         "不催促"
        ],
        "target": "Please let me know when you have a moment.",
-       "mode": "text"
+       "mode": "type"
       }
      ]
     },
     {
      "id": "they-are-busy",
      "label": "知道对方很忙，不想打扰",
+     "rev": 1,
      "say": "I know you're busy, so no need to reply straight away.",
      "next": "Whenever you get a chance is fine.",
      "also_ok": [
@@ -547,6 +591,7 @@
      "register": "日常、工作都可以",
      "practice": [
       {
+       "id": "p1",
        "scene_zh": "你给正在出差的同事发了一个小问题。",
        "other_en": "Sorry, I'm in meetings all day today.",
        "goal_zh": "表示理解对方忙，不用马上回",
@@ -557,6 +602,7 @@
        "target": "no need to reply straight away"
       },
       {
+       "id": "p2",
        "scene_zh": "你给正在准备考试的朋友发了一张搞笑的图。",
        "other_en": "Ugh, exams all week.",
        "goal_zh": "表示理解对方忙，不用马上回",
