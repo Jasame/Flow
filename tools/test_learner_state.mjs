@@ -877,3 +877,33 @@ test('zero voice allowance is not daily exhaustion, and shared balance is not us
     assert.doesNotMatch(e.voiceUsageHTML({ voice }), /undefined|NaN/);
   }
 });
+
+test('online during a pending version check retries a late failure once and ignores stale failures', async () => {
+  const pending = [];
+  let online, updates = 0;
+  const env = {
+    document: { querySelector: () => ({ src: '/next.js?v=old' }) },
+    addEventListener: (name, callback) => { if (name === 'online') online = callback; },
+    fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    navigator: {}, updateWhenSafe: () => updates++,
+  };
+  vm.runInNewContext(part('04-home-app', 'const MY_ASSET =', '// Something playing or recording'), env);
+  const first = env.checkVersion(true);
+  online(); online();
+  assert.equal(pending.length, 1);
+  pending[0].reject(new Error('disconnected'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  pending[1].resolve({ ok: true, json: () => ({ asset: 'new' }) });
+  await first;
+  online();
+  assert.equal(updates, 1);
+  assert.equal(pending.length, 2);
+  const older = env.checkVersion(true), newer = env.checkVersion(true);
+  pending[3].resolve({ ok: true, json: () => ({ asset: 'old' }) });
+  await newer;
+  pending[2].reject(new Error('disconnected'));
+  await older;
+  online();
+  assert.equal(pending.length, 4);
+});
