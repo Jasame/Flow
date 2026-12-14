@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../xmc-admin/admin.js', import.meta.url), 'utf8')
-  .replace('whoAmI().then(route);', 'window.openLearner = openLearner; window.closeDrawer = closeDrawer;');
+  .replace('whoAmI().then(route);', 'window.openClass = openClass; window.openLearner = openLearner; window.closeDrawer = closeDrawer;');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function fixture() {
@@ -103,4 +103,17 @@ test('zero and blank survive rejection, duplicate submit is ignored and refresh 
   await f.calls[4].reply(f.detail(1));
   assert.equal(f.fields.voiceDaily.value, '0');
   assert.equal(f.fields.voiceWhy.value, '');
+});
+
+test('a late class response cannot replace a learner in the shared drawer', async () => {
+  for (const ok of [true, false]) {
+    const f = fixture();
+    f.openClass('1');
+    f.openLearner('2');
+    await f.calls[1].reply(f.detail(2, 205));
+    await f.calls[0].reply(ok ? { id: 1, name: 'late', weeks: [], log: [] } : { error: 'late' }, ok);
+    assert.equal(f.fields.voiceDaily?.value, '205');
+    f.submit();
+    assert.equal(f.calls[2].body.id, 2);
+  }
 });

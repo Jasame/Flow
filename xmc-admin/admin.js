@@ -430,12 +430,15 @@
       return '<i class="' + lv(x) + '" title="' + esc(x.day + (x.future ? '' : '：学材料 ' + x.steps + ' 步，复习 ' + x.reviews + ' 次')) + '"></i>';
     }).join('') + '</div></div>';
   }
+  // Both panels share the same drawer. Only its most recent opening may repaint it.
+  function drawerGuard(key, id) {
+    var request = drawer.currentRequest = {};
+    return function () {
+      return !drawer.hidden && drawer.currentRequest === request && drawer.dataset[key] === String(id);
+    };
+  }
   function openLearner(id, savedFor) {
-    // The same learner can be closed and opened again before an earlier request returns.
-    var request = drawer.learnerRequest = {};
-    function current() {
-      return !drawer.hidden && drawer.learnerRequest === request && drawer.dataset.uid === String(id);
-    }
+    var current = drawerGuard('uid', id);
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
     if (String(drawer.dataset.uid) !== String(id)) drawer.scrollTop = 0;  // another learner starts at the top; the same one (after an action) stays put
@@ -873,18 +876,24 @@
     }).catch(fail);
   }
   function openClass(id) {
+    var current = drawerGuard('cid', id);
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
     if (String(drawer.dataset.cid) !== String(id)) drawer.scrollTop = 0;
     drawer.dataset.cid = id; drawer.dataset.uid = '';
     drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">正在加载…</h2><button class="btn" type="button" data-close>关闭</button></div>';
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
-    getJSON('/class?id=' + encodeURIComponent(id)).then(drawClass).catch(function (e) {
+    getJSON('/class?id=' + encodeURIComponent(id)).then(function (d) {
+      if (!current()) return;
+      if (String(d.id) !== String(id)) throw new Error('班级信息不匹配');
+      drawClass(d, current);
+    }).catch(function (e) {
+      if (!current()) return;
       drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(e.message) + '</h2><button class="btn" type="button" data-close>关闭</button></div>';
       drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
     });
   }
-  function drawClass(d) {
+  function drawClass(d, current) {
     var link = joinLink(d.code), top = Math.max.apply(null, d.weeks.map(function (w) { return w.studied; }).concat([1]));
     drawer.innerHTML =
       '<div class="dr-head"><div><h2 id="drawerTitle">' + esc(d.name) + '</h2><div class="dr-pills"><span class="pill off">#c' + d.id + '</span>' +
@@ -917,7 +926,7 @@
     drawer.querySelector('[data-close]').focus();
     document.getElementById('clCopy').onclick = function (e) { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { e.target.textContent = '已复制'; }, function () { prompt('复制这个链接', link); }); };
     var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
-    var after = function () { openClass(d.id); if (CL.shown && ST.tab === 'classes') classesView(); };
+    var after = function () { if (!current()) return; openClass(d.id); if (CL.shown && ST.tab === 'classes') classesView(); };
     act('rename', function (b) {
       var v = document.getElementById('clName').value.trim(); if (!v || v === d.name) return;
       busy(b, postJSON('/class/rename', { id: d.id, name: v })).then(after);
