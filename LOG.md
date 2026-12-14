@@ -2801,3 +2801,10 @@
   - #861 正式版更新记录：离线听力、阅读续答和横屏词卡（内容）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49325917852
+
+### b348 · 2026-12-15 00:04
+- main `ef99d15`，构建 `ad29c95`
+- 新合并的 PR（自 b347 起）：
+  - #862 更新发布总账 r48 和 b335–b346（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49329534393
