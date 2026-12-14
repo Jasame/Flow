@@ -3894,6 +3894,13 @@ def listen_speak_run(pw):
 
             # 跟读: record the first sentence, AI 点评 -> 发音分 with 准确 / 流利 / 完整 and the sound to practise
             go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="shadow"]'); pg.wait_for_selector('.line.sh.cur [data-r="0"]')
+            # 去读 without having played anything here is not listening: no tick, and it says so
+            progress = []
+            pg.on('request', lambda r: progress.append(r.post_data or '') if r.url.endswith('/api/next/progress') else None)
+            pg.click('#toRead'); pg.wait_for_timeout(800)
+            said = pg.text_content('#toast') or ''
+            check(dev, '跟读: 去读 with nothing played leaves 听 unticked and says why', '听过一半以上' in said and not any('"listen"' in x for x in progress), (said, progress[:2]))
+            go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="shadow"]'); pg.wait_for_selector('.line.sh.cur [data-r="0"]')
             pg.click('[data-r="0"]')
             if size == 'phone':  # the first time on a device: why the microphone is asked for, then a fresh tap records
                 pg.wait_for_selector('#micGo', timeout=3000)
