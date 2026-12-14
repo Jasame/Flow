@@ -183,6 +183,12 @@ pub async fn notify_hold(app: AppHandle) -> PlanResult {
     put(&app, vec![], None).await
 }
 
+/// Ctrl + / − / 0 and Ctrl + wheel on Windows and Linux (bridge.js); macOS has the 显示 menu.
+#[tauri::command]
+pub fn zoom_key(app: AppHandle, how: String) {
+    crate::zoom(&app, &how);
+}
+
 /// FlowApp.call('account.changed') (切换账号, 添加账号, 退出登录; docs/native-bridge.md §5): what this computer kept
 /// for the last account goes — its planned and shown reminders, the 「这次什么时候复习」 it saw — and the next look plans
 /// for the account now in use: the bridge asks at once, and if the page goes away first, opening or coming back to the

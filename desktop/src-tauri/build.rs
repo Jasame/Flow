@@ -13,6 +13,7 @@ fn main() {
             "notify_hold",
             "notify_pending",
             "notify_account",
+            "zoom_key",
             "smoke_report",
         ]),
     ))
