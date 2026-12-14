@@ -47,13 +47,18 @@
   const SAME_RID = new Map();
   function sameRid(prefix, body) {
     const s = uiLang() + JSON.stringify(body);  // an English page's request is another request on the server (ai_lang)
+    // a recording is up to ~2 MB of base64: about 64k characters of it, spread over the whole, are enough. Two recordings that
+    // still met would be one id with another fingerprint on the server: 409 request_reused, and api() sends a new id
+    const step = Math.max(1, Math.floor(s.length / 65536));
     let a = 0x811c9dc5, b = 5381;
-    for (let i = 0; i < s.length; i++) { const ch = s.charCodeAt(i); a = Math.imul(a ^ ch, 16777619); b = (Math.imul(b, 33) + ch) | 0; }
+    for (let i = 0; i < s.length; i += step) { const ch = s.charCodeAt(i); a = Math.imul(a ^ ch, 16777619); b = (Math.imul(b, 33) + ch) | 0; }
     const k = prefix + ':' + s.length + ':' + (a >>> 0).toString(36) + (b >>> 0).toString(36);
     let id = SAME_RID.get(k);
     if (!id) { id = rid(prefix); SAME_RID.set(k, id); if (SAME_RID.size > 40) SAME_RID.delete(SAME_RID.keys().next().value); }
     return id;
   }
+  // after a success that the learner may deliberately ask for again (重新整理提纲): the next tap is a new request
+  function dropRid(id) { for (const [k, v] of SAME_RID) if (v === id) SAME_RID.delete(k); }
   // .up: the review card's first-time guide is on screen; its text is where a toast would be, so the toast goes to the top
   function toast(msg, source = '') {
     toast.source = source;
@@ -224,7 +229,12 @@
     catch (e) {
       // A caller may create a fresh body for offline replay. Never attribute a late failure to the next account.
       if (e.network && owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
-      throw e;
+      // the kept request_id (sameRid) met content the server reads itself and that changed since (an edited 背稿): a new id, once
+      if (e.code !== 'request_reused' || !body || typeof body.request_id !== 'string') throw e;
+      dropRid(body.request_id);
+      body = { ...body, request_id: rid(body.request_id.split('-')[0] || 'rq') };
+      OUTBOX.owners.set(body, owner);
+      reply = await request(path, body, false, signal);
     }
     const { j } = reply;
     dataForget();

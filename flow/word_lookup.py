@@ -13,6 +13,7 @@ import datetime
 import sqlite3
 import json
 import re
+import threading
 import time
 
 import console_ops
@@ -330,6 +331,39 @@ def _day(now):
     return datetime.datetime.fromtimestamp(now, nx.TZ).date().isoformat()
 
 
+# A retry of the same request (its reply lost on the way back, the learner taps again) gets the answer it was given and
+# is not counted again: the page keeps the request_id for the same word or sentence (sameRid, 00-head.js). Answers the
+# shared tables do not keep (known: false, a learner's own sentence) are kept here, per account, for ten minutes.
+REPLAY_SECONDS = 600
+REPLAY_MAX = 4000
+_REPLAY = {}
+_REPLAY_LOCK = threading.Lock()
+REQUEST_ID = re.compile(r'[A-Za-z0-9_-]{8,80}')
+
+
+def _replay_key(uid, kind, data, *what):
+    rid = data.get('request_id')
+    return (uid, kind, rid) + what if isinstance(rid, str) and REQUEST_ID.fullmatch(rid) else None
+
+
+def _replayed(k):
+    if not k:
+        return None
+    with _REPLAY_LOCK:
+        hit = _REPLAY.get(k)
+        return hit[1] if hit and hit[0] > time.monotonic() - REPLAY_SECONDS else None
+
+
+def _remember(k, answer):
+    if not k:
+        return
+    with _REPLAY_LOCK:
+        _REPLAY.pop(k, None)
+        _REPLAY[k] = (time.monotonic(), answer)
+        while len(_REPLAY) > REPLAY_MAX:
+            _REPLAY.pop(next(iter(_REPLAY)))
+
+
 def explain(c, uid, data, now=None):
     """POST /api/next/lookup/ai {q}: an AI explanation of a word or phrase the dictionary lacks, written once for
     everyone. {ai: {...}} or {ai: {known: False, spellings}}; {held: True} for one taken down after 「这条不对」."""
@@ -348,10 +382,17 @@ def explain(c, uid, data, now=None):
         if not have.get('held'):
             count(c, 'shown-ai')
         return ({'held': True} if have.get('held') else {'ai': have}), 200
+    again = _replay_key(uid, TASK, data, q, lg)
+    if _replayed(again):
+        return {'ai': _replayed(again)}, 200
     if not ai_enabled():
         return {'error': 'AI 暂未开启'}, 503
     day = _day(now)
     c.execute('BEGIN IMMEDIATE')
+    have = cached_ai(c, q, lg)  # written by another request while this one waited: no second call
+    if have:
+        c.rollback()
+        return ({'held': True} if have.get('held') else {'ai': have}), 200
     c.execute('DELETE FROM next_lookup_ai_use WHERE day<?', (_day(now - 3 * 86400),))
     mine = (c.execute('SELECT n FROM next_lookup_ai_use WHERE user_id=? AND day=?', (uid, day)).fetchone() or [0])[0]
     site = c.execute('SELECT COALESCE(SUM(n), 0) FROM next_lookup_ai_use WHERE day=?', (day,)).fetchone()[0]
@@ -384,6 +425,7 @@ def explain(c, uid, data, now=None):
                   (key(q, lg), q, lg, json.dumps(got, ensure_ascii=False), now))
         c.commit()
     count(c, 'shown-ai')
+    _remember(again, got)
     return {'ai': got}, 200
 
 
@@ -536,10 +578,17 @@ def sense(c, uid, data, now=None):
             if not r['hidden']:
                 count(c, 'shown-sense')
             return ({'held': True} if r['hidden'] else {'sense': json.loads(r['data']), 'shared': True, 'lang': lg}), 200
+    again = _replay_key(uid, SENSE_TASK, data, word, sentence, pack, lg)
+    if _replayed(again):
+        return dict(_replayed(again)), 200
     if not ai_enabled():
         return {'error': 'AI 暂未开启'}, 503
     day = _day(now)
     c.execute('BEGIN IMMEDIATE')
+    r = c.execute('SELECT data, hidden FROM next_lookup_sense WHERE key=?', (k,)).fetchone() if k else None
+    if r:  # written by another request while this one waited: no second call
+        c.rollback()
+        return ({'held': True} if r['hidden'] else {'sense': json.loads(r['data']), 'shared': True, 'lang': lg}), 200
     mine = (c.execute('SELECT n FROM next_lookup_sense_use WHERE user_id=? AND day=?', (uid, day)).fetchone() or [0])[0]
     site = c.execute('SELECT COALESCE(SUM(n), 0) FROM next_lookup_sense_use WHERE day=?', (day,)).fetchone()[0]
     caps = console_ops.lookup_limits()
@@ -572,7 +621,9 @@ def sense(c, uid, data, now=None):
                   (k, word.lower(), pack, sentence, lg, json.dumps(got, ensure_ascii=False), now))
         c.commit()
     count(c, 'shown-sense')
-    return {'sense': got, 'shared': bool(k), 'lang': lg}, 200
+    answer = {'sense': got, 'shared': bool(k), 'lang': lg}
+    _remember(again, answer)
+    return dict(answer), 200
 
 
 def flag_sense(c, uid, data):

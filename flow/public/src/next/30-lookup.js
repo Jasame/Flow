@@ -66,7 +66,7 @@
     if (!S.user) return needLogin('登录后可以让 AI 解释这个词在这句里的意思。');
     const b = box.querySelector('#senseAsk'); b.disabled = true; b.innerHTML = '<span class="spin"></span> AI 正在看这一句…';
     try {
-      const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null });
+      const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null, request_id: sameRid('ls', [word, sentence, pack || null]) });
       if (r.held) { box.innerHTML = '<p class="small muted">这条 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
       const x = r.sense, zh = r.lang !== 'en' ? ' data-zh' : ' lang="en"';  // an English page's explanation is English
       box.innerHTML = `<div class="card sunk stack-s">${aiMark()}

@@ -148,17 +148,48 @@ class AiTests(Base):
     def setUp(self):
         super().setUp()
         self.calls = []
+        wl._REPLAY.clear()
         self.e = patch.dict(os.environ, {'FLOW_AI_USER_DAILY_LIMIT': '0'}); self.e.start()
 
     def tearDown(self):
         self.e.stop(); super().tearDown()
 
-    def ask(self, q, answer=GOOD, uid=1):
+    def ask(self, q, answer=GOOD, uid=1, **more):
         def model(messages, *a, **k):
             self.calls.append(messages)
             return json.dumps(answer, ensure_ascii=False), 'stop'
         with patch('chat_service.request_model', model), patch('lab_service.ai_enabled', return_value=True):
-            return wl.explain(self.c, uid, {'q': q})
+            return wl.explain(self.c, uid, {'q': q, **more})
+
+    def used(self, table='next_lookup_ai_use'):
+        return (self.c.execute('SELECT SUM(n) FROM %s' % table).fetchone()[0] or 0,
+                self.c.execute('SELECT COALESCE(SUM(count), 0) FROM ai_usage WHERE user_id=1').fetchone()[0])
+
+    def test_a_retry_after_a_lost_reply_is_answered_again_and_not_counted(self):
+        # the page keeps the request_id for the same word (sameRid): known: false is kept nowhere else, so this is the case
+        made_up = {'known': False, 'spellings': ['fantastic']}
+        first = self.ask('blorptastic', made_up, request_id='lk-abc-12345678')
+        self.assertEqual(self.used(), (1, 1))
+        self.assertEqual(self.ask('blorptastic', made_up, request_id='lk-abc-12345678'), first)
+        self.assertEqual((len(self.calls), self.used()), (1, (1, 1)))
+        self.ask('blorptastic', made_up, uid=2, request_id='lk-abc-12345678')  # another account: its own request
+        self.ask('blorptastic', made_up, request_id='lk-abc-99999999')  # a new tap: a new request
+        self.ask('blorptastic', made_up)  # an older page sends no request_id: as before
+        self.assertEqual((len(self.calls), self.used()[1]), (4, 3))
+
+    def test_one_written_while_this_request_waited_is_not_asked_for_again(self):
+        real = wl.cached_ai
+        def late(c, q, lg, seen=[]):  # the first look (before the lock) misses; the kept one is there under it
+            seen.append(q)
+            if len(seen) == 1:
+                c.execute('INSERT INTO next_lookup_ai(key, q, lang, data, created) VALUES(?,?,?,?,?)',
+                          (wl.key(q, lg), q, lg, json.dumps({**GOOD, 'known': True}, ensure_ascii=False), time.time())); c.commit()
+                return None
+            return real(c, q, lg)
+        with patch('word_lookup.cached_ai', late):
+            o, code = self.ask('totally clueless')
+        self.assertEqual((code, o['ai']['senses'], self.calls), (200, GOOD['senses'], []))
+        self.assertEqual(self.used(), (0, 0))
 
     def test_written_once_for_everyone_and_counted(self):
         o, code = self.ask('totally clueless')
@@ -273,12 +304,20 @@ class SenseTests(AiTests):
         self.c.commit()
         return pid
 
-    def sense(self, word, sentence, pack=None, answer=SENSE, uid=1):
+    def sense(self, word, sentence, pack=None, answer=SENSE, uid=1, **more):
         def model(messages, *a, **k):
             self.calls.append(messages)
             return json.dumps(answer, ensure_ascii=False), 'stop'
         with patch('chat_service.request_model', model), patch('lab_service.ai_enabled', return_value=True):
-            return wl.sense(self.c, uid, {'word': word, 'sentence': sentence, 'pack': pack})
+            return wl.sense(self.c, uid, {'word': word, 'sentence': sentence, 'pack': pack, **more})
+
+    def test_a_retry_of_a_learners_own_sentence_is_not_counted_again(self):
+        line = 'We had to put off the trip because of the rain.'
+        first = self.sense('put', line, None, request_id='ls-abc-12345678')
+        self.assertEqual(self.sense('put', line, None, request_id='ls-abc-12345678'), first)
+        self.assertEqual((len(self.calls), self.used('next_lookup_sense_use')), (1, (1, 1)))
+        self.sense('put', 'I put off my homework again.', None, request_id='ls-abc-12345678')  # another sentence: asked
+        self.assertEqual((len(self.calls), self.used('next_lookup_sense_use')), (2, (2, 2)))
 
     def test_a_flow_text_sentence_is_kept_for_everyone(self):
         pid = self.text()
