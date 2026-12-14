@@ -430,19 +430,33 @@
       return '<i class="' + lv(x) + '" title="' + esc(x.day + (x.future ? '' : '：学材料 ' + x.steps + ' 步，复习 ' + x.reviews + ' 次')) + '"></i>';
     }).join('') + '</div></div>';
   }
-  function openLearner(id) {
+  function openLearner(id, savedFor) {
+    // The same learner can be closed and opened again before an earlier request returns.
+    var request = drawer.learnerRequest = {};
+    function current() {
+      return !drawer.hidden && drawer.learnerRequest === request && drawer.dataset.uid === String(id);
+    }
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
     if (String(drawer.dataset.uid) !== String(id)) drawer.scrollTop = 0;  // another learner starts at the top; the same one (after an action) stays put
     drawer.dataset.uid = id; drawer.dataset.cid = '';
     drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">正在加载…</h2><button class="btn" type="button" data-close>关闭</button></div>';
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
-    getJSON('/learner?id=' + encodeURIComponent(id)).then(function (d) { drawLearner(d); }).catch(function (e) {
-      drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(e.message) + '</h2><button class="btn" type="button" data-close>关闭</button></div>';
+    getJSON('/learner?id=' + encodeURIComponent(id)).then(function (d) {
+      if (!current()) return;
+      if (!d.account || String(d.account.id) !== String(id)) throw new Error('学员信息不匹配');
+      drawLearner(d, current);
+    }).catch(function (e) {
+      if (!current()) return;
+      drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(savedFor || '学员 #' + id) +
+        '</h2><button class="btn" type="button" data-close>关闭</button></div><p role="alert">' +
+        (savedFor ? '朗读额度已保存，刷新学员详情失败。' : '学员详情加载失败。') + esc(e.message) +
+        '</p><button class="btn" type="button" data-reload>重新加载</button>';
       drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
+      drawer.querySelector('[data-reload]').onclick = function () { if (current()) openLearner(id, savedFor); };
     });
   }
-  function drawLearner(d) {
+  function drawLearner(d, current) {
     var a = d.account, p = d.profile, st = d.study, v = d.vocab, ai = d.ai;
     var aiMax = Math.max.apply(null, ai.days.map(function (x) { return x.count; }).concat([1]));
     var book = v && v.book, bookPct = book ? pct(book.started, book.size) : 0;
@@ -507,7 +521,7 @@
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
     drawer.querySelector('[data-close]').focus();
     var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
-    var after = function (r) { openLearner(a.id); if (LR.shown && ST.tab === 'learners') learnersView(); return r; };
+    var after = function (r, savedFor) { if (!current()) return r; openLearner(a.id, savedFor); if (LR.shown && ST.tab === 'learners') learnersView(); return r; };
     act('reset', function (b) {
       if (!ask('给「' + a.username + '」生成重设密码的链接？\n\n先确认对方是本人。链接 24 小时内有效、只能用一次；生成新链接后，旧链接作废。')) return;
       busy(b, postJSON('/users/reset-link', { user: a.username })).then(function (r) {
@@ -547,7 +561,7 @@
       if (!(k >= 1 && k <= 200) || k === v.plan.daily_new) return;
       busy(b, postJSON('/learner/daily-new', { id: a.id, daily_new: k })).then(after);
     });
-    wireQuota(a, ai.quota, after);
+    wireQuota(a, ai.quota, after, current);
   }
 
   /* ---------- AI 额度：一个账号自己的每天次数、倍数或暂停（ai_quota，B7 #405；管理员才看得到按人的数字） ---------- */
@@ -603,20 +617,31 @@
         (c.cleared ? '恢复普通额度' : esc(quotaWhat(c)) + (c.reason ? '<span class="sub">原因：' + esc(c.reason) + '</span>' : '')) + '</td></tr>'; }).join('') + '</tbody></table></details>';
     return html + '</section>';
   }
-  function wireQuota(a, q, after) {
+  function wireQuota(a, q, after, current) {
     var f = document.getElementById('qtF'); if (!f || !q) return;
     var voice = document.getElementById('voiceQuota');
     if (voice) voice.onsubmit = function (e) {
       e.preventDefault();
+      var button = voice.querySelector('button');
+      if (!current() || button.disabled) return;
       var why = document.getElementById('voiceWhy');
       if (!why.value.trim()) { why.focus(); return; }
       function value(id) { var x = document.getElementById(id); return x.value === '' ? null : x.valueAsNumber; }
       function show(x) { return x == null ? '跟随默认' : n(x) + ' 字符'; }
       var daily = value('voiceDaily'), imports = value('voiceImports');
       if (!ask('调整「' + a.username + '」的每日朗读额度？总量：' + show(daily) + '，其中导入：' + show(imports))) return;
-      busy(voice.querySelector('button'), postJSON('/learner/tts-quota', {
+      button.disabled = true;
+      postJSON('/learner/tts-quota', {
         id: a.id, daily: daily, imports: imports, reason: why.value.trim()
-      })).then(after, function () { /* shown */ });
+      }).then(function (r) {
+        if (!current()) return;
+        if (!r || !r.ok) throw new Error('未收到保存确认');
+        after(r, a.username);
+      }).catch(function (err) {
+        if (!current()) return;
+        button.disabled = false;
+        if (!err.cancelled) alert('「' + a.username + '」的朗读额度未确认保存，请核对后重试。' + err.message);
+      });
     };
     var mode = document.getElementById('qtMode'), val = document.getElementById('qtVal'), lab = document.getElementById('qtValL'), txt = document.getElementById('qtValT');
     mode.onchange = function () {
