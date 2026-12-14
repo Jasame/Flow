@@ -817,12 +817,15 @@
         const inp = pane.querySelector('#dIn');
         pane.querySelector('#dPlay').onclick = () => { play(false); inp.focus({ preventScroll: true }); };
         pane.querySelector('#dSlow').onclick = () => play(true);
-        const next = () => { i += 1; m._dictI = i; if (i >= ls.length) { m._dictI = 0; markStep('listen'); toast('这篇听写完了'); i = 0; } render(); play(false); };
+        // 「听」 is ticked only when at least half of the sentences were checked with something written: skipping to the end,
+        // or checking an empty box, is having looked through it (2026-12-15)
+        const written = () => m._dictSet || (m._dictSet = new Set()), enough = () => written().size * 2 >= ls.length;
+        const next = () => { i += 1; m._dictI = i; if (i >= ls.length) { m._dictI = 0; toast(enough() ? '这篇听写完了' : '这一步还没打勾：写过一半以上的句子才算'); i = 0; } render(); play(false); };
         pane.querySelector('#dSkip').onclick = next;
         pane.querySelector('#dCheck').onclick = () => {
           const target = stripLabel(ls[i]), ws = wordDiff(target, inp.value), got = ws.filter(w => w.ok).length;
           score.got += got; score.total += ws.length;
-          m._dictChecked = (m._dictChecked || 0) + 1; if (m._dictChecked >= 3) markStep('listen');
+          if (inp.value.trim()) written().add(i); if (enough()) markStep('listen');
           if (S.user && ws.length) api('/api/next/skill', { kind: 'dictation', score: got / ws.length, pack: id }).catch(() => {});
           const missed = [...new Set(ws.filter(w => !w.ok).map(w => w.w))].filter(w => w.length > 3);
           pane.querySelector('#dOut').innerHTML = `<div class="stack-s enter">${wordsHTML(ws)}<div class="muted tiny">写对 ${got} / ${ws.length} 个词</div>
