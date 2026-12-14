@@ -178,6 +178,16 @@ class SiteTests(unittest.TestCase):
         out = vs.card_out(self.c.execute('SELECT * FROM next_cards WHERE id=?', (card['id'],)).fetchone(), rich=True, c=self.c)
         self.assertTrue(out['updated'])
         self.assertEqual(out['extra']['options'], self.stored(pid)['questions'][1]['options'])
+        # a card whose prompt or evidence is not today's is not dressed in today's options (Q1 on #905)
+        for field, value in (('text', None), ('evidence', 'another sentence')):
+            row = dict(self.c.execute('SELECT * FROM next_cards WHERE id=?', (card['id'],)).fetchone())
+            if field == 'text':
+                row['text'] = row['text'] + ' (as it was)'
+            else:
+                row['extra'] = json.dumps({**json.loads(row['extra']), 'evidence': value})
+            out = vs.card_out(row, rich=True, c=self.c)
+            self.assertNotIn('updated', out, field)
+            self.assertEqual(out['extra']['options'], qs[1]['options'], field)
 
     def test_a_round_begun_on_the_old_version_formula_goes_on(self):
         pack = next(m for m in content_v50.v5_materials() if len(m['questions']) >= 2)
