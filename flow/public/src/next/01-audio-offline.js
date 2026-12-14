@@ -1668,7 +1668,7 @@
     jobs: new Map(),
     // what the last send did, for 还有 N 条没上传's 现在重试 (06-pending.js): sent, and how many the server would not take
     // any more (rejected, or answers to questions that changed); null until a send has finished
-    last: null,
+    last: null, quiet: false,
     flush() {
       const owner = snapOwner();
       if (this.jobs.has(owner)) return this.jobs.get(owner);
@@ -1765,7 +1765,8 @@
       if (owner === snapOwner()) {
         this.last = { sent, dropped: rejected + stale };
         if (sent) refreshHome().catch(() => {});
-        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
+        if (this.quiet) { /* 现在重试 in 还有 N 条没上传's sheet says it there (06-pending.js), not again in a toast */ }
+        else if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
         else if (duplicates) toast(zhEn('本轮有重复作答，按最先同步成功的答案计分。', 'Repeat answer. The first answer synced this round counts.'));
         else if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
         else if (sent) toast(`没网时做的 ${sent} 项已同步`);

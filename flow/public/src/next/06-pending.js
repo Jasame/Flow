@@ -61,12 +61,13 @@
         if (navigator.onLine === false) { note.textContent = zhEn('现在没网，连上以后会自动上传。', 'You are offline. They send once you are back online.'); return; }
         r.disabled = true; note.textContent = zhEn('正在上传…', 'Sending…');
         let sent = 0;
-        try { sent = await OUTBOX.flush(); } catch (e) { sent = 0; }
+        OUTBOX.quiet = true;
+        try { sent = await OUTBOX.flush(); } catch (e) { sent = 0; } finally { OUTBOX.quiet = false; }
         if (!r.isConnected) return;
         r.disabled = false; pendingShow();
         const left = pendingItems().length, last = OUTBOX.last, dropped = last ? last.dropped : 0;
         // records the server would not take any more (Q1 on #881): said as they are, never 「都上传了」, with where to ask
-        const said = dropped ? zhEn(`上传了 ${sent} 条，${dropped} 条已失效（服务器不再接受，比如题目已经更新），已从这里移除。`, `Sent ${sent}. ${dropped} no longer valid (the server would not take them, for example the questions changed) and removed here.`)
+        const said = dropped ? (sent ? zhEn(`上传了 ${sent} 条，`, `Sent ${sent}. `) : '') + zhEn(`${dropped} 条已失效（服务器不再接受，比如题目已经更新），已从这里移除。`, `${dropped} no longer valid (the server would not take them, for example the questions changed) and removed here.`)
           : !left ? zhEn('都上传了。', 'All sent.') : '';
         const rest = left ? (sent || dropped ? zhEn(`还有 ${left} 条，稍后再试。`, `${left} left. Try again later.`) : zhEn('这次没传上去，稍后会再试。', 'Nothing could be sent this time. It will try again later.')) : '';
         note.innerHTML = esc([said, rest].filter(Boolean).join(' '))
