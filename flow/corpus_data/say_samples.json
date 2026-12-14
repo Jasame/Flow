@@ -33,7 +33,7 @@
        "goal_zh": "请对方再说一遍，并确认检票口号码",
        "success": [
         "请对方重复或确认",
-        "最后说出或确认 fourteen / 14"
+        "最后说出或确认你听到的那个数字"
        ],
        "target": "I didn't catch that.",
        "note": "说 “Sorry, which gate was that?” 也完成了沟通目标；目标表达没出现，单独记。"
@@ -66,11 +66,11 @@
      "id": "need-a-second",
      "label": "听清了，需要时间理解",
      "rev": 1,
-     "say": "It took me a second to process that.",
+     "say": "Give me a second to process that.",
      "next": "Could we go over the last part?",
      "also_ok": [
       "Give me a moment to take that in.",
-      "Let me think about that for a second."
+      "Let me just take that in for a second."
      ],
      "avoid": [
       {
@@ -89,7 +89,7 @@
         "表达需要时间或还在消化",
         "请对方重讲某一部分"
        ],
-       "target": "It took me a second to process that."
+       "target": "Give me a second to process that."
       },
       {
        "id": "p2",
@@ -100,7 +100,7 @@
         "说明需要一点时间",
         "请对方重说顺序或某一部分"
        ],
-       "target": "It took me a second to process that."
+       "target": "Give me a second to process that."
       }
      ]
     },
@@ -161,11 +161,11 @@
      "id": "caught-off-guard",
      "label": "突然被问到，没准备好",
      "rev": 1,
-     "say": "I was caught off guard.",
+     "say": "You've caught me off guard there.",
      "next": "Let me think for a moment.",
      "also_ok": [
       "That caught me by surprise.",
-      "Good question, give me a second."
+      "You've put me on the spot there."
      ],
      "avoid": [
       {
@@ -184,7 +184,7 @@
         "说明没准备好",
         "争取时间或答应稍后答复"
        ],
-       "target": "I was caught off guard."
+       "target": "You've caught me off guard there."
       },
       {
        "id": "p2",
@@ -195,7 +195,7 @@
         "说明问题有点突然或争取时间",
         "开始给出回答"
        ],
-       "target": "I was caught off guard."
+       "target": "You've caught me off guard there."
       },
       {
        "id": "p3",
@@ -206,7 +206,7 @@
         "用轻松的方式回应突然的问题",
         "给出一个大致答复或换个说法"
        ],
-       "target": "I was caught off guard."
+       "target": "You've caught me off guard there."
       }
      ]
     }
@@ -355,7 +355,7 @@
         "说明这件事可以晚点处理",
         "说出现在要先做的事"
        ],
-       "target": "That can wait."
+       "target": "That can wait. Let's focus on the deadline first."
       },
       {
        "id": "p2",
@@ -366,7 +366,7 @@
         "说明这件事可以晚点",
         "说出现在要先做的事"
        ],
-       "target": "That can wait."
+       "target": "That can wait. Let's focus on the deadline first."
       },
       {
        "id": "p3",
@@ -377,7 +377,7 @@
         "说明这件事可以晚点",
         "说出现在要先处理的事"
        ],
-       "target": "That can wait."
+       "target": "That can wait. Let's focus on the deadline first."
       }
      ]
     },
@@ -457,7 +457,7 @@
         "说明不急",
         "请对方方便时回复"
        ],
-       "target": "No rush."
+       "target": "No rush. Just get back to me when you can."
       },
       {
        "id": "p2",
@@ -468,7 +468,7 @@
         "说明不急",
         "请对方方便时回复"
        ],
-       "target": "No rush."
+       "target": "No rush. Just get back to me when you can."
       },
       {
        "id": "p3",
@@ -479,7 +479,7 @@
         "说明不急",
         "请对方方便时回复"
        ],
-       "target": "No rush."
+       "target": "No rush. Just get back to me when you can."
       }
      ]
     },
@@ -508,20 +508,20 @@
        "goal_zh": "礼貌地说出期限",
        "success": [
         "说出期限",
-        "语气礼貌，比如用 if possible、would be great"
+        "语气礼貌，用商量的口气，不像命令"
        ],
        "target": "Could you get back to me by Friday, if possible?"
       },
       {
        "id": "p2",
-       "scene_zh": "你请朋友帮忙填一份活动报名表，下周三截止。",
+       "scene_zh": "你请朋友帮忙填一份活动报名表，这周五截止。",
        "other_en": "I'll try to do it this week.",
        "goal_zh": "礼貌地说出截止时间",
        "success": [
         "说出期限",
         "语气礼貌"
        ],
-       "target": "Could you get back to me by Wednesday, if possible?"
+       "target": "Could you get back to me by Friday, if possible?"
       }
      ]
     },
@@ -538,10 +538,6 @@
       {
        "text": "Please reply at your convenient time.",
        "why": "convenient time 是中式说法，可以说 at your convenience，但偏旧式。"
-      },
-      {
-       "text": "I look forward to hearing from you.",
-       "why": "礼貌但带着“等你回复”的期待，不是“你方便时再回”；需要催一下回复时才用。"
       }
      ],
      "register": "正式邮件",
@@ -599,7 +595,7 @@
         "表示理解对方忙",
         "说明不用马上回复"
        ],
-       "target": "no need to reply straight away"
+       "target": "I know you're busy, so no need to reply straight away."
       },
       {
        "id": "p2",
@@ -610,7 +606,7 @@
         "表示理解对方忙",
         "说明不用马上回复"
        ],
-       "target": "no need to reply straight away"
+       "target": "I know you're busy, so no need to reply straight away."
       }
      ]
     }
@@ -625,11 +621,11 @@
   "ids": {
    "I didn't catch that.": "say-0bf478c4",
    "Could you say it again?": "say-6ffd6e55",
-   "It took me a second to process that.": "say-7d1732b7",
+   "Give me a second to process that.": "say-b21ea78f",
    "Could we go over the last part?": "say-7b5ab231",
    "I didn't realise it at the time.": "say-3483e19a",
    "It makes sense now.": "say-c03bffcc",
-   "I was caught off guard.": "say-d4be42c5",
+   "You've caught me off guard there.": "say-336f34dc",
    "Let me think for a moment.": "say-bc4b1ff3",
    "Let's put this on hold for now.": "say-0b237915",
    "We can come back to it next week.": "say-0166834d",

@@ -2,7 +2,7 @@
 each sense gives one line to say, a next line, other acceptable lines and literal translations to avoid; its practice
 scenes never show the target line, and keep the communicative goal and the target apart; every line has a recording.
 Field names agreed with B2 (P04): the learning unit is say:<intent id>/<sense id>, with rev; practice ids tell seen scenes from new ones."""
-import json, re, sys, unittest
+import hashlib, json, re, sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import next_service as nx, topic_guard as tg
@@ -51,12 +51,23 @@ class SaySampleTests(unittest.TestCase):
                     if p.get('mode', 'speak') != 'type':
                         self.assertTrue(p['other_en'], (s['id'], p['scene_zh']))
 
+    def test_goal_and_success_are_in_chinese_only(self):
+        """Any English word in what the learner reads before answering could give the target away."""
+        for it in self.d['intents']:
+            for s in it['senses']:
+                for p in s['practice']:
+                    self.assertEqual(p['target'], s['say'], (s['id'], p['id']))  # graded against say and also_ok
+                    for x in [p['goal_zh'], *p['success']]:
+                        self.assertNotRegex(x, r'[A-Za-z]', (s['id'], p['id']))
+
     def test_every_line_has_a_recording(self):
         clips = self.d['clips']
         self.assertTrue(set(clips['voices']) <= set(nx.VOICES))
         ids = clips['ids']
         self.assertEqual(len(set(ids.values())), len(ids))
         self.assertTrue(all(nx.NARRATION_ID.fullmatch(i) and i.startswith('say-') for i in ids.values()))
+        for text, i in ids.items():  # the recording is of this very line (synth_say: say-<md5 of the text, 8>)
+            self.assertEqual(i, 'say-' + hashlib.md5(text.encode()).hexdigest()[:8], text)
         for it in self.d['intents']:
             for s in it['senses']:
                 self.assertIn(s['say'], ids, s['id'])
