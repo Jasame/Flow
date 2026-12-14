@@ -784,6 +784,14 @@ class Journey(unittest.TestCase):
             r.fulfill(json=self.material('imp-a'))
 
         bundle = JS.replace('DATA.ok(); SPLASH.done(); route();', """
+            window.queueTitle = () => {
+              window.staleTitle = false;
+              new MutationObserver(records => {
+                for (const r of records) for (const node of r.addedNodes)
+                  if (node.textContent.includes('Sample imp-a')) window.staleTitle = true;
+              }).observe(document.getElementById('sr'), {childList:true});
+              announce(document.querySelector('.study-head h1').textContent);
+            };
             window.watchStops = () => {
               window.stopped = [];
               window.nativeGeneration = () => NATIVE.generation;
@@ -826,12 +834,18 @@ class Journey(unittest.TestCase):
               localStorage.removeItem('flow-snap');
               resume();
               if (!document.querySelector('#pane') || stopped.length) throw Error('missing snapshot blocked');
-              if (event === 'pageshow') localStorage.setItem('flow-snap-epoch',JSON.stringify('next'));
+              if (event === 'pageshow') {
+                queueTitle();  // The previous title's announcement is still pending when the account changes.
+                localStorage.setItem('flow-snap-epoch',JSON.stringify('next'));
+              }
               else localStorage.setItem('flow-snap',JSON.stringify({v:1,owner:'u8',mats:{}}));
               resume();
             }""", event)
         expect(p.locator('#reloadStudy')).to_be_visible(timeout=1200)
         self.assertNotIn('Sample imp-a', p.locator('body').inner_text())
+        if event == 'pageshow':
+            expect(p.locator('#sr')).to_have_text(p.locator('#view [role=alert]').inner_text())
+            self.assertFalse(p.evaluate('staleTitle'))
         self.assertFalse(p.locator('#pane,.study-head,#privateNote').count())
         self.assertGreater(p.evaluate('nativeGeneration()'), generation)
         self.assertTrue({'LONG', 'TTS', 'NAR', 'CLIP', 'MIC'} <= set(p.evaluate('stopped')))
