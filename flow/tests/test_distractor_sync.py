@@ -80,6 +80,45 @@ class FlawTableTests(unittest.TestCase):
                 self.assertTrue(revs and all(type(r) is int and 1 <= r <= q.get('rev', 1) for r in revs), (pid, i))
 
 
+BASELINE = Path(__file__).with_name('question_flaws_1215.txt')
+BASELINE_SHA256 = 'e2e7b10fe53f3d9cc34ee788a38ae154fd97884c5088c3434e17e71a68556fa1'  # the 644 entries of 2026-12-15; this file is never edited
+
+
+class FlawTableKeepsTests(unittest.TestCase):
+    """G1 12-15: an entry is never taken away (a past answer is judged by the version it was given on), so the table
+    only grows: it holds every entry of the first list, and every entry main has (where the checkout has main)."""
+
+    def entries(self, table):
+        return {f'{pid}:{i}:{r}' for pid, qs in table.items() for i, rs in qs.items() for r in rs}
+
+    def test_the_first_list_is_all_still_there(self):
+        import hashlib
+        text = BASELINE.read_text()
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), BASELINE_SHA256)
+        now = self.entries(json.loads(FLAWS.read_text())['flaws'])
+        self.assertEqual(sorted(set(text.split()) - now), [])
+
+    def test_nothing_main_has_is_gone(self):
+        import subprocess
+        r = subprocess.run(['git', 'show', 'origin/main:flow/corpus_data/question-flaws.json'], cwd=FLAWS.parent,
+                           capture_output=True, text=True)
+        if r.returncode:
+            self.skipTest('no origin/main copy in this checkout')
+        was = self.entries(json.loads(r.stdout)['flaws'])
+        self.assertEqual(sorted(was - self.entries(json.loads(FLAWS.read_text())['flaws'])), [])
+
+
+class ResumeTests(unittest.TestCase):
+    """Q1 on #905: a half round saved on the device under the old version (before v2-) goes on after the update."""
+
+    def test_the_page_resumes_under_the_saved_version(self):
+        src = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '23-study-check.js').read_text()
+        self.assertIn("(item.version === version || (was !== null && item.version === was))", src)
+        self.assertIn("roundId = item.round; version = item.version;", src)
+        self.assertIn("check_version: version }", src)
+        self.assertNotIn("check_version: m.check_version", src)
+
+
 class SiteTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -141,11 +180,16 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(out['extra']['options'], self.stored(pid)['questions'][1]['options'])
 
     def test_a_round_begun_on_the_old_version_formula_goes_on(self):
-        pack = next(m for m in content_v50.v5_materials() if m['questions'])
+        pack = next(m for m in content_v50.v5_materials() if len(m['questions']) >= 2)
         qs = self.stored(pack['id'])['questions']
-        r, code = nx.check(self.c, 1, {'pack': pack['id'], 'index': 0, 'choice': qs[0]['answer'], 'round_id': 'old',
-                                       'check_version': nx._legacy_check_version(qs)})
-        self.assertEqual(code, 200, r)
+        m = nx.material(self.c, 1, pack['id'])[0]
+        self.assertTrue(m['check_version'].startswith('v2-'))
+        self.assertEqual(m['check_version_was'], nx._legacy_check_version(qs))  # the page resumes a saved round with it
+        for k, q in enumerate(qs):  # the whole round under the old key: it is counted as done
+            r, code = nx.check(self.c, 1, {'pack': pack['id'], 'index': k, 'choice': q['answer'], 'round_id': 'old',
+                                           'check_version': m['check_version_was']})
+            self.assertEqual(code, 200, r)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_progress WHERE user_id=1 AND pack=? AND step='check'", (pack['id'],)).fetchone()[0], 1)
 
 
 if __name__ == '__main__':

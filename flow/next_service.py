@@ -1844,6 +1844,7 @@ def material(c, uid, pid, level=None, offline=False):
             'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
             'check_version': _check_version(p.get('questions', [])),
+            'check_version_was': _legacy_check_version(p.get('questions', [])),  # a round saved before v2- (12-15) goes on
             'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': dictation_index(body, p.get('dictation_index')),  # among sentences(body)
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],
             'origin': origin(p),
