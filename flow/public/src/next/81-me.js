@@ -211,7 +211,7 @@
   // and patterns. Older snapshots without word_cards show the texts only.
   function meTotals(st, days) {
     const words = st.word_cards;
-    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : ` · 单词本 ${words} 个`}`;
+    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : ` · 单词本现有 ${words} 个`}`;
   }
   // 我的 on a tablet (the user's tablet design, 2026-12-09; 99-zz-tablet-b5.css): like the iPad's own 设置, the grouped list on
   // the left and the row tapped opened in the column on the right (#mePane), sideways and upright. What a row opens as a
