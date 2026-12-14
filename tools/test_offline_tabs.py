@@ -265,8 +265,10 @@ class OfflineTabs(unittest.TestCase):
 PENDING_SCRIPT = """
 const S={user:{id:7}}, OFF={get:id=>id==='p1'?{title:'Bread'}:null};
 let queue=[], flushes=0, sendable=true;
-const OUTBOX={list:()=>queue.slice(), flush:async()=>{flushes++; if(!sendable) return 0; const n=queue.length; queue=[]; return n}};
-const zhEn=z=>z, fi=n=>'<i></i>', esc=s=>String(s);
+let refuse=0;
+const OUTBOX={last:null, list:()=>queue.slice(), flush:async()=>{flushes++; if(!sendable){OUTBOX.last={sent:0,dropped:0}; return 0} const n=queue.length-refuse; queue=[]; OUTBOX.last={sent:n,dropped:refuse}; return n}};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const zhEn=z=>z, fi=n=>'<i></i>';
 function openSheet(html,onMount){const c=document.createElement('div');c.id='sheet';c.innerHTML=html;document.body.appendChild(c);onMount(c)}
 """ + (SRC / '06-pending.js').read_text() + """
 document.body.innerHTML='<nav class="tabs"><a data-nav="me">我的</a></nav><a data-nav="me" class="side">我的</a><div id="mePendingSlot" hidden></div>';
@@ -337,7 +339,18 @@ class PendingHint(unittest.TestCase):
         self.assertEqual(s['counts'], [])
         self.assertTrue(s['slotHidden'])
         self.assertEqual(self.p.evaluate('flushes'), 1)
-        self.assertIn('没有了', self.p.inner_text('#pendingList'))
+        self.assertIn('没有待上传的记录', self.p.inner_text('#pendingList'))
+        self.assertNotIn('都上传了', self.p.inner_text('#pendingList'))  # said once, in the note (Q1 on #881)
+
+    def test_records_the_server_refuses_are_said_never_all_sent(self):
+        self.fill()
+        self.p.evaluate("refuse = 2; document.getElementById('mePending').click()")
+        self.p.click('#pendingRetry')
+        self.p.wait_for_function("document.getElementById('pendingNote').textContent.indexOf('已失效') >= 0")
+        note = self.p.inner_text('#pendingNote')
+        self.assertIn('上传了 2 条，2 条已失效', note)
+        self.assertNotIn('都上传了', note)
+        self.assertEqual(self.p.get_attribute('#pendingNote a', 'href'), '#/feedback')
 
     def test_retry_that_fails_keeps_everything(self):
         self.fill()

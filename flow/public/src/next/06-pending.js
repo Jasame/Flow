@@ -41,7 +41,7 @@
     const slot = document.getElementById('mePendingSlot');
     if (slot) {
       slot.hidden = !n;
-      slot.innerHTML = n ? `<button class="grow gi me-pending" id="mePending" type="button" data-tap="me-pending">${fi('retry')}<span class="t">${pendingLabel(n)}</span>
+      slot.innerHTML = n ? `<button class="grow gi me-pending" id="mePending" type="button" data-tap="me-pending">${fi('sync')}<span class="t">${pendingLabel(n)}</span>
         <span class="v small muted">${navigator.onLine === false ? zhEn('联网后自动上传', 'Sends when online') : zhEn('查看', 'View')}</span><span class="go" aria-hidden="true">›</span></button>` : '';
       const b = document.getElementById('mePending');
       if (b) b.onclick = pendingSheet;
@@ -64,9 +64,13 @@
         try { sent = await OUTBOX.flush(); } catch (e) { sent = 0; }
         if (!r.isConnected) return;
         r.disabled = false; pendingShow();
-        const left = pendingItems().length;
-        note.textContent = !left ? zhEn('都上传了。', 'All sent.') : sent ? zhEn(`上传了 ${sent} 条，还有 ${left} 条，稍后再试。`, `Sent ${sent}. ${left} left. Try again later.`)
-          : zhEn('这次没传上去，稍后会再试。', 'Nothing could be sent this time. It will try again later.');
+        const left = pendingItems().length, last = OUTBOX.last, dropped = last ? last.dropped : 0;
+        // records the server would not take any more (Q1 on #881): said as they are, never 「都上传了」, with where to ask
+        const said = dropped ? zhEn(`上传了 ${sent} 条，${dropped} 条已失效（服务器不再接受，比如题目已经更新），已从这里移除。`, `Sent ${sent}. ${dropped} no longer valid (the server would not take them, for example the questions changed) and removed here.`)
+          : !left ? zhEn('都上传了。', 'All sent.') : '';
+        const rest = left ? (sent || dropped ? zhEn(`还有 ${left} 条，稍后再试。`, `${left} left. Try again later.`) : zhEn('这次没传上去，稍后会再试。', 'Nothing could be sent this time. It will try again later.')) : '';
+        note.innerHTML = esc([said, rest].filter(Boolean).join(' '))
+          + (dropped ? ` <a class="link" href="#/feedback" data-close>${zhEn('觉得不对？反馈给我们', 'Think this is wrong? Tell us')}</a>` : '');
       };
     });
   }
@@ -74,7 +78,7 @@
     const list = document.getElementById('pendingList'); if (!list) return;
     const groups = pendingGroups(pendingItems());
     list.innerHTML = groups.length ? groups.map(g => `<div class="grow"><span class="t">${esc(g.name)}${g.title ? ` · ${esc(g.title)}` : ''}</span><span class="v small muted">${zhEn(`${g.n} 条`, `${g.n}`)}</span><span></span></div>`).join('')
-      : `<p class="small muted">${zhEn('没有了，都上传了。', 'Nothing left: all sent.')}</p>`;
+      : `<p class="small muted">${zhEn('没有待上传的记录。', 'Nothing waiting to send.')}</p>`;
   }
   addEventListener('storage', e => { if (e.key === null || (e.key && e.key.indexOf('flow-next-outbox:') === 0)) pendingShow(); });
   addEventListener('online', () => pendingShow());
