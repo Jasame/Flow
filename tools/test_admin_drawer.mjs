@@ -15,7 +15,7 @@ function fixture() {
     querySelector(key) { return controls[key] ??= { focus() {} }; },
     set innerHTML(html) {
       this.html = html;
-      for (const key of ['voiceDaily', 'voiceImports', 'voiceWhy', 'voiceQuota']) {
+      for (const key of ['voiceDaily', 'voiceImports', 'voiceWhy', 'voiceQuota', 'qtF', 'qtMode', 'qtVal', 'qtDays', 'qtWhy', 'qtClear']) {
         const input = html.match(new RegExp('id="' + key + '"[^>]*'));
         const value = input?.[0].match(/value="([^"]*)"/)?.[1] || '';
         const button = {};
@@ -24,7 +24,7 @@ function fixture() {
     },
   };
   fields.drawer = drawer;
-  const document = { body: { style: {} }, addEventListener() {}, getElementById: id => fields[id] ??= {} };
+  const document = { body: { style: {} }, addEventListener() {}, getElementById: id => Object.hasOwn(fields, id) ? fields[id] : (fields[id] = {}) };
   const window = { confirm: () => true, addEventListener() {} };
   const fetch = (url, options) => new Promise(resolve => {
     calls.push({
@@ -38,7 +38,7 @@ function fixture() {
   vm.runInNewContext(source, { document, window, fetch, location: { pathname: '/flow/', reload() { fields.reloaded = true; } }, alert: v => alerts.push(v) });
   const detail = (id, daily = 0) => ({
     account: { id, username: 'student' + id }, study: { calendar: [] }, materials: [], exams: [], feedback: [], log: [],
-    ai: { days: [], kinds: [], quota: { voice: { override: { daily, imports: null } } } },
+    ai: { days: [], kinds: [], quota: { override: { daily: 10 }, voice: { override: { daily, imports: null } } } },
   });
   function submit() {
     fields.voiceWhy.value = 'test';
@@ -128,4 +128,98 @@ for (const body of [undefined, {error:'denied'}]) test('lost quota permission ('
   assert.equal(f.fields.reloaded, true);
   assert.match(f.alerts[0], /管理员权限/);
   assert.doesNotMatch(f.alerts[0], /重试/);
+});
+
+async function aiForm(clear) {
+  const f = fixture();
+  f.openLearner('1');
+  await f.calls[0].reply(f.detail(1));
+  const { qtMode, qtDays, qtVal, qtWhy, qtF, qtClear } = f.fields;
+  qtMode.value = 'factor';
+  qtVal.value = '1.5';
+  qtDays.value = '0';
+  qtWhy.value = ' test ';
+  const save = () => qtF.onsubmit({ preventDefault() {} });
+  return { ...f, run: clear ? qtClear.onclick : save, other: clear ? save : qtClear.onclick };
+}
+
+for (const clear of [false, true]) {
+  const action = clear ? 'clear' : 'save';
+  test(action + ' AI quota excludes concurrent changes, retries unconfirmed writes and reloads only detail', async () => {
+    const f = await aiForm(clear);
+    f.run();
+    f.run();
+    f.other();
+    f.submit();
+    assert.equal(f.calls.length, 2);
+    assert.ok(f.calls[1].url.endsWith('/learner/ai-quota' + (clear ? '/clear' : '')));
+    assert.deepEqual(f.calls[1].body, clear ? { id: 1 } : { id: 1, mode: 'factor', value: 1.5, days: 0, reason: 'test' });
+    await f.calls[1].reply({});
+    assert.match(f.alerts[0], /student1.*AI 额度.*未确认/);
+    assert.equal(f.fields.qtWhy.value, ' test ');
+    assert.equal(f.fields.qtF.querySelector('button').disabled, false);
+    assert.equal(f.fields.qtClear.disabled, false);
+    f.run();
+    assert.deepEqual(f.calls[2].body, f.calls[1].body);
+    await f.calls[2].reply({ ok: true });
+    await f.calls[3].reply({ error: 'read failure' }, false);
+    assert.match(f.drawer.html, clear ? /student1.*已恢复普通 AI 额度.*刷新.*失败/ : /student1.*AI 额度已保存.*刷新.*失败/);
+    f.controls['[data-reload]'].onclick();
+    assert.equal(f.calls[4].body, undefined);
+    assert.match(f.calls[4].url, /learner\?id=1$/);
+  });
+
+  test(action + ' AI quota closes on current permission loss only', async () => {
+    for (const status of [401, 403]) {
+      const f = await aiForm(clear);
+      f.run();
+      await f.calls[1].reply(status === 401 ? undefined : { error: 'denied' }, false, status);
+      assert.equal(f.drawer.hidden, true);
+      assert.equal(f.fields.reloaded, true);
+      assert.match(f.alerts[0], /管理员权限/);
+    }
+  });
+
+  test(action + ' AI quota ignores late responses and stale controls', async () => {
+    for (const next of [null, 1, 2]) for (const status of [200, 403, 500]) {
+      const f = await aiForm(clear);
+      f.run();
+      f.closeDrawer();
+      if (next) {
+        f.openLearner(String(next));
+        await f.calls[2].reply(f.detail(next));
+        f.fields.qtWhy.value = 'draft';
+      }
+      await f.calls[1].reply({ ok: status === 200 }, status === 200, status);
+      f.run();
+      assert.equal(f.calls.length, next ? 3 : 2);
+      assert.equal(f.drawer.hidden, !next);
+      if (next) assert.equal(f.fields.qtWhy.value, 'draft');
+      assert.deepEqual(f.alerts, []);
+      assert.equal(f.fields.reloaded, undefined);
+    }
+  });
+}
+
+test('first AI pause works without a clear button and waits for a pending voice save', async () => {
+  const f = fixture();
+  f.openLearner('1');
+  const detail = f.detail(1);
+  delete detail.ai.quota.override;
+  await f.calls[0].reply(detail);
+  const { qtF, qtClear, qtMode, qtDays, qtWhy } = f.fields;
+  assert.ok(!qtClear);
+  qtMode.value = 'pause';
+  qtDays.value = '7';
+  qtWhy.value = 'test';
+  const pause = () => qtF.onsubmit({ preventDefault() {} });
+  f.submit();
+  pause();
+  assert.equal(f.calls.length, 2);
+  await f.calls[1].reply({ error: 'offline' }, false);
+  pause();
+  assert.deepEqual(f.calls[2].body, { id: 1, mode: 'pause', value: null, days: 7, reason: 'test' });
+  await f.calls[2].reply({ ok: true });
+  await f.calls[3].reply(f.detail(1));
+  assert.ok(f.fields.qtClear);
 });

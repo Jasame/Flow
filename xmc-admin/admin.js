@@ -461,9 +461,9 @@
       drawLearner(d, current);
     }).catch(function (e) {
       if (!current()) return;
-      drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(savedFor || '学员 #' + id) +
+      drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(savedFor ? savedFor.name : '学员 #' + id) +
         '</h2><button class="btn" type="button" data-close>关闭</button></div><p role="alert">' +
-        (savedFor ? '朗读额度已保存，刷新学员详情失败。' : '学员详情加载失败。') + esc(e.message) +
+        (savedFor ? esc(savedFor.message) + '，刷新学员详情失败。' : '学员详情加载失败。') + esc(e.message) +
         '</p><button class="btn" type="button" data-reload>重新加载</button>';
       drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
       drawer.querySelector('[data-reload]').onclick = function () { if (current()) openLearner(id, savedFor); };
@@ -633,34 +633,39 @@
   function wireQuota(a, q, after, current) {
     var f = document.getElementById('qtF'); if (!f || !q) return;
     var voice = document.getElementById('voiceQuota');
+    var cl = document.getElementById('qtClear'), save = f.querySelector('button');
+    // Any successful quota change reloads the entire drawer.
+    var buttons = [save, cl, voice && voice.querySelector('button')].filter(Boolean);
+    function change(path, body, label, message) {
+      buttons.forEach(function (b) { b.disabled = true; });
+      postJSON(path, body).then(function (r) {
+        if (!current()) return;
+        if (!r || r.ok !== true) throw new Error('未收到操作确认');
+        after(r, { name: a.username, message: message });
+      }).catch(function (err) {
+        if (!current()) return;
+        if (err.status === 403 || err.status === 401) {
+          closeDrawer();
+          alert('无法修改' + label + '，请重新确认登录状态和管理员权限。');
+          location.reload();
+          return;
+        }
+        buttons.forEach(function (b) { b.disabled = false; });
+        if (!err.cancelled) alert('「' + a.username + '」的' + label + '未确认' + (path.endsWith('/clear') ? '恢复' : '保存') + '，请核对后重试。' + err.message);
+      });
+    }
     if (voice) voice.onsubmit = function (e) {
       e.preventDefault();
-      var button = voice.querySelector('button');
-      if (!current() || button.disabled) return;
+      if (!current() || save.disabled) return;
       var why = document.getElementById('voiceWhy');
       if (!why.value.trim()) { why.focus(); return; }
       function value(id) { var x = document.getElementById(id); return x.value === '' ? null : x.valueAsNumber; }
       function show(x) { return x == null ? '跟随默认' : n(x) + ' 字符'; }
       var daily = value('voiceDaily'), imports = value('voiceImports');
       if (!ask('调整「' + a.username + '」的每日朗读额度？总量：' + show(daily) + '，其中导入：' + show(imports))) return;
-      button.disabled = true;
-      postJSON('/learner/tts-quota', {
+      change('/learner/tts-quota', {
         id: a.id, daily: daily, imports: imports, reason: why.value.trim()
-      }).then(function (r) {
-        if (!current()) return;
-        if (!r || !r.ok) throw new Error('未收到保存确认');
-        after(r, a.username);
-      }).catch(function (err) {
-        if (!current()) return;
-        if (err.status === 403 || err.status === 401) {
-          closeDrawer();
-          alert('无法修改朗读额度，请重新确认登录状态和管理员权限。');
-          location.reload();
-          return;
-        }
-        button.disabled = false;
-        if (!err.cancelled) alert('「' + a.username + '」的朗读额度未确认保存，请核对后重试。' + err.message);
-      });
+      }, '朗读额度', '朗读额度已保存');
     };
     var mode = document.getElementById('qtMode'), val = document.getElementById('qtVal'), lab = document.getElementById('qtValL'), txt = document.getElementById('qtValT');
     mode.onchange = function () {
@@ -670,16 +675,19 @@
     };
     f.onsubmit = function (e) {
       e.preventDefault();
+      if (!current() || save.disabled) return;
       var why = document.getElementById('qtWhy').value.trim(), days = Number(document.getElementById('qtDays').value);
       if (!why) { document.getElementById('qtWhy').focus(); return; }
       var what = mode.value === 'pause' ? '暂停 AI' : mode.value === 'daily' ? '每天 ' + val.value + ' 次' : '普通上限的 ' + val.value + ' 倍';
       if (!ask('把「' + a.username + '」的 AI 额度改成：' + what + '，' + (days ? days + ' 天' : '一直有效（直到改回）') + '？\n\n原因：' + why)) return;
-      busy(f.querySelector('button'), postJSON('/learner/ai-quota', { id: a.id, mode: mode.value, value: mode.value === 'pause' ? null : Number(val.value), days: days, reason: why })).then(after, function () { /* shown */ });
+      change('/learner/ai-quota', {
+        id: a.id, mode: mode.value, value: mode.value === 'pause' ? null : Number(val.value), days: days, reason: why
+      }, 'AI 额度', 'AI 额度已保存');
     };
-    var cl = document.getElementById('qtClear');
     if (cl) cl.onclick = function () {
+      if (!current() || save.disabled) return;
       if (!ask('恢复「' + a.username + '」的普通 AI 额度？单独调整（包括暂停）马上取消。')) return;
-      busy(cl, postJSON('/learner/ai-quota/clear', { id: a.id })).then(after, function () { /* shown */ });
+      change('/learner/ai-quota/clear', { id: a.id }, 'AI 额度', '已恢复普通 AI 额度');
     };
   }
   // 学员 → AI 额度: one row a person (管理员 only), most used in 30 days first; a row opens the account
