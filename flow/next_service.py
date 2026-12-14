@@ -69,6 +69,12 @@ def ielts():
     return _beta() if on is None else on
 
 
+# 导入文件（B4，2026-12-15）：字幕文件，以后还有 PDF，都在浏览器里取出文字再走「粘贴文本」那条路，原文件不上传。
+# 只在内测版打开：import_files() 给页面的 session.import_files 用。
+def import_files():
+    return _beta()
+
+
 MAX_GOALS = 3  # 学英语为了什么: up to three, the first the main one
 GOALS = {'daily': '日常交流', 'work': '工作沟通', 'exam': '考试', 'abroad': '留学和海外生活', 'media': '看懂影视、新闻', 'interest': '兴趣'}
 THEMES = {'campus': '校园学习', 'travel': '旅行生活', 'life': '日常生活', 'work': '职场沟通', 'culture': '文化交流', 'science': '科学素养'}
