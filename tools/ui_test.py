@@ -9182,6 +9182,32 @@ def home_app_run(pw):
         ver = pg.evaluate("fetch('/api/version').then(r => r.json())")
         check(dev, 'the same version: /api/version answers it, and nothing reloads or shows', ver.get('asset') and len(loads) == 1 and pg.query_selector('#updateBar') is None, (ver, len(loads)))
         ctx.close()
+        # A failed opening lookup must not suppress the first reconnect for 30 seconds.
+        ctx, pg, errs = context('iphone-15-pro')
+        calls, loads = [], []
+        def version_after_reconnect(r):
+            calls.append(1)
+            if len(calls) == 1:
+                return r.abort('internetdisconnected')
+            r.fulfill(json={'asset': 'after-reconnect'})
+        pg.route('**/api/version', version_after_reconnect)
+        pg.on('load', lambda: loads.append(1))
+        pg.add_init_script("""(() => {
+            const original = window.fetch;
+            window.fetch = function (...args) {
+                const result = original.apply(this, args);
+                if (args[0] === '/api/version') result.catch(() => { window.firstLookupFailed = true; });
+                return result;
+            };
+        })()""")
+        pg.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); settle(pg)
+        pg.wait_for_function("window.firstLookupFailed", timeout=10000)
+        pg.evaluate("for(let i=0;i<3;i++) window.dispatchEvent(new Event('online'))")
+        pg.wait_for_selector('#updateBar', timeout=4000)
+        check(dev, 'reconnect after a failed version lookup offers one update without reloading the lesson',
+              len(calls) == 2 and len(loads) == 1 and pg.query_selector('#updateBar') is not None and not errs,
+              (len(calls), len(loads), len(errs)))
+        ctx.close()
         # light → dark while open (an iPhone keeps the status-bar strip of the page's load: a white band): no reload while
         # answering questions; the next tab page reloads to repaint it (tools/ios_sim_check.py checks the strip itself)
         ctx, pg, errs = context('iphone-15-pro')
