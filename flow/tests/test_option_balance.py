@@ -66,6 +66,20 @@ class PositionTests(unittest.TestCase):
                 self.assertLess(abs(at[pos] / n - 0.25), 3 * (0.25 * 0.75 / n) ** 0.5, (g, dict(at)))
 
 
+class PagesTests(unittest.TestCase):
+    # every page that shows the built-in reading and listening questions: 理解, 先盲听, a reading mistake in review, the
+    # 能力 test; each must show them through optionOrder and send the option's own number
+    PAGES = {'23-study-check.js': 'data-o="${j}"', '21-study-listen.js': 'data-bf="${j}"',
+             '60-review.js': 'data-o="${k}"', '48-radar.js': 'data-o="${j}"'}
+
+    def test_pages_use_the_fixed_order(self):
+        for name, button in self.PAGES.items():
+            src = (ROOT / 'public/src/next' / name).read_text(encoding='utf-8')
+            line = next((l for l in src.splitlines() if 'optionOrder(' in l and button in l), None)
+            self.assertIsNotNone(line, name)
+            self.assertNotIn("'ABCD'[j]", line, name)  # the letter is the place on screen, not the option's number
+
+
 class LengthTests(unittest.TestCase):
     # how many answers are 30%+ longer than every other option (12-15 baseline); lower these as batches land
     LONG_NOW = {'v5': 569, 'graded': 36, 'revised': 39}
