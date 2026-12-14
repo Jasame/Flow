@@ -221,6 +221,24 @@ class LiveSiteTests(unittest.TestCase):
     part, a turn's correction of an earlier line, and a sentence both praised and corrected in the summary."""
     setUp, tearDown, did = RoundTests.setUp, RoundTests.tearDown, RoundTests.did
 
+    def test_two_mistakes_in_one_line_are_both_kept(self):
+        """0040: a list, from/to keys or a second `corrections` list used to drop the whole correction."""
+        hist = [{'role': 'ai', 'text': 'Any plans?'}, {'role': 'me', 'text': 'I go to Japan next month.', 'fix': ['I go to', 'next month']},
+                {'role': 'ai', 'text': 'Where to?'}]
+        said = 'We visiting Kyoto and we eats ramen.'
+        two = [{'original': 'We visiting', 'better': "We're visiting", 'why': '少了 be 动词'},
+               {'from': 'we eats', 'to': "we'll eat", 'why': '主语是 we'}]
+        earlier = {'original': 'I go to Japan', 'better': "I'm going to Japan", 'why': '上一句'}
+        shapes = [{'correction': two}, {'corrections': two}, {'correction': two[0], 'corrections': [two[1]]},
+                  {'correction': [earlier, *two]}, {'correction': two[0], 'corrections': two}]
+        for k, shape in enumerate(shapes):
+            raw = {'reply': 'Lovely.', 'hint': '', **shape}
+            with patch('chat_service.request_model', return_value=(json.dumps(raw, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+                r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'text': said, 'request_id': f'two-fixes-000{k}'})
+            got = r['result']
+            self.assertEqual((code, [f['better'] for f in got['corrections']]), (200, ["We're visiting", "we'll eat"]), shape)
+            self.assertEqual(got['correction'], got['corrections'][0])  # what a page from before shows
+
     def test_a_turn_corrects_the_line_just_said_not_an_earlier_one(self):
         hist = [{'role': 'ai', 'text': 'Any plans for the holiday?'}, {'role': 'me', 'text': 'I go to Japan next month.', 'fix': 'I go'},
                 {'role': 'ai', 'text': 'Oh nice! Where in Japan?'}]
