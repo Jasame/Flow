@@ -263,6 +263,7 @@ FLOW_FILES=(
   daily_service.py
   easy_reading.py
   event_service.py
+  evidence_rules.py
   exam_service.py
   exam_sprint.py
   exam_types.py
