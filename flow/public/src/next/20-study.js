@@ -149,10 +149,12 @@
       const quiz = s === 'check' && m.questions.length;
       // without a connection the step waits in the outbox and is sent when the phone is back online
       if (S.user && !quiz) {
-        const day = daily && planDay(Date.now()), pending = daily && listenKey + ':' + day;
+        const now = Date.now(), day = daily && planDay(now), pending = daily && listenKey + ':' + day;
         if (daily && (listenDay === day || load(listenKey) === day || pendingListens.has(pending))) return;
         if (daily) pendingListens.add(pending);
         const item = { path: '/api/next/progress', body: { pack: id, step: s } };
+        // Preserve the finish time even if this request is replayed after midnight.
+        if (daily) item.body.at = Math.floor(now / 1000);
         api(item.path, item.body).then(() => true, e => e.network && !changed() && OUTBOX.push(item, studyOwner))
           .then(recorded => {
             if (daily && recorded && !changed() && day === planDay(Date.now())) {

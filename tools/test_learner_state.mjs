@@ -1291,7 +1291,7 @@ test('listening counts once per learning day even with historical server or loca
     await e.settle();
     e.openStudy()();
     await e.settle();
-    assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen'}}], source);
+    assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen', at: Date.parse('2026-12-13T15:59:59Z') / 1000}}], source);
     e.midnight();
     finish(); finish();
     await e.settle();
@@ -1326,11 +1326,26 @@ test('offline listening retries failed storage and syncs one daily receipt for t
   assert.equal(await e.q.flush(), 1);
   e.openStudy()();
   await e.settle();
-  assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen'}}]);
+  assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen', at: Date.parse('2026-12-13T15:59:59Z') / 1000}}]);
   e.midnight();
   e.request = async () => { throw {network:true}; };
   finish();
   e.S.user.id = 2;
   await e.settle();
   assert.equal(e.q.list('u1').length + e.q.list('u2').length, 0);
+});
+
+test('offline listening keeps the original learning day on next-day replay', async () => {
+  const e = listenFixture(['listen']);
+  const online = e.request;
+  e.request = async () => { throw {network:true}; };
+  e.openStudy()();
+  await e.settle();
+  e.midnight();
+  e.request = online;
+  assert.equal(await e.q.flush(), 1);
+  e.openStudy()();
+  await e.settle();
+  assert.deepEqual(e.sent.map(x => x.body.at), [Date.parse('2026-12-13T15:59:59Z') / 1000,
+    Date.parse('2026-12-13T16:00:00Z') / 1000]);
 });
