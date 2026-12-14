@@ -38,12 +38,18 @@
     gen: 0,         // bumped when the player is left or forgotten: a file still on its way then opens nothing
     texts: {},      // sentences of the learner's own imported texts in this lesson, by pack: in memory only
     mine() { return (S.user && S.user.username) || ''; },
+    // Retire only this tab's player. Shared storage may already belong to the new account.
+    invalidate() { this.gen++; this.unprime(); this.drop(); },
+    valid() {
+      const snap = snapGet();
+      return !snapInvalidated() && (!snap || !snap.owner || snap.owner === snapOwner());
+    },
     // the lesson kept on this phone: this account's, not past its date
     stored() {
       const s = this.s || load(WALK_KEY);
       return s && s.data && s.user === this.mine() && s.data.expires * 1000 > Date.now() ? s : null;
     },
-    keep() { if (this.s) save(WALK_KEY, this.s); },
+    keep() { if (this.s && this.s.user === this.mine() && this.valid()) save(WALK_KEY, this.s); },
     // An iPhone plays only what a tap started, and the file is asked for first: so the tap itself starts the player,
     // on silence, and the lesson is put into that same player when it is here
     // in an app the lesson is played and pinned by the app (docs/native-bridge.md, §3 lesson), as one text is
@@ -75,10 +81,11 @@
     // (in an app it goes on, the screen locked or not: the lesson is the app's, and what is heard is still counted here)
     leave() { this.gen++; this.unprime(); if (this.app) { this.mark(); this.report(); return; } if (!this.audio) return; this.pause(); this.mark(); this.report(); this.drop(); },
     // The file: from the phone when it is there, else fetched whole. {blob, cache, kept}
-    async file(data) {
+    async file(data, wanted) {
       let cache = null;
       try { cache = window.caches ? await caches.open(WALK_CACHE) : null; } catch (e) { cache = null; }
       const hit = cache ? await cache.match(data.audio) : null;
+      if (!wanted()) return null;
       if (hit) return { blob: await hit.blob(), cache, kept: true };
       const offline = () => { const e = new Error('网络连接失败，请检查网络'); e.network = true; return e; };
       let r, blob;
@@ -89,10 +96,14 @@
       return { blob, cache, kept: false };
     },
     // the one lesson kept on the phone; false: no room, played from memory this time
-    async store(f, data) {
+    async store(f, data, wanted) {
       if (f.kept || !f.cache) return f.kept;
       try {
-        for (const k of await f.cache.keys()) await f.cache.delete(k);
+        for (const k of await f.cache.keys()) {
+          if (!wanted()) return false;
+          await f.cache.delete(k);
+        }
+        if (!wanted()) return false;
         await f.cache.put(data.audio, new Response(f.blob, { headers: { 'Content-Type': f.blob.type || 'audio/mp4' } }));
         return true;
       } catch (e) { return false; }
@@ -101,8 +112,9 @@
     // nothing of this one is kept or played
     async open(state, here) {
       const gen = ++this.gen;
+      const wanted = () => gen === this.gen && state.user === this.mine() && parts()[0] === 'walk' && (!here || here()) && this.valid();
+      if (!wanted()) return false;
       if (this.shell()) {
-        if (state.user !== this.mine()) return false;
         this.drop();
         this.s = state; state.saved = true;  // the app pins the file on its own before it plays
         this.roll();
@@ -110,11 +122,10 @@
         this.keep(); this.ownTexts();
         return true;
       }
-      const wanted = () => gen === this.gen && state.user === this.mine() && parts()[0] === 'walk' && (!here || here());
-      const f = await this.file(state.data);
+      const f = await this.file(state.data, wanted);
+      if (!f || !wanted()) return false;
+      const saved = await this.store(f, state.data, wanted);
       if (!wanted()) return false;
-      const saved = await this.store(f, state.data);
-      if (!wanted()) { if (state.user !== this.mine() && window.caches) caches.delete(WALK_CACHE).catch(() => {}); return false; }
       this.drop();
       this.s = state; state.saved = saved;
       this.roll();
@@ -149,7 +160,7 @@
       const packs = (state.data.chapters || []).flatMap(c => c.items || []).filter(i => i.own && i.pack).map(i => i.pack);
       packs.filter((p, k) => packs.indexOf(p) === k).forEach(pack => {
         api('/api/next/material?id=' + encodeURIComponent(pack)).then(m => {
-          if (this.s === state && m && m.sentences) { this.texts[pack] = m.sentences; this.draw(true); }
+          if (this.s === state && this.valid() && m && m.sentences) { this.texts[pack] = m.sentences; this.draw(true); }
         }).catch(() => {});
       });
     },
@@ -173,6 +184,7 @@
     length() { return (this.s && this.s.data.duration) || 0; },
     playing() { return this.app ? this.app.playing : !!this.audio && !this.audio.paused; },
     play() {
+      if (!this.valid()) { this.invalidate(); return; }
       if (this.app) {
         const a = this.app, sh = this.shell(), d = this.s.data;
         if (!sh) return;
@@ -280,7 +292,7 @@
     // 听过: the stretches played since the day's first, cumulative (the server works out what was heard and keeps the larger number), so a report sent twice counts once. It waits in the outbox
     // until the server has it: closing the app, no network or a server restarting loses nothing
     report() {
-      if (!this.s || !S.user || this.s.user !== this.mine()) return;
+      if (!this.s || !S.user || this.s.user !== this.mine() || !this.valid()) return;
       this.sentAt = Date.now();
       this.s.spans = walkMerge(this.s.spans); this.span = null;
       const lesson = this.s.data.lesson, path = '/api/next/listen/heard';
@@ -331,6 +343,15 @@
       }
     },
   };
+  // Native lessons keep playing after navigating away from the lesson page.
+  function checkBackgroundLesson() {
+    if (WALK.app && !WALK.valid()) WALK.invalidate();
+  }
+  window.addEventListener('storage', e => {
+    if (e.key === SNAP || e.key === SNAP_EPOCH || e.key === null) checkBackgroundLesson();
+  });
+  window.addEventListener('pageshow', checkBackgroundLesson);
+  document.addEventListener('visibilitychange', checkBackgroundLesson);
   window.addEventListener('pagehide', () => { WALK.mark(); WALK.report(); });
   if (window.FlowApp && FlowApp.has && FlowApp.has('lesson') && FlowApp.on) { FlowApp.on('audio', d => WALK.news(d)); FlowApp.on('audio-tick', d => WALK.ticked(d)); }
   WALK.sweep();  // a lesson past its date does not stay on the phone
@@ -431,7 +452,8 @@
     const go = view.querySelector('#wkGo');
     // one lesson from the server (asked again while its sound is made) to the player; personal: 今天这篇's {id, title, words}
     const begin = async (path, personal, btn, say, noAudio) => {
-      const here = () => btn.isConnected;
+      const here = () => btn.isConnected && WALK.valid();
+      if (!here()) return;
       btn.disabled = true;
       WALK.prime();  // in the tap itself
       try {
@@ -471,7 +493,7 @@
     let t = null;
     try { t = (await request('/api/next/listen/today', undefined, true)).j; } catch (e) { return; }
     const host = view.querySelector('#wkToday');
-    if (!host || !t || !t.ready || !t.id || parts()[0] !== 'walk') return;
+    if (!WALK.valid() || !host || !t || !t.ready || !t.id || parts()[0] !== 'walk') return;
     const n = (t.words || []).length;
     host.innerHTML = `<div class="card stack-s wk-today"><b>今天这篇（用你的生词写的）</b>
       <span class="small muted">${t.title ? `<span lang="en">${esc(t.title)}</span> · ` : ''}${esc(zhEn(`约 ${t.minutes || 3} 分钟`))}${n ? esc(zhEn(` · 里面有你要复习的 ${n} 个词`)) : ''}</span>

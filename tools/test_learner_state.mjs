@@ -421,6 +421,130 @@ for (const href of ['#/m/demo', '#/m/demo/read']) {
   });
 }
 
+test('heard alone keeps listening open on Today, re-entry and refresh until the plan confirms it', async () => {
+  const { env, steps, line, home, go } = todayLine();
+  steps[1].state = 'done';
+  steps[2].state = 'heard';
+  line.next = 'listen';
+  line.done = false;
+  env.renderOne(home);
+  assert.match(env.view.innerHTML, /href="#\/m\/demo\/listen" data-tap="one-go"/);
+  for (const ear of [false, true]) {
+    const row = env.oneRow(steps[2], 2, ear, true);
+    assert.match(row, /听过/);
+    assert.doesNotMatch(row, /做完了|✓|one-step done|读的时候听过了/);
+  }
+  env.oneFlowMount();
+  assert.equal(go().href, '#/m/demo/listen');
+  env.location.hash = go().href;
+  for (let visit = 0; visit < 2; visit++) {
+    env.oneFlowMount();
+    await env.poll();
+    assert.equal(go(), undefined);
+    assert.match(env.view.querySelector().innerHTML, /class="cur"/);
+  }
+  steps[2].state = 'done';
+  line.done = true;
+  line.next = null;
+  await env.poll();
+  assert.equal(go().textContent, '今天完成');
+  assert.equal(go().href, '#/');
+  env.renderOne(home);
+  assert.doesNotMatch(env.view.innerHTML, /<a class="one-(go|start)"/);
+  for (const step of steps) {
+    env.location.hash = step.href;
+    env.oneFlowMount();
+    assert.equal(go().href, '#/');
+  }
+});
+
+test('a listening visit marked only heard cannot skip ahead to speaking', async () => {
+  const { env, steps, go } = todayLine();
+  steps[1].state = 'done';
+  steps[2].state = 'heard';
+  steps[3].state = 'todo';
+  env.location.hash = '#/m/demo/listen';
+  env.oneFlowMount();
+  assert.equal(go(), undefined);
+  steps[2].state = 'done';
+  await env.poll();
+  assert.equal(go().href, '#/two/demo');
+});
+
+test('hands-free offers close listening only when heard is the final open step', () => {
+  for (const english of [false, true]) {
+    const { env, steps, home, line } = todayLine();
+    env.zhEn = (zh, en) => english ? en : zh;
+    env.todayScene = () => 'listen';
+    env.sceneMinutes = () => 12;
+    env.sceneOffered = () => true;
+    env.sceneHTML = () => '<button data-scene="desk"></button><button data-scene="listen"></button>';
+    steps[1].state = 'done';
+    steps[2].state = 'heard';
+    env.renderOne(home);
+    const html = env.view.innerHTML;
+    for (const tap of ['one-go', 'one-start', 'one-step-listen']) {
+      assert.ok(html.includes('href="#/m/demo/listen/close" data-tap="' + tap + '"'), tap);
+    }
+    assert.ok(html.includes(english ? 'Close listening' : '去精听完成'));
+    assert.ok(html.includes(english ? 'Play all' : '播放全文'));
+    assert.match(html, /data-scene="desk"/);
+    assert.match(html, /data-scene="listen"/);
+    assert.doesNotMatch(html, /data-walk-min|不用看屏幕|no need to look/);
+    for (const [listen, speak] of [['todo', 'done'], ['heard', 'todo']]) {
+      steps[2].state = listen; steps[3].state = speak;
+      env.renderOne(home);
+      assert.match(env.view.innerHTML, /href="#\/walk" data-walk-min="12"/);
+      assert.doesNotMatch(env.view.innerHTML, /去精听完成|Close listening/);
+    }
+    steps[3].state = 'done';
+    line.stage = 'first-week';
+    env.renderOne(home);
+    assert.doesNotMatch(env.view.innerHTML, /去精听完成|Close listening|data-walk-min/);
+  }
+});
+
+test('close listening deep link keeps the plan step on reload and leaves normal listening preferences alone', () => {
+  const { env, line, steps, go } = todayLine();
+  steps[1].state = 'done';
+  steps[2].state = 'heard';
+  const init = part('21-study-listen', 'const MODES =', 'const stripLabel =');
+  const today = part('15-today-one', 'function renderOne(', 'function oneMoreDayHTML(');
+  assert.doesNotMatch(today, /flow-next-listen-mode/);
+  for (const mode of ['shadow', 'dictate']) {
+    for (const [path, expected] of [['listen/close', 'listen'], ['listen/close', 'listen'], ['listen', mode]]) {
+      env.location.hash = '#/m/demo/' + path;
+      const e = { st: {}, parts: () => env.location.hash.slice(2).split('/'), load: () => mode };
+      vm.runInNewContext(init, e);
+      assert.equal(e.st.mode, expected);
+      env.oneFlowMount();
+      assert.match(env.view.querySelector().innerHTML, /3 \/ 4 · 听/);
+      assert.equal(go(), undefined);
+    }
+  }
+  for (const hash of ['#/m/other/listen/close', '#/m/demo/listen/close/extra', '#/m/demo/read/close']) {
+    env.location.hash = hash;
+    assert.equal(env.flowStepNow(line), null);
+  }
+});
+
+test('only speaking left in hands-free mode does not restart the completed listening steps', () => {
+  const { env, steps, home } = todayLine();
+  env.todayScene = () => 'listen';
+  env.sceneMinutes = () => 12;
+  steps[1].state = 'done';
+  steps[3].state = 'todo';
+  env.renderOne(home);
+  for (const tap of ['one-go', 'one-start']) {
+    assert.ok(env.view.innerHTML.includes('href="#/two/demo" data-tap="' + tap + '">继续：说两句'), tap);
+  }
+  assert.doesNotMatch(env.view.innerHTML, /不用看屏幕/);
+  steps[2].state = 'todo';
+  env.renderOne(home);
+  assert.match(env.view.innerHTML, /href="#\/walk" data-walk-min="12"/);
+  assert.match(env.view.innerHTML, /href="#\/walk" data-tap="one-start">开始听/);
+});
+
 test('fixed plan polls check completion and removes stale actions on same-material navigation', async () => {
   const { env, steps, go } = todayLine();
   env.oneFlowMount();
@@ -1133,4 +1257,95 @@ test('online during a pending version check retries a late failure once and igno
   await older;
   online();
   assert.equal(pending.length, 4);
+});
+
+function listenFixture(steps = []) {
+  const e = fixture();
+  let now = Date.parse('2026-12-13T15:59:59Z');
+  e.Date = { now: () => now };
+  e.midnight = () => { now += 1000; };
+  e.m = { steps, questions: [] };
+  e.view = { querySelector: () => null };
+  e.sent = [];
+  e.settle = () => new Promise(resolve => setImmediate(resolve));
+  e.request = async (path, body) => { e.sent.push({path, body: structuredClone(body)}); return { j: {} }; };
+  vm.runInContext(`
+    ${part('20-study', 'let selbar', 'function hideSelbar')}
+    this.openStudy = (id = 'demo') => {
+      ${part('20-study', 'const studyOwner = snapOwner(), stepKey', 'const st = { step:')}
+      ${part('20-study', 'function markStep(s)', 'function go(s)')}
+      return () => markStep('listen');
+    };
+  `, e);
+  return e;
+}
+
+test('listening counts once per learning day even with historical server or local ticks', async () => {
+  for (const source of ['first', 'server', 'local']) {
+    const e = listenFixture(source === 'server' ? ['listen'] : []);
+    if (source === 'local') e.save('flow-next-steps-u1:demo', ['listen']);
+    const finish = e.openStudy();
+    await e.settle();
+    assert.equal(e.sent.length, 0);
+    finish(); e.openStudy()();
+    await e.settle();
+    e.openStudy()();
+    await e.settle();
+    assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen', at: Date.parse('2026-12-13T15:59:59Z') / 1000}}], source);
+    e.midnight();
+    finish(); finish();
+    await e.settle();
+    e.openStudy()();
+    await e.settle();
+    assert.equal(e.sent.length, 2, source);
+    e.openStudy('another')();
+    await e.settle();
+    assert.equal(e.sent.length, 3);
+    e.S.user.id = 2;
+    finish(); e.openStudy()();
+    await e.settle();
+    assert.equal(e.sent.length, 4);
+  }
+});
+
+test('offline listening retries failed storage and syncs one daily receipt for the original owner', async () => {
+  const e = listenFixture(['listen']);
+  const online = e.request, write = e.q.write;
+  e.request = async () => { throw {network:true}; };
+  e.q.write = () => false;
+  const finish = e.openStudy();
+  finish();
+  await e.settle();
+  e.q.write = write;
+  finish(); finish();
+  await e.settle();
+  e.openStudy()();
+  await e.settle();
+  assert.equal(e.q.list('u1').length, 1);
+  e.request = online;
+  assert.equal(await e.q.flush(), 1);
+  e.openStudy()();
+  await e.settle();
+  assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen', at: Date.parse('2026-12-13T15:59:59Z') / 1000}}]);
+  e.midnight();
+  e.request = async () => { throw {network:true}; };
+  finish();
+  e.S.user.id = 2;
+  await e.settle();
+  assert.equal(e.q.list('u1').length + e.q.list('u2').length, 0);
+});
+
+test('offline listening keeps the original learning day on next-day replay', async () => {
+  const e = listenFixture(['listen']);
+  const online = e.request;
+  e.request = async () => { throw {network:true}; };
+  e.openStudy()();
+  await e.settle();
+  e.midnight();
+  e.request = online;
+  assert.equal(await e.q.flush(), 1);
+  e.openStudy()();
+  await e.settle();
+  assert.deepEqual(e.sent.map(x => x.body.at), [Date.parse('2026-12-13T15:59:59Z') / 1000,
+    Date.parse('2026-12-13T16:00:00Z') / 1000]);
 });

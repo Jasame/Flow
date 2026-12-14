@@ -1938,11 +1938,18 @@ def check(c, uid, data):
     return result, 200
 
 
-def mark(c, uid, pid, step, commit=True):
+def mark(c, uid, pid, step, commit=True, *, at=None):
     if step not in STEPS:
         raise ValueError('步骤不正确')
-    c.execute('INSERT OR IGNORE INTO next_progress VALUES(?,?,?,?)', (uid, pid, step, time.time()))  # the first time only
-    __import__('progress_service').log_step(c, uid, pid, step)  # and every day it is done (a text studied again)
+    when = time.time() if at is None else at
+    c.execute('INSERT OR IGNORE INTO next_progress VALUES(?,?,?,?)', (uid, pid, step, when))
+    __import__('progress_service').log_step(c, uid, pid, step, now=when)
+    if at is not None:
+        # An earlier offline day can arrive last. Keep the first receipt within each day.
+        day = datetime.datetime.fromtimestamp(when, TZ).date()
+        tomorrow = datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time(), TZ)
+        c.execute('UPDATE next_progress SET created=? WHERE user_id=? AND pack=? AND step=? AND created>=?',
+                  (when, uid, pid, step, tomorrow.timestamp()))
     if commit:
         c.commit()
 
@@ -2910,7 +2917,20 @@ def post(c, uid, path, data):
         if data.get('step') == 'check' and json.loads(row['content']).get('questions'):
             # A queued progress notification may arrive before the answers. Only check() can complete a quiz.
             return {'ok': True}, 200
-        mark(c, uid, data['pack'], data.get('step'))
+        at = None
+        if data.get('step') == 'listen' and 'at' in data:
+            # Same offline window as listening reports, but never credit a bad timestamp to today.
+            from relisten_service import AHEAD, LATE_DAYS
+            now, at = time.time(), data['at']
+            if type(at) not in (int, float) or not 0 < at <= now + AHEAD:
+                return {'error': '听力完成时间无效'}, 400
+            if at > now:
+                if datetime.datetime.fromtimestamp(at, TZ).date() != datetime.datetime.fromtimestamp(now, TZ).date():
+                    return {'error': '听力完成时间无效'}, 400
+                at = now  # tolerate a fast device clock without awarding tomorrow's step
+            if at < now - LATE_DAYS * 86400:
+                return {'error': '听力完成记录已过期'}, 410
+        mark(c, uid, data['pack'], data.get('step'), at=at)
         return {'ok': True}, 200
     if path == '/api/next/cards':
         return save_card(c, uid, data)

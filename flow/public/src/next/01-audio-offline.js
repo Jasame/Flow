@@ -318,15 +318,35 @@
     return `${m.base}/${url.split('?')[0].slice(7).replace(/\.mp4$/, '.m4a')}?v=${encodeURIComponent(m.version)}`;
   }
   const mainDown = () => Date.now() - (S.mediaMainDown || 0) < 120000;  // after a failure, the other line for 2 minutes
+  // Include the JSON body in the deadline. A service worker may outlive an abort.
+  async function timingRequest(url, ms) {
+    const controller = new AbortController();
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('no audio timing'));
+        controller.abort();
+      }, ms);
+    });
+    try {
+      const read = fetch(url, { signal: controller.signal }).then(r => {
+        if (!r.ok) throw new Error('no audio timing');
+        return r.json();
+      });
+      return await Promise.race([read, deadline]);
+    } finally { clearTimeout(timer); }
+  }
   async function mediaJSON(url) {
     const alt = mediaAlt(url);
-    if (!(alt && mainDown())) {
-      try { const r = await fetch(url); if (r.ok) return await r.json(); } catch (e) { /* this server did not answer */ }
-      if (!alt) throw new Error('no audio timing');
-      S.mediaMainDown = Date.now();
+    const tryBoth = alt && !mainDown();
+    if (!alt || tryBoth) {
+      try { return await timingRequest(url, alt ? 4000 : 8000); }
+      catch (e) {
+        if (!alt || navigator.onLine === false) throw new Error('no audio timing');
+        S.mediaMainDown = Date.now();
+      }
     }
-    const r = await fetch(alt); if (!r.ok) throw new Error('no audio timing');
-    return r.json();
+    return timingRequest(alt, tryBoth ? 4000 : 8000);
   }
   // Point an <audio> at this server; if it fails, or waits more than 8 s while playing, switch once to the media
   // domain, keeping the position and whether it was playing (a.dataset.want).
@@ -963,7 +983,8 @@
       const loop = el.querySelector('.mp-top .one:not([hidden])');
       // The compact button already says Resume. Keep the sentence visible while the hidden bar says Paused.
       const progress = paused && this.h && this.h.toggle ? this.label : position && position.textContent;
-      const text = [loop && loop.textContent, progress].filter(Boolean).map(t => zhEn(t)).join(' · ');
+      const timeout = paused && this.h && this.h.timeoutLabel && this.h.timeoutLabel();
+      const text = timeout || [loop && loop.textContent, progress].filter(Boolean).map(t => zhEn(t)).join(' · ');
       if (label.textContent !== text) label.textContent = text;
       const note = toolbar.querySelector('.ai-voice-note'); if (note) note.hidden = !this.voiceAI;
       if (focus) toggle.focus({ preventScroll: true });
@@ -1029,7 +1050,7 @@
     },
     paint() {
       if (!this.el || this.el.hidden || !this.h) return;
-      const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle'), lbl = this.el.querySelector('.lbl'), text = on ? '已暂停' : this.label;
+      const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle'), lbl = this.el.querySelector('.lbl'), text = on ? (this.h.timeoutLabel && this.h.timeoutLabel()) || '已暂停' : this.label;
       lbl.textContent = text; this.syncCompact();
       if (t && this.h.repeat) { t.innerHTML = `${playIcon(true, 15)}<span>停止</span>`; t.classList.remove('resume'); t.setAttribute('aria-label', '停止'); return; }
       if (t) { t.innerHTML = on ? `${playIcon(false, 15)}<span>继续</span>` : `${pauseIcon(15)}<span>暂停</span>`; t.classList.toggle('resume', on); t.setAttribute('aria-label', on ? '继续' : '暂停'); }
@@ -1276,7 +1297,10 @@
       const n = o.texts.length, r = this.r = { ...o, owner: snapOwner(), i: Math.max(0, Math.min(from || 0, n - 1)), n: 0, tok: 0, state: o.nm ? 'playing' : 'waiting', note: '', at: null };
       r.cont = !!o.nm && !o.loop;
       r.native = NATIVE.on();
-      MINI.show(this.label(), { key: r.key, ai: !!(o.nm || SV.on()), toggle: () => this.toggle(), stop: () => this.stop() });  // ai: 语流's own voices, not the browser's
+      MINI.show(this.label(), { key: r.key, ai: !!(o.nm || SV.on()), toggle: () => this.toggle(), stop: () => this.stop(),
+        // The detailed explanation may be above the viewport after centering a later sentence.
+        timeoutLabel: () => r.batch && r.batch.timedOut && zhEn('超时', 'Timeout') + ' · ' + (r.i + 1) + '/' + r.texts.length,
+      });
       if (r.native) { this.emit(); NATIVE.start(r); return; }  // 语流's iOS app plays it (NATIVE)
       if (o.nm) { this.emit(); this.go(); return; }  // inside the tap: WeChat plays a recording only when it starts there
       const epoch = SV.epoch, pack = r.pack, key = r.key, lines = r.texts.slice();
@@ -1289,6 +1313,7 @@
     // A batch only checks existing audio. Never turn a slow check into speculative synthesis.
     prepare(r, tok) {
       const i = r.i, batch = r.batch;
+      batch.timedOut = false;
       if (!batch.valid()) { this.stop(); return; }
       const cached = SV.urls.get(SV.key(r.texts[i], r));
       const hit = cached && !SV.pending.has(cached);
@@ -1310,6 +1335,7 @@
         if (!batch.valid()) { this.stop(); return; }
         if (!timeout) { this.sentence(tok); return; }
         batch.retry = true;
+        batch.timedOut = true;
         this.held();
         r.note = zhEn('朗读准备超时，点「继续」重试。', 'Audio preparation timed out. Tap Resume to retry.');
         this.emit();

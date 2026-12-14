@@ -26,7 +26,7 @@
   function getJSON(path) {
     return fetch(API + path, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {  // a hash change reads afresh (A1: a stale 邀请码 switch)
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status });
+        if (!r.ok) throw Object.assign(new Error((j && j.error) || ('HTTP ' + r.status)), { status: r.status });
         return j;
       });
     });
@@ -379,9 +379,25 @@
 
   /* ---------- 学员（只有管理员）：每个账号一行，点开看详情、做操作 ---------- */
   var LR = { q: '', filter: 'all', sort: 'recent', page: 1, shown: false };
+  function accessLost(e) {
+    // flow_admin also uses 403 for a missing X-Requested-With header on this POST.
+    return e.status === 401 || (e.status === 403 && e.message !== '缺少请求标记');
+  }
+  // A reload can be delayed or cancelled. Do not let this document reopen a revoked drawer.
+  function denyAdmin(savedFor) {
+    if (ST.denied) return;
+    ST.denied = true;
+    LR.shown = false;
+    closeDrawer();
+    main.innerHTML = '<div class="card"><p class="err" role="alert">' +
+      (savedFor ? esc(savedFor.message) + '。' : '') + '请重新确认登录状态和管理员权限后刷新页面。</p></div>';
+  }
   function learnersView() {
+    if (ST.denied) return;
+    var request = LR.request = {};
     var qs = '?q=' + encodeURIComponent(LR.q) + '&filter=' + LR.filter + '&sort=' + LR.sort + '&page=' + LR.page;
     return getJSON('/learners' + qs).then(function (d) {
+      if (ST.denied || ST.tab !== 'learners' || request !== LR.request) return;
       var pages = Math.max(1, Math.ceil(d.total / d.per_page));
       main.innerHTML =
         '<div class="head-row"><div><h1>学员</h1><p class="muted">每个账号一行：最近什么时候来、学了几天、学到哪。点一行看详情：学习日历、词书、错得最多的词、考试练习、AI 用量，以及重设密码、停用、改水平等操作。</p></div>' +
@@ -420,7 +436,11 @@
         tr.onclick = open;
         tr.onkeydown = function (e) { if (e.key === 'Enter') open(); };
       });
-    }).catch(fail);
+    }).catch(function (e) {
+      if (ST.denied || ST.tab !== 'learners' || request !== LR.request) return;
+      if (accessLost(e)) denyAdmin();
+      else fail(e);
+    });
   }
 
   var drawer = document.getElementById('drawer'), drawerBg = document.getElementById('drawerBg');
@@ -447,7 +467,24 @@
       return !drawer.hidden && drawer.currentRequest === request && drawer.dataset[key] === String(id);
     };
   }
+  function guardedPost(current, button, path, body, done, name, errorBox) {
+    if (!current() || button.disabled) return;
+    button.disabled = true;
+    postJSON(path, body).then(function (r) {
+      if (!current()) return;
+      button.disabled = false;
+      done(r);
+    }, function (e) {
+      if (!current()) return;
+      if (accessLost(e)) { denyAdmin(); return; }
+      button.disabled = false;
+      if (e.cancelled) return;
+      if (errorBox) { errorBox.textContent = e.message; errorBox.hidden = false; }
+      else alert('「' + name + '」' + e.message);
+    });
+  }
   function openLearner(id, savedFor) {
+    if (ST.denied || !isAdmin()) return;
     var current = drawerGuard('uid', id);
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -461,6 +498,7 @@
       drawLearner(d, current);
     }).catch(function (e) {
       if (!current()) return;
+      if (accessLost(e)) { denyAdmin(savedFor); return; }
       drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(savedFor ? savedFor.name : '学员 #' + id) +
         '</h2><button class="btn" type="button" data-close>关闭</button></div><p role="alert">' +
         (savedFor ? esc(savedFor.message) + '，刷新学员详情失败。' : '学员详情加载失败。') + esc(e.message) +
@@ -533,11 +571,14 @@
       '</div>';
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
     drawer.querySelector('[data-close]').focus();
-    var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
+    var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { if (current() && !b.disabled) fn(b); }; };
     var after = function (r, savedFor) { if (!current()) return r; openLearner(a.id, savedFor); if (LR.shown && ST.tab === 'learners') learnersView(); return r; };
+    function change(b, path, body, done) {
+      guardedPost(current, b, path, body, done || after, a.username);
+    }
     act('reset', function (b) {
       if (!ask('给「' + a.username + '」生成重设密码的链接？\n\n先确认对方是本人。链接 24 小时内有效、只能用一次；生成新链接后，旧链接作废。')) return;
-      busy(b, postJSON('/users/reset-link', { user: a.username })).then(function (r) {
+      change(b, '/users/reset-link', { user: a.username }, function (r) {
         var out = document.getElementById('drOut'); out.hidden = false;
         out.innerHTML = '<p><input class="input acc-link" id="accLink" readonly value="' + esc(r.link) + '"> <button class="btn" id="accCopy" type="button">复制</button></p>' +
           '<p class="muted small">' + r.hours + ' 小时内有效，只能用一次。请当面或私信发给本人，不要发到群里。这个链接只显示这一次。</p>';
@@ -549,30 +590,30 @@
     });
     act('signout', function (b) {
       if (!ask('让「' + a.username + '」在所有设备上退出登录？\n\n手机丢了、账号借给了别人时用。对方用密码或邮箱验证码可以再登录。')) return;
-      busy(b, postJSON('/learner/signout', { id: a.id })).then(function (r) { alert('已退出 ' + r.sessions_ended + ' 台设备。'); after(); });
+      change(b, '/learner/signout', { id: a.id }, function (r) { alert('已退出 ' + r.sessions_ended + ' 台设备。'); after(); });
     });
     act('staff', function (b) {
       if (!ask(a.staff ? '取消「' + a.username + '」的员工账号？之后 AI 次数按普通学员的每日上限算。' : '把「' + a.username + '」设为员工账号？\n\n员工账号用 AI 不受每日次数限制，也不算进学员统计（漏斗、留存）。只给自己人。')) return;
-      busy(b, postJSON('/learner/staff', { id: a.id, staff: !a.staff })).then(after);
+      change(b, '/learner/staff', { id: a.id, staff: !a.staff });
     });
     act('teacher', function (b) {
       if (!ask(a.teacher ? '取消「' + a.username + '」的老师账号？\n\n之后它是普通学生账号：不能再自己建班，也会算进学员统计；它已经在带的班不受影响。'
         : '把「' + a.username + '」设为老师账号？\n\n之后打开语流先到「我的班级」，可以自己建班、看全班汇总；不能加入班级，也不算进学员统计（漏斗、留存）。随时可以取消。在班里的账号要先退出班级。')) return;
-      busy(b, postJSON('/learner/teacher', { id: a.id, teacher: !a.teacher })).then(after);
+      change(b, '/learner/teacher', { id: a.id, teacher: !a.teacher });
     });
     act('disable', function (b) {
       if (!a.disabled && !ask('停用「' + a.username + '」？\n\n马上在所有设备上退出，之后不能再登录（会提示账号已停用）。学习记录都保留，随时可以恢复。')) return;
-      busy(b, postJSON('/learner/disable', { id: a.id, disabled: !a.disabled })).then(after);
+      change(b, '/learner/disable', { id: a.id, disabled: !a.disabled });
     });
     act('level', function (b) {
       var lv = document.getElementById('drLevel').value; if (lv === p.level) return;
       if (!ask('把「' + a.username + '」的水平改成 ' + LEVEL[lv] + '？今日推荐和练习会按新水平挑。')) return;
-      busy(b, postJSON('/learner/level', { id: a.id, level: lv })).then(after);
+      change(b, '/learner/level', { id: a.id, level: lv });
     });
     act('daily', function (b) {
       var k = Number(document.getElementById('drDaily').value);
       if (!(k >= 1 && k <= 200) || k === v.plan.daily_new) return;
-      busy(b, postJSON('/learner/daily-new', { id: a.id, daily_new: k })).then(after);
+      change(b, '/learner/daily-new', { id: a.id, daily_new: k });
     });
     wireQuota(a, ai.quota, after, current);
   }
@@ -644,8 +685,8 @@
         after(r, { name: a.username, message: message });
       }).catch(function (err) {
         if (!current()) return;
-        if (err.status === 403 || err.status === 401) {
-          closeDrawer();
+        if (accessLost(err)) {
+          denyAdmin();
           alert('无法修改' + label + '，请重新确认登录状态和管理员权限。');
           location.reload();
           return;
@@ -738,8 +779,9 @@
   }
   var CL = { shown: false };
   function classesView() {
+    if (ST.denied) return;
     var request = CL.request = {};
-    function visible() { return CL.request === request && ST.tab === 'classes'; }
+    function visible() { return !ST.denied && CL.request === request && ST.tab === 'classes'; }
     return getJSON('/classes').then(function (d) {
       if (!visible()) return;
       var live = d.items.filter(function (x) { return x.active; }).length;
@@ -774,7 +816,7 @@
       f.onsubmit = function (e) {
         e.preventDefault(); err.hidden = true;
         var button = f.querySelector('button'), at = location.hash, panel = drawer.currentRequest;
-        if (button.disabled) return;
+        if (button.disabled || !visible()) return;
         button.disabled = true;
         postJSON('/class/create', { name: f.name.value.trim(), teacher: f.teacher.value.trim() }).then(function (r) {
           button.disabled = false;
@@ -789,20 +831,23 @@
         }, function (x) {
           button.disabled = false;
           if (!visible() || !f.isConnected || x.cancelled) return;
+          if (panel !== drawer.currentRequest || at !== location.hash) return;
+          if (accessLost(x)) { denyAdmin(); return; }
           err.textContent = x.message; err.hidden = false;
         });
       };
       var tf = document.getElementById('tlF'), terr = document.getElementById('tlErr');
       tf.onsubmit = function (e) {
         e.preventDefault(); terr.hidden = true;
-        busy(tf.querySelector('button'), postJSON('/teacher-link/create', { note: tf.note.value.trim(), days: +tf.days.value }).catch(function (x) { terr.textContent = x.message; terr.hidden = false; throw x; }))
-          .then(function (r) {
+        if (!visible()) return;
+        guardedPost(visible, tf.querySelector('button'), '/teacher-link/create',
+          { note: tf.note.value.trim(), days: +tf.days.value }, function (r) {
             var box = document.getElementById('tlNew');
             box.innerHTML = '<div class="card sunk"><p style="margin:0 0 6px"><b>新的老师注册链接</b>（只显示这一次）</p><p style="margin:0 0 6px;word-break:break-all"><code>' + esc(r.link) + '</code></p>' +
               '<div class="toolbar"><button class="btn" type="button" id="tlCopy">复制链接</button></div><p class="muted small" style="margin:0">有效到 ' + esc(r.expires) + '（北京时间），只能注册一个老师账号。关掉或刷新这一页后就看不到了；丢了就作废它，再生成一个。</p></div>';
             document.getElementById('tlCopy').onclick = function (ev) { (navigator.clipboard ? navigator.clipboard.writeText(r.link) : Promise.reject()).then(function () { ev.target.textContent = '已复制'; }, function () { prompt('复制这个链接发给老师', r.link); }); };
             tf.note.value = ''; teacherLinks();
-          }, function () { /* shown above */ });
+          }, '老师注册链接', terr);
       };
       teacherLinks();
       main.querySelectorAll('tr[data-cid]').forEach(function (tr) {
@@ -810,13 +855,20 @@
         tr.onclick = open;
         tr.onkeydown = function (e) { if (e.key === 'Enter') open(); };
       });
-    }).catch(function (e) { if (visible()) fail(e); });
+    }).catch(function (e) {
+      if (!visible()) return;
+      if (accessLost(e)) denyAdmin();
+      else fail(e);
+    });
   }
   // 老师注册链接 (teacher_service.py): who got one, whether it was used and by which account; an unused one can be revoked.
   var TL = { max: 30 };
   function teacherLinks() {
     var box = document.getElementById('tlList'); if (!box) return;
+    var request = TL.request = {}, list = CL.request;
+    function current() { return !ST.denied && ST.tab === 'classes' && CL.request === list && TL.request === request; }
     getJSON('/teacher-links').then(function (d) {
+      if (!current()) return;
       TL.max = d.max_days;
       box.innerHTML = (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>备注</th><th>状态</th><th class="opt">生成</th><th class="opt">有效到</th><th></th></tr></thead><tbody>' + d.items.map(function (x) {
         return '<tr' + (x.status === 'open' ? '' : ' class="dim"') + '><td>' + (x.note ? esc(x.note) : '<span class="muted">没有备注</span>') + '<span class="sub">#t' + x.id + '</span></td><td>' +
@@ -829,10 +881,14 @@
       box.querySelectorAll('[data-revoke]').forEach(function (b) {
         b.onclick = function () {
           if (!ask('作废这个老师注册链接？\n\n作废后马上不能再用来注册；已经注册的老师账号不受影响。')) return;
-          busy(b, postJSON('/teacher-link/revoke', { id: +b.dataset.revoke })).then(teacherLinks);
+          guardedPost(current, b, '/teacher-link/revoke', { id: +b.dataset.revoke }, teacherLinks, '老师注册链接');
         };
       });
-    }).catch(function (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) {
+      if (!current()) return;
+      if (accessLost(e)) denyAdmin();
+      else box.innerHTML = '<p class="err">' + esc(e.message) + '</p>';
+    });
   }
   /* ---------- 内测邀请码（beta_invites.py）：内测版凭邀请码注册。发码、作废、看谁用了哪个码；开码以前的账号可以逐个停用 ---------- */
   function invitesView() {
@@ -919,6 +975,7 @@
     }).catch(fail);
   }
   function openClass(id) {
+    if (ST.denied || !isAdmin()) return;
     var current = drawerGuard('cid', id);
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -932,6 +989,7 @@
       drawClass(d, current);
     }).catch(function (e) {
       if (!current()) return;
+      if (accessLost(e)) { denyAdmin(); return; }
       drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(e.message) + '</h2><button class="btn" type="button" data-close>关闭</button></div>';
       drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
     });
@@ -968,18 +1026,12 @@
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
     drawer.querySelector('[data-close]').focus();
     document.getElementById('clCopy').onclick = function (e) { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { e.target.textContent = '已复制'; }, function () { prompt('复制这个链接', link); }); };
-    var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
+    var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { if (current() && !b.disabled) fn(b); }; };
     function change(b, path, data) {
-      if (!current() || b.disabled) return;
-      b.disabled = true;
-      postJSON(path, data).then(function () {
-        if (!current()) return;
+      guardedPost(current, b, path, data, function () {
         openClass(d.id);
         if (CL.shown && ST.tab === 'classes') classesView();
-      }, function (e) {
-        b.disabled = false;
-        if (current() && !e.cancelled) alert('「' + d.name + '」' + e.message);
-      });
+      }, d.name);
     }
     act('rename', function (b) {
       var v = document.getElementById('clName').value.trim(); if (!v || v === d.name) return;
@@ -1789,6 +1841,7 @@
   var ADMIN_TABS = ['aiquota', 'responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
   var GROUP_HOME = { data: 'overview', people: 'learners', content: 'content', ops: 'ai' };
   function route() {
+    if (ST.denied) return;
     var h = (location.hash || '#overview').slice(1), cut = h.indexOf('/');
     var tab = cut < 0 ? h : h.slice(0, cut), arg = cut < 0 ? '' : h.slice(cut + 1);
     if (tab === 'accounts') tab = 'learners';  // the old 账号 tab is part of 学员 now
@@ -1868,7 +1921,10 @@
       document.querySelectorAll('.adm-tabs [data-admin], .adm-groups [data-admin]').forEach(function (a) { a.hidden = !isAdmin() || (a.hasAttribute('data-beta') && !isBeta()); });
       if (isAdmin()) getJSON('/feedback?status=new&page=1').then(function (d) { fbBadge(d.counts.new); }).catch(function () { /* an older Flow */ });
       if (isAdmin()) getJSON('/lookup-flagged').then(function (d) { lkBadge(d.waiting); }).catch(function () { /* an older Flow */ });
-    }).catch(function () { /* an older Flow without /me: everything as before */ });
+    }).catch(function (e) {
+      if (accessLost(e)) denyAdmin();
+      // Older servers without /me still use the existing fallback.
+    });
   }
   window.addEventListener('hashchange', route);
   whoAmI().then(route);

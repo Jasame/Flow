@@ -319,6 +319,73 @@
     toastEl.classList.remove('show');
     toast.source = '';
   }
+  // A short lesson can have two sticky rows above a fixed player. Prefer
+  // the free strip above the player/nav, then the title above the tabs.
+  function fitStudyNotice() {
+    toastEl.removeAttribute('data-study-fit');
+    toastEl.style.removeProperty('--notice-y');
+    toastEl.style.removeProperty('--notice-x');
+    toastEl.style.removeProperty('--notice-w');
+    if (innerHeight > 400 || toastEl.hidden || !toastEl.classList.contains('show') ||
+        !document.querySelector('.study-head:is([data-at=listen],[data-at=read])')) return;
+    const rect = el => el.getBoundingClientRect();
+    const controls = [...document.querySelectorAll('.steps button,.mp-toolbar button,#readAlong,#toFollow')]
+      .map(rect).filter(r => r.width && r.bottom > 0 && r.top < innerHeight);
+    // The entrance animation starts 20px lower. Test the resting position.
+    const box = rect(toastEl), top = toastEl.offsetTop;
+    if (!controls.some(r => r.left < box.right && r.right > box.left &&
+        r.top < top + box.height + .5 && r.bottom > top - .5)) return;
+    const floor = Math.min(innerHeight, ...[...document.querySelectorAll('.tabs,.mini-player')]
+      .map(rect).filter(r => r.width && r.top > 0).map(r => r.top));
+    toastEl.dataset.studyFit = '';
+    const gap = rows => {
+      let end = floor;
+      const height = rect(toastEl).height;
+      for (const r of rows.sort((a, b) => b.bottom - a.bottom)) {
+        if (r.bottom <= end - height) break;
+        end = Math.min(end, r.top);
+      }
+      return end - height;
+    };
+    const header = [...document.querySelectorAll('#keepOff,#originMore')].map(rect).filter(r => r.width);
+    let y = gap(controls.concat(header));
+    if (y < 0 && toast.source === 'network-offline') {
+      const brief = zhEn('当前离线', 'Offline');
+      if (toastEl.textContent !== brief) {
+        toastEl.textContent = brief;
+        return; // the observer measures the shorter line before paint
+      }
+    }
+    if (y < 0) {
+      y = gap(controls);
+      // With the player expanded, only the title side of the header may
+      // be free. Keep the full message if it wraps above the study tabs.
+      const compact = rect(toastEl);
+      if (y >= 0 && header.some(r => r.top < y + compact.height && r.bottom > y &&
+          r.left < compact.right && r.right > compact.left)) {
+        const left = rect(document.querySelector('.study-head')).left;
+        const right = Math.min(...header.map(r => r.left)) - 6;
+        if (right > left) {
+          toastEl.style.setProperty('--notice-w', (right - left) + 'px');
+          const next = gap(controls);
+          if (next >= 0 && toastEl.scrollWidth <= toastEl.clientWidth) {
+            toastEl.style.setProperty('--notice-x', (left + right) / 2 + 'px');
+            y = next;
+          } else toastEl.style.removeProperty('--notice-w');
+        }
+      }
+    }
+    toastEl.style.setProperty('--notice-y', Math.max(0, y) + 'px');
+  }
+  // Flush confirmations use the same live region. Observe content, not
+  // style, and leave unrelated messages and the original timer intact.
+  if (typeof toastEl !== 'undefined' && toastEl) {
+    new MutationObserver(fitStudyNotice).observe(toastEl, { childList:true });
+    addEventListener('scroll', () => {
+      if (innerHeight <= 400 && toastEl.classList.contains('show')) fitStudyNotice();
+    }, { passive:true });
+    addEventListener('resize', fitStudyNotice);
+  }
   addEventListener('resize', () => {
     const button = shortReadingRetry();
     if (!button) return;

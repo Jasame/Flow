@@ -136,6 +136,69 @@ class NextServiceTests(unittest.TestCase):
             self.assertEqual(nx.lookup(w)['lemma'], w)
         self.assertEqual(nx.easiest_rank('went'), nx.easiest_rank('go'))
 
+    def test_listen_offline_replay_uses_the_completion_day(self):
+        pid = self.pid()
+        midnight = datetime.datetime(2026, 12, 14, tzinfo=nx.TZ).timestamp()
+        yesterday = midnight - 0.25
+        path = '/api/next/progress'
+        payload = {'pack': pid, 'step': 'listen', 'at': yesterday}
+        with patch('time.time', return_value=midnight + 10), patch.object(nx, 'phase1', return_value=True):
+            nx.save_profile(self.c, 1, {'level': 'B2', 'goal': 'work', 'themes': [], 'minutes': 15})
+            nx.mark(self.c, 1, pid, 'read')  # today's plan picks this same material
+            def listen():
+                steps = nx.home(self.c, 1)['path']['line']['steps']
+                item = next(s for s in steps if s['key'] == 'listen')
+                self.assertEqual(item['href'], f'#/m/{pid}/listen')
+                return item['state']
+            for _ in range(2):
+                self.assertEqual(nx.post(self.c, 1, path, payload), ({'ok': True}, 200))
+            self.assertEqual(self.c.execute("SELECT created FROM next_progress WHERE step='listen'").fetchone()[0], yesterday)
+            self.assertEqual(listen(), 'todo')
+            self.assertEqual(nx.post(self.c, 1, path, dict(payload, at=midnight))[1], 200)
+            self.assertEqual(listen(), 'done')
+            self.assertEqual(nx.post(self.c, 1, path, payload)[1], 200)
+            rows = self.c.execute("SELECT day,created FROM next_step_log WHERE step='listen' ORDER BY day")
+            self.assertEqual([tuple(r) for r in rows], [('2026-12-13', yesterday), ('2026-12-14', midnight)])
+            self.assertEqual(self.c.execute("SELECT created FROM next_progress WHERE step='listen'").fetchone()[0], yesterday)
+
+    def test_listen_fast_device_clock(self):
+        import relisten_service as rl
+        pid = self.pid()
+        midnight = datetime.datetime(2026, 12, 14, tzinfo=nx.TZ).timestamp()
+        def post(at):
+            return nx.post(self.c, 1, '/api/next/progress', {'pack': pid, 'step': 'listen', 'at': at})[1]
+        with patch('time.time', return_value=midnight - 1):
+            self.assertEqual(post(midnight), 400)
+        with patch('time.time', return_value=midnight):
+            self.assertEqual(post(midnight + rl.AHEAD), 200)
+        for table in ('next_progress', 'next_step_log'):
+            self.assertEqual([r[0] for r in self.c.execute('SELECT created FROM ' + table)], [midnight])
+
+    def test_listen_at_bounds_legacy_clients_and_quiz_guard(self):
+        import relisten_service as rl
+        pid = self.pid()
+        path = '/api/next/progress'
+        now = 1800000000
+        oldest = now - rl.LATE_DAYS * 86400
+        with patch('time.time', return_value=now):
+            def post(**body):
+                return nx.post(self.c, 1, path, {'pack': pid, 'step': 'listen', **body})[1]
+            for bad in [None, True, '123', [], {}, float('nan'), float('inf'), -float('inf'), 0, -1, now + rl.AHEAD + 1, now * 1000, 10**400]:
+                with self.subTest(at=bad):
+                    self.assertEqual(post(at=bad), 400)
+            self.assertEqual(post(at=oldest - 1), 410)
+            self.assertEqual(post(step='check', at=oldest), 200)
+            for table in ('next_progress', 'next_step_log'):
+                self.assertEqual(self.c.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0], 0)
+            self.assertEqual(post(), 200)
+            self.assertEqual(post(step='read', at=oldest), 200)
+            self.assertEqual(post(at=oldest), 200)  # delivered out of order
+            self.assertEqual(post(at=oldest), 200)
+            rows = self.c.execute('SELECT step,created FROM next_progress ORDER BY step')
+            self.assertEqual([tuple(r) for r in rows], [('listen', oldest), ('read', now)])
+            rows = self.c.execute('SELECT step,created FROM next_step_log ORDER BY step,created')
+            self.assertEqual([tuple(r) for r in rows], [('listen', oldest), ('listen', now), ('read', now)])
+
     def test_check_records_evidence_only_for_members_and_marks_step(self):
         pid = self.pid()
         pack = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])

@@ -1,5 +1,6 @@
   /* ---------- study ---------- */
   let selbar = null;
+  const pendingListens = new Set();
   function hideSelbar() { if (selbar) { selbar.remove(); selbar = null; } }
   const MAT = {}; // the material being studied: step changes reuse it instead of refetching and re-animating the header
   // Under the title: where the text comes from and how AI took part (r20). The writing rules of the originals, or the
@@ -129,21 +130,39 @@
     }
     const studyOwner = snapOwner(), stepKey = 'flow-next-steps-' + studyOwner + ':' + id;
     const done = new Set(m.steps.concat(load(stepKey) || []));
+    const listenKey = 'flow-next-steps-listen-day-' + studyOwner + ':' + id;
+    let listenDay;
     const st = { step: STEPS.includes(step) ? step : 'listen', showOriginal: !!(m.original && m._showOriginal), blind: false };
     // Only the local playback cursor changes. Requests, history and links still use the pack id.
     const versionKey = () => m.variant && !st.showOriginal ? id + ':variant:' + m.variant.level : id;
     const lines = () => st.showOriginal && m.original ? m.original : m.sentences;
 
     function markStep(s) {
-      if (done.has(s)) return;
+      // Material ticks are lifetime achievements. A fresh listen also counts for today's plan.
+      const daily = s === 'listen' && !!S.user;
+      if (!daily && done.has(s)) return;
       const changed = () => studyOwner !== snapOwner() || OUTBOX.ownerChanged(studyOwner);
       if (changed()) return;
-      done.add(s); save(stepKey, Array.from(done));
+      if (!done.has(s)) { done.add(s); save(stepKey, Array.from(done)); }
       // For a quiz only the server's versioned answer receipts can finish the step.
       // A second, unversioned progress POST would falsely look like a successful sync after expiry.
       const quiz = s === 'check' && m.questions.length;
       // without a connection the step waits in the outbox and is sent when the phone is back online
-      if (S.user && !quiz) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network && !changed()) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }, studyOwner); });
+      if (S.user && !quiz) {
+        const now = Date.now(), day = daily && planDay(now), pending = daily && listenKey + ':' + day;
+        if (daily && (listenDay === day || load(listenKey) === day || pendingListens.has(pending))) return;
+        if (daily) pendingListens.add(pending);
+        const item = { path: '/api/next/progress', body: { pack: id, step: s } };
+        // Preserve the finish time even if this request is replayed after midnight.
+        if (daily) item.body.at = Math.floor(now / 1000);
+        api(item.path, item.body).then(() => true, e => e.network && !changed() && OUTBOX.push(item, studyOwner))
+          .then(recorded => {
+            if (daily && recorded && !changed() && day === planDay(Date.now())) {
+              listenDay = day;
+              save(listenKey, day);
+            }
+          }).finally(() => { if (daily) pendingListens.delete(pending); });
+      }
       const tab = view.querySelector(`[data-step="${s}"]`); if (tab && !tab.querySelector('.ok')) tab.insertAdjacentHTML('beforeend', '<span class="ok">✓</span>');
     }
     function go(s) { location.hash = `#/m/${encodeURIComponent(id)}/${s}`; }

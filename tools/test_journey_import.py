@@ -766,6 +766,83 @@ class Journey(unittest.TestCase):
         self.assertNotIn('Private sentence', p.inner_text('body'))
         self.assertFalse(self.errors)
 
+    def test_background_native_walk_invalidated_outside_walk_route(self):
+        p = self.page
+        bundle = JS.replace('DATA.ok(); SPLASH.done(); route();', """
+            S.user.username = 'first';
+            window.walkState = WALK;
+            DATA.ok(); SPLASH.done(); route();
+        """)
+        p.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript', body=bundle))
+        p.route('**/api/next/material?*', lambda r: r.fulfill(json=self.material('demo')))
+        self.open('m/demo/read')
+        expect(p.locator('.study-head h1')).to_be_visible()
+        p.evaluate("""() => {
+          window.nativeStops = 0;
+          walkState.shell = () => ({stop: () => nativeStops++});
+          walkState.app = {started:true};
+          walkState.s = {user:'first',data:{lesson:'a'},spans:[]};
+          localStorage.setItem('flow-snap', JSON.stringify({v:1,owner:'u7'}));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          if (nativeStops) throw Error('same owner interrupted');
+          localStorage.setItem('flow-snap-epoch', JSON.stringify('next'));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+        }""")
+        self.assertEqual(p.evaluate('nativeStops'), 1)
+        self.assertTrue(p.evaluate('!walkState.s && !walkState.app'))
+
+    def test_waiting_timing_after_account_change(self):
+        p = self.page
+        bundle = JS.replace('DATA.ok(); SPLASH.done(); route();', """
+            NAR.load = () => new Promise(resolve => { window.finishTiming = () => resolve(false); });
+            DATA.ok(); SPLASH.done(); route();
+        """)
+        p.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript', body=bundle))
+        item = dict(self.material('demo'), imported=False, audio=dict(voices=['us-f'], version=1))
+        p.route('**/api/next/material?*', lambda r: r.fulfill(json=item))
+        self.open('m/demo/listen')
+        p.wait_for_function('!!window.finishTiming')
+        p.evaluate("""() => {
+          localStorage.setItem('flow-snap-epoch', JSON.stringify('next'));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          finishTiming();
+        }""")
+        expect(p.locator('#reloadStudy')).to_be_visible()
+        self.assertFalse(p.locator('#playAll,.mp-toolbar').count())
+        self.assertFalse(self.errors)
+
+    def test_walk_switch_during_download(self):
+        p = self.page
+        bundle = JS.replace('DATA.ok(); SPLASH.done(); route();', """
+            S.user.username = 'first';
+            S.home.session.paths = true;
+            window.walkState = WALK;
+            window.finishFile = null;
+            WALK.file = () => new Promise(resolve => {
+              window.finishFile = () => resolve({blob:walkSilence(), cache:null});
+            });
+            DATA.ok(); SPLASH.done(); route();
+        """)
+        p.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript', body=bundle))
+        p.route('**/api/next/listen-session?*', lambda r: r.fulfill(json=dict(
+            audio='/audio/listen/demo', lesson='demo', expires=4000000000, chapters=[], duration=10)))
+        self.open('walk/new')
+        p.click('#wkGo')
+        p.wait_for_function('!!window.finishFile')
+        p.evaluate("""() => {
+          localStorage.setItem('flow-snap', JSON.stringify({v:1, owner:'u7'}));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          if (!walkState.primed) throw Error('same owner interrupted');
+          localStorage.setItem('flow-walk', JSON.stringify({user:'second'}));
+          localStorage.setItem('flow-snap', JSON.stringify({v:1, owner:'u8'}));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          finishFile();
+        }""")
+        expect(p.locator('#reloadStudy')).to_be_visible(timeout=1200)
+        self.assertTrue(p.evaluate('!walkState.audio && !walkState.s && !walkState.primed'))
+        self.assertEqual(p.evaluate("JSON.parse(localStorage.getItem('flow-walk')).user"), 'second')
+        self.assertFalse(self.errors)
+
     def test_open_article_storage_switch(self):
         self.open_article_switch('storage', 'listen')
 
