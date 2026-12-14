@@ -1,6 +1,6 @@
 {
  "version": "2026-12-15",
- "notice": "「这句话用英语怎么说」的编辑审定样例（B4；不调用模型；AI 辅助编写）。intent 是一句想说的中文，ask 是先问的问题，sense 是一种意思：say 先给的一句、next 可选的下一句、also_ok 也算对的说法、avoid 常见直译错误、rev 版本（say 或 also_ok 改动时加 1）、practice 新场景练习（id 义项内唯一；mode 是 speak / type / listen，缺省 speak）（第一项当天练，其余 7–13 天后换场景复测；练习里不出现目标英文，success 是沟通目标，target 是目标表达，两件事分开记）。保存时只存义项和表达，不存用户原话。clips：say 和 next 的录音 id，录音在 /audio/<声音>/<id>.m4a。复测（第 7–13 天换场景）只给学员看 scene_zh、other_en 和 goal_outcome_zh（要达成的结果，不写怎么说）；goal_zh 和 success 只在当天练习时显示。note 只给判分和编辑看，作答前不显示。每个义项至少 3 个场景：一个当天练，其余复测。",
+ "notice": "「这句话用英语怎么说」的编辑审定样例（B4；不调用模型；AI 辅助编写）。intent 是一句想说的中文，ask 是先问的问题，sense 是一种意思：say 先给的一句、next 可选的下一句、also_ok 也算对的说法、avoid 常见直译错误、rev 版本（say 或 also_ok 改动时加 1）、practice 新场景练习（id 义项内唯一；mode 是 speak / type / listen，缺省 speak）（第一项当天练，其余 7–13 天后换场景复测；练习里不出现目标英文，success 是沟通目标，target 是目标表达，两件事分开记）。保存时只存义项和表达，不存用户原话。clips：say 和 next 的录音 id，录音在 /audio/<声音>/<id>.m4a。复测（第 7–13 天换场景）只给学员看 scene_zh、other_en 和 goal_outcome_zh（要达成的结果，不写怎么说）；goal_zh 和 success 只在当天练习时显示。note 只给判分和编辑看，作答前不显示。每个义项至少 3 个场景：一个当天练，其余复测。avoid 每项有 kind：wrong 是中式直译（命中记“用了直译”），differs 是正确的英语、只是意思或场合不同（命中时说明意思，不记错）。retest: true 的场景留给复测，当天练习不用；expect: \"not_target\" 的场景考的是“这里不该用这句”。succeeds_without_target 是沟通成功但没用目标表达的说法，只作评分样例，不算 also_ok。",
  "intents": [
   {
    "id": "didnt-react",
@@ -18,10 +18,14 @@
       "Sorry, could you repeat that?",
       "Sorry, I missed that."
      ],
+     "succeeds_without_target": [
+      "Which gate did you say?"
+     ],
      "avoid": [
       {
        "text": "I didn't react.",
-       "why": "react 是“作出反应”，这句听起来像“我没有任何反应”，不是“没听清”。"
+       "kind": "differs",
+       "why": "这句话是对的，但意思是“我没有任何反应”，不是“没听清”。"
       }
      ],
      "register": "日常、工作都可以",
@@ -49,7 +53,8 @@
         "请对方重复",
         "确认 4729 这几位数"
        ],
-       "target": "I didn't catch that."
+       "target": "I didn't catch that.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -61,7 +66,8 @@
         "请对方重复或确认",
         "说出或确认 23 号"
        ],
-       "target": "I didn't catch that."
+       "target": "I didn't catch that.",
+       "retest": true
       }
      ]
     },
@@ -75,9 +81,13 @@
       "Give me a moment to take that in.",
       "Let me just take that in for a second."
      ],
+     "succeeds_without_target": [
+      "Could you go over the last step again?"
+     ],
      "avoid": [
       {
        "text": "My brain didn't react.",
+       "kind": "wrong",
        "why": "逐字翻译，英语里不这么说。"
       }
      ],
@@ -105,7 +115,8 @@
         "说明需要一点时间",
         "请对方重说顺序或某一部分"
        ],
-       "target": "Give me a second to process that."
+       "target": "Give me a second to process that.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -117,7 +128,8 @@
         "说明还在消化",
         "接着说出一个想法或问题"
        ],
-       "target": "Give me a second to process that."
+       "target": "Give me a second to process that.",
+       "retest": true
       }
      ]
     },
@@ -134,7 +146,8 @@
      "avoid": [
       {
        "text": "I didn't react at that time.",
-       "why": "听不出“没意识到”的意思。"
+       "kind": "differs",
+       "why": "这句话是对的，但意思是“我当时没有作出反应”，听不出“没意识到”。"
       }
      ],
      "register": "日常",
@@ -161,7 +174,8 @@
         "说明当时没意识到",
         "表示会说明、改正或道歉"
        ],
-       "target": "I didn't realise it at the time."
+       "target": "I didn't realise it at the time.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -173,7 +187,8 @@
         "说明当时没意识到",
         "问怎么补交或马上补交"
        ],
-       "target": "I didn't realise it at the time."
+       "target": "I didn't realise it at the time.",
+       "retest": true
       }
      ]
     },
@@ -190,7 +205,8 @@
      "avoid": [
       {
        "text": "I didn't react in time.",
-       "why": "像在说身体反应慢，不是“措手不及”。"
+       "kind": "differs",
+       "why": "这句话是对的，但意思是“我反应慢了、来不及”，不是“措手不及”。"
       }
      ],
      "register": "日常、工作都可以",
@@ -217,7 +233,8 @@
         "说明问题有点突然或争取时间",
         "开始给出回答"
        ],
-       "target": "You've caught me off guard there."
+       "target": "You've caught me off guard there.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -229,7 +246,22 @@
         "用轻松的方式回应突然的问题",
         "给出一个大致答复或换个说法"
        ],
-       "target": "You've caught me off guard there."
+       "target": "You've caught me off guard there.",
+       "retest": true
+      },
+      {
+       "id": "p4",
+       "scene_zh": "周例会上，经理问你上周就让你准备好的进度数字。",
+       "other_en": "Can you give us the numbers you prepared?",
+       "goal_zh": "直接报出你准备好的数字",
+       "goal_outcome_zh": "经理拿到准备好的进度数字",
+       "success": [
+        "直接给出数字或进度",
+        "不推说没准备"
+       ],
+       "target": "You've caught me off guard there.",
+       "retest": true,
+       "expect": "not_target"
       }
      ]
     }
@@ -253,11 +285,13 @@
      "avoid": [
       {
        "text": "Let's put this aside first.",
+       "kind": "wrong",
        "why": "first 在这里多余，听起来像“先把它放到一边、再做别的事”的步骤，不像推迟讨论。"
       },
       {
        "text": "Let's table this.",
-       "why": "美式英语是“搁置”，英式英语却是“提上议程”，意思正好相反，容易误会。"
+       "kind": "differs",
+       "why": "这句话是对的，但美式英语是“搁置”，英式英语却是“提上议程”，意思正好相反，容易误会。"
       }
      ],
      "register": "工作",
@@ -284,7 +318,8 @@
         "提议现在不定",
         "说明等主题定了再说"
        ],
-       "target": "Let's put this on hold for now."
+       "target": "Let's put this on hold for now.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -296,7 +331,8 @@
         "提出现在不谈",
         "给出之后再聊的时间或方式"
        ],
-       "target": "Let's put this on hold for now."
+       "target": "Let's put this on hold for now.",
+       "retest": true
       }
      ]
     },
@@ -313,6 +349,7 @@
      "avoid": [
       {
        "text": "Let's put it down first.",
+       "kind": "wrong",
        "why": "put down 有“放下、贬低”等意思，这里会让人听不懂。"
       }
      ],
@@ -341,7 +378,8 @@
         "说明暂时不定",
         "说明按情况再决定"
        ],
-       "target": "Let's play it by ear."
+       "target": "Let's play it by ear.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -353,7 +391,22 @@
         "说明暂时不安排",
         "说明到时候再决定"
        ],
-       "target": "Let's play it by ear."
+       "target": "Let's play it by ear.",
+       "retest": true
+      },
+      {
+       "id": "p4",
+       "scene_zh": "特价机票今天下午五点截止，同行的朋友问你订不订。",
+       "other_en": "The deal ends at five today. Are we booking or not?",
+       "goal_zh": "给出一个明确的决定",
+       "goal_outcome_zh": "今天五点前定下来订还是不订",
+       "success": [
+        "给出明确的决定",
+        "不把决定往后推"
+       ],
+       "target": "Let's play it by ear.",
+       "retest": true,
+       "expect": "not_target"
       }
      ]
     },
@@ -370,7 +423,8 @@
      "avoid": [
       {
        "text": "Let's let it go for now.",
-       "why": "let it go 是“算了、不再计较”，意思变成了放弃这件事，不是先放一放。"
+       "kind": "differs",
+       "why": "这句话是对的，但 let it go 是“算了、不再计较”，意思变成了放弃这件事，不是先放一放。"
       }
      ],
      "register": "工作",
@@ -397,7 +451,8 @@
         "说明这件事可以晚点",
         "说出现在要先做的事"
        ],
-       "target": "That can wait. Let's focus on the deadline first."
+       "target": "That can wait. Let's focus on the deadline first.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -409,7 +464,8 @@
         "说明这件事可以晚点",
         "说出现在要先处理的事"
        ],
-       "target": "That can wait. Let's focus on the deadline first."
+       "target": "That can wait. Let's focus on the deadline first.",
+       "retest": true
       }
      ]
     },
@@ -426,6 +482,7 @@
      "avoid": [
       {
        "text": "Don't talk this now.",
+       "kind": "wrong",
        "why": "语法不对，而且语气生硬，像在命令对方。"
       }
      ],
@@ -453,7 +510,8 @@
         "礼貌地表示现在不想谈",
         "不让对方难堪"
        ],
-       "target": "I'd rather not get into that right now."
+       "target": "I'd rather not get into that right now.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -465,7 +523,8 @@
         "表示现在不想谈",
         "语气礼貌，不顶撞"
        ],
-       "target": "I'd rather not get into that right now."
+       "target": "I'd rather not get into that right now.",
+       "retest": true
       }
      ]
     }
@@ -489,6 +548,7 @@
      "avoid": [
       {
        "text": "You reply me when you are convenient.",
+       "kind": "wrong",
        "why": "convenient 不能用来说人“方便”，要说 when it's convenient (for you)；reply 后面要加 to。"
       }
      ],
@@ -516,7 +576,8 @@
         "说明不急",
         "请对方方便时回复"
        ],
-       "target": "No rush. Just get back to me when you can."
+       "target": "No rush. Just get back to me when you can.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -528,7 +589,22 @@
         "说明不急",
         "请对方方便时回复"
        ],
-       "target": "No rush. Just get back to me when you can."
+       "target": "No rush. Just get back to me when you can.",
+       "retest": true
+      },
+      {
+       "id": "p4",
+       "scene_zh": "你请同事把明天上午开会要用的数据发给你。",
+       "other_en": "Sure, when do you need it?",
+       "goal_zh": "说清楚你明天上午开会前就要",
+       "goal_outcome_zh": "同事今天就把数据发给你",
+       "success": [
+        "说出明天上午开会前要用",
+        "语气礼貌"
+       ],
+       "target": "No rush. Just get back to me when you can.",
+       "retest": true,
+       "expect": "not_target"
       }
      ]
     },
@@ -542,9 +618,13 @@
       "Any time before Friday would be great.",
       "If you could reply by Friday, that'd be great."
      ],
+     "succeeds_without_target": [
+      "I need it by Friday, if that's OK."
+     ],
      "avoid": [
       {
        "text": "Please reply me before Friday.",
+       "kind": "wrong",
        "why": "reply 后面要加 to，而且语气偏硬。"
       }
      ],
@@ -572,7 +652,8 @@
         "说出期限",
         "语气礼貌"
        ],
-       "target": "Could you get back to me by Friday, if possible?"
+       "target": "Could you get back to me by Friday, if possible?",
+       "retest": true
       },
       {
        "id": "p3",
@@ -584,7 +665,8 @@
         "说出周五这个期限",
         "语气礼貌，用商量的口气"
        ],
-       "target": "Could you get back to me by Friday, if possible?"
+       "target": "Could you get back to me by Friday, if possible?",
+       "retest": true
       }
      ]
     },
@@ -600,6 +682,7 @@
      "avoid": [
       {
        "text": "Please reply at your convenient time.",
+       "kind": "wrong",
        "why": "convenient time 是中式说法，可以说 at your convenience，但偏旧式。"
       }
      ],
@@ -629,7 +712,8 @@
         "不催促"
        ],
        "target": "Please let me know when you have a moment.",
-       "mode": "type"
+       "mode": "type",
+       "retest": true
       },
       {
        "id": "p3",
@@ -642,7 +726,8 @@
         "不催促"
        ],
        "target": "Please let me know when you have a moment.",
-       "mode": "type"
+       "mode": "type",
+       "retest": true
       }
      ]
     },
@@ -659,6 +744,7 @@
      "avoid": [
       {
        "text": "You are busy, don't need reply now.",
+       "kind": "wrong",
        "why": "缺主语和 to，读起来像命令。"
       }
      ],
@@ -686,7 +772,8 @@
         "表示理解对方忙",
         "说明不用马上回复"
        ],
-       "target": "I know you're busy, so no need to reply straight away."
+       "target": "I know you're busy, so no need to reply straight away.",
+       "retest": true
       },
       {
        "id": "p3",
@@ -698,7 +785,8 @@
         "表示理解对方忙",
         "说明不用马上回"
        ],
-       "target": "I know you're busy, so no need to reply straight away."
+       "target": "I know you're busy, so no need to reply straight away.",
+       "retest": true
       }
      ]
     }

@@ -74,6 +74,19 @@ class SaySampleTests(unittest.TestCase):
                     self.assertTrue(o and o != p['goal_zh'], (s['id'], p['id']))
                     self.assertFalse([w for w in self.GIVEAWAY if w in o], (s['id'], p['id'], o))
 
+    def test_grading_fields(self):
+        """Field names agreed with B2 and G1 (12-15): avoid kind, retest scenes, one not_target scene per intent,
+        grading examples kept apart from also_ok."""
+        for it in self.d['intents']:
+            self.assertTrue(any(p.get('expect') == 'not_target' for s in it['senses'] for p in s['practice']), it['id'])
+            for s in it['senses']:
+                self.assertTrue(all(a['kind'] in ('wrong', 'differs') and a['why'] for a in s['avoid']), s['id'])
+                self.assertFalse(s['practice'][0].get('retest'), s['id'])  # the first scene is the day's practice
+                self.assertGreaterEqual(sum(1 for p in s['practice'] if p.get('retest') and 'expect' not in p), 2, s['id'])
+                self.assertTrue(all(p.get('expect', 'target') in ('target', 'not_target') for p in s['practice']), s['id'])
+                ok = {low(x) for x in [s['say'], *s['also_ok']]}
+                self.assertFalse(ok & {low(x) for x in s.get('succeeds_without_target', [])}, s['id'])
+
     def test_each_line_belongs_to_one_sense(self):
         """Within an intent a line names one sense only, so an answer that hits another sense's line is a sense_mismatch,
         not a wrong answer (G1 review A2)."""
