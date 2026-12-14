@@ -283,6 +283,7 @@ FLOW_FILES=(
   growth_report.py
   growth_service.py
   guest_first.py
+  history_service.py
   ielts_speaking.py
   ielts_writing.py
   import_service.py
