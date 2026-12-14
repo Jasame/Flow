@@ -98,6 +98,7 @@ flow/corpus_data/pilot/flow-pack-001.json
 flow/corpus_data/pilot/pilot-001-audio.json
 flow/corpus_data/pron-scorer.json
 flow/corpus_data/pron-vocab.json
+flow/corpus_data/question-flaws.json
 flow/corpus_data/revised-packs.json
 flow/corpus_data/say_samples.json
 flow/corpus_data/shadow-eval.json

@@ -1769,6 +1769,18 @@ def _task(pack, level):
 
 
 def _check_version(questions):
+    """The version a round of 理解 answers is kept under: what grading rests on (each prompt, its answer's number and
+    text, how many options), so rewording a wrong option (content_v50.distractors_only, rev) neither ends a round nor
+    loses the answers given in it (5.11, 2026-12-15). A changed prompt or answer, or another question, still does."""
+    key = [[q.get('prompt'), q.get('answer'), (q.get('options') or [None])[q['answer']] if type(q.get('answer')) is int
+            and 0 <= q['answer'] < len(q.get('options') or []) else None, len(q.get('options') or [])]
+           for q in questions if isinstance(q, dict)]
+    return 'v2-' + hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
+
+
+def _legacy_check_version(questions):
+    """The version before 2026-12-15 (every field of every question): a round begun on it is still taken while its
+    questions are as they were, so the change of formula ends nobody's round."""
     return hashlib.sha256(json.dumps(questions, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -1906,6 +1918,8 @@ def check(c, uid, data):
     # Named rounds have always been issued with a version. Inferring today's version
     # on a retry would give an old answer a second receipt after the questions change.
     version = _check_version(qs)
+    if round_id and data.get('check_version') == _legacy_check_version(qs):
+        version = data['check_version']  # a round begun before the version became v2- goes on under its own key
     if data.get('check_version', None if round_id else version) != version:
         return {'error': ui_lang.L('材料题目已更新，请刷新后重练。', 'Reading questions changed. Refresh the text and try again.'),
                 'code': 'check_version_expired'}, 409
@@ -1930,7 +1944,7 @@ def check(c, uid, data):
                         'code': 'check_already_answered', 'first_correct': prior == q['answer']}, 409
             return result, 200  # old clients may still ask for feedback on a different choice
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), 0, 'rule', {'choice': choice})
+                                           int(correct), 0, 'rule', {'choice': choice, 'rev': q.get('rev', 1)})  # which wording was answered
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
         score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]
@@ -1938,7 +1952,7 @@ def check(c, uid, data):
             sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False)
         if score and not correct:
             sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
-                           extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', '')}, commit=False)
+                           extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'rev': q.get('rev', 1)}, commit=False)
         if c.execute('SELECT COUNT(*) FROM next_check_answers WHERE ' + where, key).fetchone()[0] == len(qs):
             mark(c, uid, p['id'], 'check', commit=False)
     return result, 200
