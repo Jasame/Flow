@@ -471,6 +471,39 @@ test('a listening visit marked only heard cannot skip ahead to speaking', async 
   assert.equal(go().href, '#/two/demo');
 });
 
+test('hands-free offers close listening only when heard is the final open step', () => {
+  for (const english of [false, true]) {
+    const { env, steps, home, line } = todayLine();
+    env.zhEn = (zh, en) => english ? en : zh;
+    env.todayScene = () => 'listen';
+    env.sceneMinutes = () => 12;
+    env.sceneOffered = () => true;
+    env.sceneHTML = () => '<button data-scene="desk"></button><button data-scene="listen"></button>';
+    steps[1].state = 'done';
+    steps[2].state = 'heard';
+    env.renderOne(home);
+    const html = env.view.innerHTML;
+    for (const tap of ['one-go', 'one-start', 'one-step-listen']) {
+      assert.ok(html.includes('href="#/m/demo/listen" data-tap="' + tap + '"'), tap);
+    }
+    assert.ok(html.includes(english ? 'Close listening' : '去精听完成'));
+    assert.ok(html.includes(english ? 'Play all' : '播放全文'));
+    assert.match(html, /data-scene="desk"/);
+    assert.match(html, /data-scene="listen"/);
+    assert.doesNotMatch(html, /data-walk-min|不用看屏幕|no need to look/);
+    for (const [listen, speak] of [['todo', 'done'], ['heard', 'todo']]) {
+      steps[2].state = listen; steps[3].state = speak;
+      env.renderOne(home);
+      assert.match(env.view.innerHTML, /href="#\/walk" data-walk-min="12"/);
+      assert.doesNotMatch(env.view.innerHTML, /去精听完成|Close listening/);
+    }
+    steps[3].state = 'done';
+    line.stage = 'first-week';
+    env.renderOne(home);
+    assert.doesNotMatch(env.view.innerHTML, /去精听完成|Close listening|data-walk-min/);
+  }
+});
+
 test('only speaking left in hands-free mode does not restart the completed listening steps', () => {
   const { env, steps, home } = todayLine();
   env.todayScene = () => 'listen';

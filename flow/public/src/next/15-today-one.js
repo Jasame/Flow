@@ -26,7 +26,10 @@
     const p = h.path, L = p.line, first = L.stage === 'first-week', ear = !first && todayScene(p) === 'listen';
     const open = L.steps.filter(s => s.state !== 'done'), next = L.steps.find(s => s.state !== 'done') || null, doneN = L.steps.length - open.length;
     // Speaking is a desk step, even when the learner picked hands-free for the other three.
-    const play = ear && next && next.key !== 'speak';
+    const finishListen = ear && open.length === 1 && next.key === 'listen' && next.state === 'heard';
+    const play = ear && !finishListen && next && next.key !== 'speak';
+    const startLabel = finishListen ? zhEn('去精听完成', 'Finish in Close listening')
+      : play ? '开始听' : doneN && next ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天';
     const total = L.steps.reduce((n, s) => n + (s.minutes || 0), 0), left = L.minutes_left, name = S.user.username || '';
     let top = '', foot = '';  // foot: the button, its line and the route line, at the bottom of a phone above the tabs (the user, 12-09)
     const summary = zhEn(`计划完成 ${L.steps.length} 步`, `${L.steps.length} plan ${L.steps.length === 1 ? 'step' : 'steps'} complete`)
@@ -39,8 +42,7 @@
       const m = sceneMinutes(p);
       foot = `<a class="one-go" href="#/walk" data-walk-min="${m}" data-tap="one-go-listen">开始听</a><p class="one-line">${zhEn(`约 ${m} 分钟 · 不用看屏幕`, `About ${m} min · no need to look`)}</p>`;
     } else {
-      const label = doneN ? `继续：${ONE_STEP_NAME[next.key]}` : '开始今天';
-      foot = `<a class="one-go" href="${esc(oneStepHref(next))}" data-tap="one-go">${label}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
+      foot = `<a class="one-go" href="${esc(oneStepHref(next))}" data-tap="one-go">${startLabel}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
     }
     // 路径 (第一期 2d): where the learner is on their route, at the foot of the steps' card, said so a learner can read it
     // (A0 12-09: 「分项突破 · 这一段 0 / 3」 told nothing); opens 能力
@@ -49,8 +51,9 @@
     // 在桌前 | 随身听 at the head of the same card, named (A0 12-09: alone under the card it said nothing); 随身听 tints the
     // three steps the player does and says so in a line
     const how = !first && sceneOffered(p) ? `<div class="one-how"><span class="k">${zhEn('今天怎么学', 'How today')}</span>${sceneHTML(p)}</div>` : '';
-    const earNote = play ? `<p class="one-ear">${zhEn(`戴上耳机，前三步连着听，约 ${sceneMinutes(p)} 分钟，不用看屏幕；第 4 步回到桌前再做`, `Headphones on: steps 1–3 play one after another, about ${sceneMinutes(p)} min, no need to look; step 4 waits for the desk`)}</p>` : '';
-    const stepsHTML = L.steps.map((s, k) => oneRow(s, k, ear, next && s.key === next.key)).join('');
+    const earNote = finishListen ? `<p class="one-ear">${zhEn('随身听只记为听过。在精听里点「播放全文」，听完即可完成。', 'Hands-free counts as heard. In Close listening, tap “Play all” and listen to the end.')}</p>`
+      : play ? `<p class="one-ear">${zhEn(`戴上耳机，前三步连着听，约 ${sceneMinutes(p)} 分钟，不用看屏幕；第 4 步回到桌前再做`, `Headphones on: steps 1–3 play one after another, about ${sceneMinutes(p)} min, no need to look; step 4 waits for the desk`)}</p>` : '';
+    const stepsHTML = L.steps.map((s, k) => oneRow(s, k, ear && !(finishListen && s === next), next && s.key === next.key)).join('');
     const hb = h.stats && h.stats.habit, recite = p.steps.find(s => s.key === 'recite');
     const week = hb ? `<button class="one-week" type="button" id="weekCard" data-tap="home-week"><span>${esc(numGlue(`这周学了 ${hb.done} 天，目标 ${hb.goal} 天`))}</span>`
       + `<span class="one-dots" aria-hidden="true">${Array.from({ length: hb.goal }, (_, i) => `<i class="${i < hb.done ? 'on' : ''}"></i>`).join('')}</span><span class="chev" aria-hidden="true">›</span></button>` : '';
@@ -71,7 +74,7 @@
       + `${pk.title_en && pk.title_en !== pk.title ? `<i class="en" lang="en">${esc(pk.title_en)}</i>` : ''}${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}<div class="one-prev-more" id="onePrevMore"></div></section>` : '';
     const dur = L.done ? summary : play ? zhEn(`约 ${sceneMinutes(p)} 分钟 · 不用看屏幕`, `About ${sceneMinutes(p)} min · no need to look`) : doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`;
     const head = `<div class="one-head"><h1>${zhEn('今天这一件', 'Today')}</h1>${dur ? `<span>${dur}</span>` : ''}</div>`;  // a tablet's (the phone says it under its button)
-    const start = L.done ? `<div class="one-start one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div>` : next ? `<a class="one-start" href="${esc(play ? '#/walk' : oneStepHref(next))}" data-tap="one-start">${play ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
+    const start = L.done ? `<div class="one-start one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div>` : next ? `<a class="one-start" href="${esc(play ? '#/walk' : oneStepHref(next))}" data-tap="one-start">${startLabel}</a>` : '';
     const moreDay = L.done ? oneMoreDayHTML(h, L, nextText, readOne) : '';
     view.innerHTML = `<div class="one-cols${foot ? ' has-foot' : ''}"><div class="one-side"><div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
       + `${head}${top}<section class="one-card${ear ? ' ear' : ''}" aria-label="${zhEn('今天这一件', 'Today')}">${how}${earNote}<ol class="one-steps">${stepsHTML}</ol>${routeRow}</section>${rest}</div>`
@@ -91,6 +94,8 @@
     if (!first) { recallFill(); bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey(); bindScene(); }
     view.querySelectorAll('a.one-go,a.one-start,a.one-step').forEach(go => go.addEventListener('click', () => {
       const from = go.classList.contains('one-step') ? go.dataset.tap.slice('one-step-'.length) : next ? next.key : '';
+      // An explicit choice of 精听 should not reopen a previously selected dictation or shadow tab.
+      if (finishListen && from === 'listen') save('flow-next-listen-mode', 'listen');
       save('flow-line', { day: sceneDay(), from });
     }));
     const mw = document.getElementById('oneMoreWords');
