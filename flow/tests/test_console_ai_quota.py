@@ -71,6 +71,14 @@ class ConsoleAiQuota(unittest.TestCase):
         result = self.call(f'/learner?id={self.lin}')[1]['ai']['quota']
         self.assertEqual((result['limit'], result['voice']['limit']), (24, 55))
 
+    def test_quota_does_not_truncate_values_or_turn_invalid_days_into_permanent_limits(self):
+        path = '/learner/ai-quota'
+        change = dict(id=self.lin, mode='daily', value='25', days='7', reason='调整')
+        for bad in ({'value': True}, {'value': 1.9}, {'mode': 'factor', 'value': True},
+                    {'days': 1.9}, {'days': -0.1}, {'days': False}, {'days': []}, {'days': None}):
+            self.assertEqual(self.call(path, dict(change, **bad))[0], 400)
+        self.assertEqual(self.call(path, change)[1]['quota']['limit'], 25)
+
     def test_quota_rejects_invalid_account_before_lookup(self):
         for uid in (True, 1.5, 0, -1, 2**63):
             for path in ('/learner/tts-quota', '/learner/ai-quota', '/learner/ai-quota/clear'):

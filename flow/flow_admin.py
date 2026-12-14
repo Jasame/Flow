@@ -232,15 +232,22 @@ def ai_quota_post(c, path, data, op, who):
     if path.endswith('/clear'):
         return finish('ai-quota-clear' if ai_quota.clear(c, uid, who) else None)
     mode, raw = data.get('mode'), data.get('value')
+    def whole(value):
+        if type(value) is int or isinstance(value, str) and value.isdecimal():
+            return int(value)
+        raise ValueError
+
     try:
-        days = int(data.get('days') or 0)
+        days = whole(data.get('days', 0))
     except (TypeError, ValueError):
         days = -1
     if days not in QUOTA_DAYS:
         return {'error': '到期时间请从选项里选', 'field': 'days'}, 400
     try:
-        kw = ({'limit': int(raw)} if mode == 'daily' else {'factor': float(raw)} if mode == 'factor' else {'paused': True} if mode == 'pause' else None)
-    except (TypeError, ValueError):
+        if mode == 'factor' and isinstance(raw, bool):
+            raise ValueError
+        kw = ({'limit': whole(raw)} if mode == 'daily' else {'factor': float(raw)} if mode == 'factor' else {'paused': True} if mode == 'pause' else None)
+    except (TypeError, ValueError, OverflowError):
         return {'error': '每天次数或倍数要填数字', 'field': 'value'}, 400
     if kw is None:
         return {'error': '选一种：每天次数、倍数或暂停 AI', 'field': 'mode'}, 400
