@@ -264,7 +264,7 @@
       button.disabled = true;
       out.innerHTML = '<p class="loading"><span class="spin"></span> AI 正在评估…</p>';
       try {
-        const x = (await api('/api/next/assess/' + kind, { question: t.question, request_id: rid('as'), ...body })).result;
+        const x = (await api('/api/next/assess/' + kind, { question: t.question, request_id: sameRid('as', [kind, t.question, body]), ...body })).result;
         if (!active()) return;
         const edited = ta && ta.value !== body.text;
         if (clearSent) clearSent();

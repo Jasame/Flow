@@ -207,6 +207,7 @@ jobs:
           python tools/test_history_redo.py
           python tools/test_offline_audio.py
           python tools/test_offline_tabs.py
+          python tools/test_ai_retry_charge.py
       - name: Card, start and voice layout regressions
         if: matrix.share == 2
         run: |

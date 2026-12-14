@@ -41,6 +41,19 @@
   function load(k) { k = localKey(k); try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { k = localKey(k); try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   function rid(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+  // The same request sent again keeps its request_id: when a reply is lost on the way back and the learner taps again,
+  // the server returns the finished job instead of asking the AI and counting a use a second time (A2 2026-12-15).
+  // Any change in what is sent (text, history, recording) is a new request. Keyed by a hash, so recordings stay small.
+  const SAME_RID = new Map();
+  function sameRid(prefix, body) {
+    const s = uiLang() + JSON.stringify(body);  // an English page's request is another request on the server (ai_lang)
+    let a = 0x811c9dc5, b = 5381;
+    for (let i = 0; i < s.length; i++) { const ch = s.charCodeAt(i); a = Math.imul(a ^ ch, 16777619); b = (Math.imul(b, 33) + ch) | 0; }
+    const k = prefix + ':' + s.length + ':' + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+    let id = SAME_RID.get(k);
+    if (!id) { id = rid(prefix); SAME_RID.set(k, id); if (SAME_RID.size > 40) SAME_RID.delete(SAME_RID.keys().next().value); }
+    return id;
+  }
   // .up: the review card's first-time guide is on screen; its text is where a toast would be, so the toast goes to the top
   function toast(msg, source = '') {
     toast.source = source;
