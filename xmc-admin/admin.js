@@ -26,7 +26,7 @@
   function getJSON(path) {
     return fetch(API + path, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {  // a hash change reads afresh (A1: a stale 邀请码 switch)
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status });
         return j;
       });
     });
@@ -59,9 +59,19 @@
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'xmc' },
       body: JSON.stringify(body)
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+    }).then(function (r) {
+      if (r.ok) return r.json();
+      return r.json().catch(function () { return null; }).then(function (j) {
+        throw Object.assign(new Error((j && j.error) || ('HTTP ' + r.status)), { status: r.status });
+      });
+    });
   }
-  function fail(e) { main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p><p class="muted">Flow 服务没有启动管理端口，或 nginx 的 ' + esc(API) + '/ 转发没有配置。</p></div>'; }
+  function fail(e) {
+    if (e.status === 403 || e.status === 401) {
+      main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';
+      return;
+    }
+    main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p><p class="muted">Flow 服务没有启动管理端口，或 nginx 的 ' + esc(API) + '/ 转发没有配置。</p></div>'; }
 
   function bars(options, total, opts) {
     opts = opts || {};
@@ -430,19 +440,36 @@
       return '<i class="' + lv(x) + '" title="' + esc(x.day + (x.future ? '' : '：学材料 ' + x.steps + ' 步，复习 ' + x.reviews + ' 次')) + '"></i>';
     }).join('') + '</div></div>';
   }
-  function openLearner(id) {
+  // Both panels share the same drawer. Only its most recent opening may repaint it.
+  function drawerGuard(key, id) {
+    var request = drawer.currentRequest = {};
+    return function () {
+      return !drawer.hidden && drawer.currentRequest === request && drawer.dataset[key] === String(id);
+    };
+  }
+  function openLearner(id, savedFor) {
+    var current = drawerGuard('uid', id);
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
     if (String(drawer.dataset.uid) !== String(id)) drawer.scrollTop = 0;  // another learner starts at the top; the same one (after an action) stays put
     drawer.dataset.uid = id; drawer.dataset.cid = '';
     drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">正在加载…</h2><button class="btn" type="button" data-close>关闭</button></div>';
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
-    getJSON('/learner?id=' + encodeURIComponent(id)).then(function (d) { drawLearner(d); }).catch(function (e) {
-      drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(e.message) + '</h2><button class="btn" type="button" data-close>关闭</button></div>';
+    getJSON('/learner?id=' + encodeURIComponent(id)).then(function (d) {
+      if (!current()) return;
+      if (!d.account || String(d.account.id) !== String(id)) throw new Error('学员信息不匹配');
+      drawLearner(d, current);
+    }).catch(function (e) {
+      if (!current()) return;
+      drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(savedFor || '学员 #' + id) +
+        '</h2><button class="btn" type="button" data-close>关闭</button></div><p role="alert">' +
+        (savedFor ? '朗读额度已保存，刷新学员详情失败。' : '学员详情加载失败。') + esc(e.message) +
+        '</p><button class="btn" type="button" data-reload>重新加载</button>';
       drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
+      drawer.querySelector('[data-reload]').onclick = function () { if (current()) openLearner(id, savedFor); };
     });
   }
-  function drawLearner(d) {
+  function drawLearner(d, current) {
     var a = d.account, p = d.profile, st = d.study, v = d.vocab, ai = d.ai;
     var aiMax = Math.max.apply(null, ai.days.map(function (x) { return x.count; }).concat([1]));
     var book = v && v.book, bookPct = book ? pct(book.started, book.size) : 0;
@@ -507,7 +534,7 @@
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
     drawer.querySelector('[data-close]').focus();
     var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
-    var after = function (r) { openLearner(a.id); if (LR.shown && ST.tab === 'learners') learnersView(); return r; };
+    var after = function (r, savedFor) { if (!current()) return r; openLearner(a.id, savedFor); if (LR.shown && ST.tab === 'learners') learnersView(); return r; };
     act('reset', function (b) {
       if (!ask('给「' + a.username + '」生成重设密码的链接？\n\n先确认对方是本人。链接 24 小时内有效、只能用一次；生成新链接后，旧链接作废。')) return;
       busy(b, postJSON('/users/reset-link', { user: a.username })).then(function (r) {
@@ -547,7 +574,7 @@
       if (!(k >= 1 && k <= 200) || k === v.plan.daily_new) return;
       busy(b, postJSON('/learner/daily-new', { id: a.id, daily_new: k })).then(after);
     });
-    wireQuota(a, ai.quota, after);
+    wireQuota(a, ai.quota, after, current);
   }
 
   /* ---------- AI 额度：一个账号自己的每天次数、倍数或暂停（ai_quota，B7 #405；管理员才看得到按人的数字） ---------- */
@@ -603,20 +630,37 @@
         (c.cleared ? '恢复普通额度' : esc(quotaWhat(c)) + (c.reason ? '<span class="sub">原因：' + esc(c.reason) + '</span>' : '')) + '</td></tr>'; }).join('') + '</tbody></table></details>';
     return html + '</section>';
   }
-  function wireQuota(a, q, after) {
+  function wireQuota(a, q, after, current) {
     var f = document.getElementById('qtF'); if (!f || !q) return;
     var voice = document.getElementById('voiceQuota');
     if (voice) voice.onsubmit = function (e) {
       e.preventDefault();
+      var button = voice.querySelector('button');
+      if (!current() || button.disabled) return;
       var why = document.getElementById('voiceWhy');
       if (!why.value.trim()) { why.focus(); return; }
       function value(id) { var x = document.getElementById(id); return x.value === '' ? null : x.valueAsNumber; }
       function show(x) { return x == null ? '跟随默认' : n(x) + ' 字符'; }
       var daily = value('voiceDaily'), imports = value('voiceImports');
       if (!ask('调整「' + a.username + '」的每日朗读额度？总量：' + show(daily) + '，其中导入：' + show(imports))) return;
-      busy(voice.querySelector('button'), postJSON('/learner/tts-quota', {
+      button.disabled = true;
+      postJSON('/learner/tts-quota', {
         id: a.id, daily: daily, imports: imports, reason: why.value.trim()
-      })).then(after, function () { /* shown */ });
+      }).then(function (r) {
+        if (!current()) return;
+        if (!r || !r.ok) throw new Error('未收到保存确认');
+        after(r, a.username);
+      }).catch(function (err) {
+        if (!current()) return;
+        if (err.status === 403 || err.status === 401) {
+          closeDrawer();
+          alert('无法修改朗读额度，请重新确认登录状态和管理员权限。');
+          location.reload();
+          return;
+        }
+        button.disabled = false;
+        if (!err.cancelled) alert('「' + a.username + '」的朗读额度未确认保存，请核对后重试。' + err.message);
+      });
     };
     var mode = document.getElementById('qtMode'), val = document.getElementById('qtVal'), lab = document.getElementById('qtValL'), txt = document.getElementById('qtValT');
     mode.onchange = function () {
@@ -686,7 +730,10 @@
   }
   var CL = { shown: false };
   function classesView() {
+    var request = CL.request = {};
+    function visible() { return CL.request === request && ST.tab === 'classes'; }
     return getJSON('/classes').then(function (d) {
+      if (!visible()) return;
       var live = d.items.filter(function (x) { return x.active; }).length;
       main.innerHTML =
         '<div class="head-row"><div><h1>班级</h1><p class="muted">学员凭邀请码自愿加入，随时可以退出。老师用老师账号（用下面的老师注册链接注册）登录语流，首页就是「我的班级」：自己建班、看邀请码，只看全班汇总：近 7 天几人在学、全班最常错的 5 个语法点；看不到任何学生的名字、作业和记录。不满 ' + d.min + ' 人的班不显示。</p></div>' +
@@ -718,8 +765,24 @@
       var f = document.getElementById('clF'), err = document.getElementById('clErr');
       f.onsubmit = function (e) {
         e.preventDefault(); err.hidden = true;
-        busy(f.querySelector('button'), postJSON('/class/create', { name: f.name.value.trim(), teacher: f.teacher.value.trim() }).catch(function (x) { err.textContent = x.message; err.hidden = false; throw x; }))
-          .then(function (r) { location.hash = '#classes/' + r.id; classesView(); }, function () { /* shown above */ });
+        var button = f.querySelector('button'), at = location.hash, panel = drawer.currentRequest;
+        if (button.disabled) return;
+        button.disabled = true;
+        postJSON('/class/create', { name: f.name.value.trim(), teacher: f.teacher.value.trim() }).then(function (r) {
+          button.disabled = false;
+          if (!visible() || !f.isConnected) return;
+          if (at !== location.hash || !drawer.hidden || panel !== drawer.currentRequest) {
+            err.textContent = '班级已创建，请刷新列表查看。';
+            err.hidden = false;
+            return;
+          }
+          location.hash = '#classes/' + r.id;
+          classesView();
+        }, function (x) {
+          button.disabled = false;
+          if (!visible() || !f.isConnected || x.cancelled) return;
+          err.textContent = x.message; err.hidden = false;
+        });
       };
       var tf = document.getElementById('tlF'), terr = document.getElementById('tlErr');
       tf.onsubmit = function (e) {
@@ -739,7 +802,7 @@
         tr.onclick = open;
         tr.onkeydown = function (e) { if (e.key === 'Enter') open(); };
       });
-    }).catch(fail);
+    }).catch(function (e) { if (visible()) fail(e); });
   }
   // 老师注册链接 (teacher_service.py): who got one, whether it was used and by which account; an unused one can be revoked.
   var TL = { max: 30 };
@@ -848,18 +911,24 @@
     }).catch(fail);
   }
   function openClass(id) {
+    var current = drawerGuard('cid', id);
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
     if (String(drawer.dataset.cid) !== String(id)) drawer.scrollTop = 0;
     drawer.dataset.cid = id; drawer.dataset.uid = '';
     drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">正在加载…</h2><button class="btn" type="button" data-close>关闭</button></div>';
     drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
-    getJSON('/class?id=' + encodeURIComponent(id)).then(drawClass).catch(function (e) {
+    getJSON('/class?id=' + encodeURIComponent(id)).then(function (d) {
+      if (!current()) return;
+      if (String(d.id) !== String(id)) throw new Error('班级信息不匹配');
+      drawClass(d, current);
+    }).catch(function (e) {
+      if (!current()) return;
       drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(e.message) + '</h2><button class="btn" type="button" data-close>关闭</button></div>';
       drawer.querySelector('[data-close]').onclick = function () { closeDrawer(); };
     });
   }
-  function drawClass(d) {
+  function drawClass(d, current) {
     var link = joinLink(d.code), top = Math.max.apply(null, d.weeks.map(function (w) { return w.studied; }).concat([1]));
     drawer.innerHTML =
       '<div class="dr-head"><div><h2 id="drawerTitle">' + esc(d.name) + '</h2><div class="dr-pills"><span class="pill off">#c' + d.id + '</span>' +
@@ -892,23 +961,34 @@
     drawer.querySelector('[data-close]').focus();
     document.getElementById('clCopy').onclick = function (e) { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { e.target.textContent = '已复制'; }, function () { prompt('复制这个链接', link); }); };
     var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
-    var after = function () { openClass(d.id); if (CL.shown && ST.tab === 'classes') classesView(); };
+    function change(b, path, data) {
+      if (!current() || b.disabled) return;
+      b.disabled = true;
+      postJSON(path, data).then(function () {
+        if (!current()) return;
+        openClass(d.id);
+        if (CL.shown && ST.tab === 'classes') classesView();
+      }, function (e) {
+        b.disabled = false;
+        if (current() && !e.cancelled) alert('「' + d.name + '」' + e.message);
+      });
+    }
     act('rename', function (b) {
       var v = document.getElementById('clName').value.trim(); if (!v || v === d.name) return;
-      busy(b, postJSON('/class/rename', { id: d.id, name: v })).then(after);
+      change(b, '/class/rename', { id: d.id, name: v });
     });
     act('teacher', function (b) {
       var v = document.getElementById('clTeacher').value.trim(); if (!v) return;
       if (!ask('把「' + d.name + '」的老师换成「' + v + '」？\n\n原来的老师马上看不到这个班的汇总。')) return;
-      busy(b, postJSON('/class/teacher', { id: d.id, teacher: v })).then(after);
+      change(b, '/class/teacher', { id: d.id, teacher: v });
     });
     act('code', function (b) {
       if (!ask('给「' + d.name + '」换一个邀请码？\n\n旧邀请码和旧链接马上作废；已经在班里的人不受影响。')) return;
-      busy(b, postJSON('/class/code', { id: d.id })).then(after);
+      change(b, '/class/code', { id: d.id });
     });
     act('active', function (b) {
       if (d.active && !ask('停用「' + d.name + '」？\n\n之后不能再加入，老师也看不到汇总；班里的人照常学习，可以随时退出。可以重新启用。')) return;
-      busy(b, postJSON('/class/active', { id: d.id, active: !d.active })).then(after);
+      change(b, '/class/active', { id: d.id, active: !d.active });
     });
   }
 
@@ -1698,7 +1778,7 @@
   /* ---------- 路由：#tab 或 #tab/参数（#learners/12 打开 12 号学员；#learners/f=disabled 先筛选） ---------- */
   var VIEWS = { overview: overview, learning: learningView, funnel: funnelView, compare: compareView, speed: speedView, survey: surveyStats, responses: responses,
     learners: learnersView, classes: classesView, aiquota: aiQuotaView, invites: invitesView, feedback: feedbackView, content: contentView, books: booksView, extras: extrasView, images: imagesView, lookups: lookupsView, announce: announceView, ai: aiView, tasks: tasksView, tests: testsView, errors: errorsView, log: logView };
-  var ADMIN_TABS = ['responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
+  var ADMIN_TABS = ['aiquota', 'responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
   var GROUP_HOME = { data: 'overview', people: 'learners', content: 'content', ops: 'ai' };
   function route() {
     var h = (location.hash || '#overview').slice(1), cut = h.indexOf('/');

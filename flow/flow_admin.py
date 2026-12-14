@@ -190,14 +190,27 @@ def ai_quota_post(c, path, data, op, who):
     an account's AI quota of its own (ai_quota, B7 #405), in the operator log. The reason is facts only: the learner's
     export shows it (the page does not)."""
     import ai_quota, console_data as cd, console_ops as co
-    try:
-        u = c.execute('SELECT * FROM users WHERE id=?', (int(data.get('id')),)).fetchone()
-    except (TypeError, ValueError):
-        u = None
+    uid = data.get('id')
+    if path != '/learner/tts-quota' and isinstance(uid, str) and uid.isdecimal() and len(uid) <= 19:
+        uid = int(uid)  # older AI quota clients send decimal strings
+    if type(uid) is not int or not 0 < uid < 2**63:
+        return {'error': '请指定有效学员账号'}, 400
+    u = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
     if not u:
         return {'error': '没有找到这个学员'}, 404
+
+    def finish(action, detail=''):
+        # log_action commits. Build the response first, while changes can still roll back.
+        with c:
+            quota = cd.ai_quota_view(c, uid)
+            # Match _send before committing, including UTF-8 encoding failures.
+            json.dumps(quota, ensure_ascii=False).encode()
+            if action:
+                log_action(c, op, action, co.target(u), detail)
+        return {'ok': True, 'quota': quota}, 200
+
     if path == '/learner/tts-quota':
-        if type(data.get('id')) is not int or not {'daily', 'imports'} <= data.keys():
+        if not {'daily', 'imports'} <= data.keys():
             return {'error': '请指定账号、每日总量和导入额度'}, 400
         daily, imports = data['daily'], data['imports']
         for value in (daily, imports):
@@ -215,23 +228,26 @@ def ai_quota_post(c, path, data, op, who):
                       'reason=excluded.reason, updated=excluded.updated', (u['id'], daily, imports, reason, time.time()))
         def describe(value):
             return '默认' if value is None else f'{value} 字符'
-        log_action(c, op, 'tts-quota', co.target(u), f'每天 {describe(daily)} · 导入 {describe(imports)} · {reason}')
-        return {'ok': True, 'quota': cd.ai_quota_view(c, u['id'])}, 200
+        return finish('tts-quota', f'每天 {describe(daily)} · 导入 {describe(imports)} · {reason}')
     if path.endswith('/clear'):
-        if ai_quota.clear(c, u['id'], who):
-            c.commit()
-            log_action(c, op, 'ai-quota-clear', co.target(u))
-        return {'ok': True, 'quota': cd.ai_quota_view(c, u['id'])}, 200
+        return finish('ai-quota-clear' if ai_quota.clear(c, uid, who) else None)
     mode, raw = data.get('mode'), data.get('value')
+    def whole(value):
+        if type(value) is int or isinstance(value, str) and value.isdecimal():
+            return int(value)
+        raise ValueError
+
     try:
-        days = int(data.get('days') or 0)
+        days = whole(data.get('days', 0))
     except (TypeError, ValueError):
         days = -1
     if days not in QUOTA_DAYS:
         return {'error': '到期时间请从选项里选', 'field': 'days'}, 400
     try:
-        kw = ({'limit': int(raw)} if mode == 'daily' else {'factor': float(raw)} if mode == 'factor' else {'paused': True} if mode == 'pause' else None)
-    except (TypeError, ValueError):
+        if mode == 'factor' and isinstance(raw, bool):
+            raise ValueError
+        kw = ({'limit': whole(raw)} if mode == 'daily' else {'factor': float(raw)} if mode == 'factor' else {'paused': True} if mode == 'pause' else None)
+    except (TypeError, ValueError, OverflowError):
         return {'error': '每天次数或倍数要填数字', 'field': 'value'}, 400
     if kw is None:
         return {'error': '选一种：每天次数、倍数或暂停 AI', 'field': 'mode'}, 400
@@ -240,9 +256,7 @@ def ai_quota_post(c, path, data, op, who):
     except ValueError as e:
         c.rollback()
         return {'error': str(e), 'field': 'reason' if '原因' in str(e) else 'value'}, 400
-    c.commit()
-    log_action(c, op, 'ai-quota', co.target(u), quota_text(o))
-    return {'ok': True, 'quota': cd.ai_quota_view(c, u['id'])}, 200
+    return finish('ai-quota', quota_text(o))
 
 
 def log_action(c, op, action, target='', detail=''):

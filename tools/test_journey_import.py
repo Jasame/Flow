@@ -669,6 +669,114 @@ class Journey(unittest.TestCase):
         self.finish()
         self.assertEqual(self.draft(), 'second account')
 
+    @staticmethod
+    def material(key):
+        return dict(id=key, imported=True, title='Sample ' + key, level='B2', theme_label='导入',
+                    origin=dict(kind='import', label='导入'), sentences=['A sample sentence.'],
+                    steps=[], questions=[], vocabulary=[], expressions=[], notes=[], hard={})
+
+    def test_imported_listen_network_retry(self):
+        p = self.page
+        requests, versions = [], []
+        p.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ASSET__', 'fixture')))
+        p.route('**/api/version', lambda r: versions.append(r))
+
+        def material(r):
+            requests.append(r.request.url)
+            if len(requests) == 1:
+                return r.abort('internetdisconnected')
+            r.fulfill(json=self.material('imp-a'))
+
+        p.route('**/api/next/material?*', material)
+        self.open('m/imp-a/listen')
+        p.locator('#retry').evaluate('button => {button.click();button.click()}')
+        expect(p.locator('#pane .lines')).to_be_visible(timeout=1600)
+        self.assertEqual(len(versions), 0)
+        expect(p.locator('.study-head h1')).to_have_text('Sample imp-a')
+        expect(p.locator('[data-step=listen]')).to_have_attribute('aria-selected', 'true')
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(p.url.endswith('#/m/imp-a/listen'))
+        self.assertFalse(self.errors)
+
+    def test_article_material_retry_keeps_read_and_can_open_listen(self):
+        p = self.page
+        p.route('**/api/next/material?*', lambda r: r.fulfill(json=self.material('article')))
+        p.route('**/api/next/material?*', lambda r: r.abort('internetdisconnected'), times=1)
+        self.send(False)
+        self.finish()
+        p.locator('#retry').click()
+        expect(p.locator('#reader')).to_be_visible()
+        self.assertTrue(p.url.endswith('#/m/article/read'))
+        p.locator('[data-step=listen]').click()
+        expect(p.locator('#pane .lines')).to_be_visible()
+        self.assertTrue(p.url.endswith('#/m/article/listen'))
+        self.assertIsNone(self.draft())
+        self.assertEqual(self.pending, [])
+        self.assertFalse(self.errors)
+
+    def test_imported_retry_after_switch(self):
+        self.switched_material('before')
+
+    def test_imported_retry_switch_during_request(self):
+        self.switched_material('during')
+
+    def test_imported_retry_switch_without_snapshot(self):
+        self.switched_material('epoch')
+
+    def switched_material(self, when):
+        p = self.page
+        held = []
+        p.route('**/api/next/material?*', lambda r: held.append(r))
+        p.route('**/api/next/material?*', lambda r: r.abort('internetdisconnected'), times=1)
+        self.open('m/imp-a/listen')
+        expect(p.locator('#retry')).to_be_visible()
+        other = self.context.new_page()
+        other.route('https://flow.invalid/', lambda r: r.fulfill(content_type='text/html', body='<body></body>'))
+        other.goto('https://flow.invalid/')
+        if when != 'before':
+            with p.expect_request('**/api/next/material?*'):
+                p.click('#retry')
+        other.evaluate("""epoch=>{
+          if (epoch) localStorage.setItem('flow-snap-epoch', JSON.stringify('new'));
+          else localStorage.setItem('flow-snap', JSON.stringify({v:1,owner:'u8',mats:{}}));
+        }""", when == 'epoch')
+        if when == 'before':
+            p.click('#retry')
+        else:
+            self.assertEqual(len(held), 1)
+            held.pop().fulfill(json=self.material('imp-a'))
+        expect(p.locator('#view')).to_contain_text('账号已切换', timeout=1500)
+        self.assertEqual(held, [])
+        self.assertFalse(p.locator('#pane,.study-head').count())
+        self.assertNotIn('Sample imp-a', p.inner_text('#view'))
+        self.assertFalse(other.evaluate("localStorage.getItem('flow-snap')?.includes('imp-a')"))
+        self.assertFalse(self.errors)
+
+    def test_imported_late_material_cannot_replace_new_page(self):
+        p = self.page
+        slow = []
+
+        def material(r):
+            if 'id=article' in r.request.url:
+                slow.append(r)
+                return
+            r.fulfill(json=self.material('imp-b'))
+
+        p.route('**/api/next/material?*', material)
+        self.send(False)
+        self.finish()
+        self.assertEqual(len(slow), 1)
+        p.evaluate("location.hash='#/m/imp-b/listen'")
+        expect(p.locator('#pane .lines')).to_be_visible()
+        expect(p.locator('.study-head h1')).to_have_text('Sample imp-b')
+        slow.pop().fulfill(json=self.material('article'))
+        p.wait_for_timeout(200)
+        self.assertEqual(p.inner_text('.study-head h1'), 'Sample imp-b')
+        self.assertTrue(p.is_visible('#pane .lines'))
+        self.assertTrue(p.url.endswith('#/m/imp-b/listen'))
+        self.assertFalse(self.errors)
+
     def test_article_retry(self):
         self.send(False)
         self.finish(True)
