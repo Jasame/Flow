@@ -389,10 +389,10 @@
       },
       {
        "id": "p2",
-       "scene_zh": "考试前一天，室友问你要不要现在去看新开的店。",
+       "scene_zh": "课程论文明天中午截止，室友问你要不要现在去看新开的店。",
        "other_en": "Want to check out that new café now?",
-       "goal_zh": "说明这事不急，先复习",
-       "goal_outcome_zh": "室友明白你今天要复习，新店以后再去",
+       "goal_zh": "说明这事不急，先赶论文",
+       "goal_outcome_zh": "室友明白你今天要先赶论文，新店以后再去",
        "success": [
         "说明这件事可以晚点",
         "说出现在要先做的事"
