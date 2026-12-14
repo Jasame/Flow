@@ -2808,3 +2808,10 @@
   - #862 更新发布总账 r48 和 b335–b346（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49329534393
+
+### b349 · 2026-12-15 01:21
+- main `82b36e4`，构建 `dced969`
+- 新合并的 PR（自 b348 起）：
+  - #863 更新语流中英文开源介绍、主站说明与「认识语流」页面（测试）
+- 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49346336897
