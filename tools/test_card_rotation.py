@@ -25,7 +25,7 @@ SIZES = [(320, 568), (568, 320), (320, 320), (390, 390), (480, 320), (520, 320),
          (600, 600), (720, 720), (1024, 768), (320, 568)]
 
 
-def exercise(browser, lang, defs, pic, word, batch=2):
+def exercise(browser, lang, defs, pic, word, batch=2, remaining=0):
     ctx = browser.new_context(viewport=dict(width=320, height=568), has_touch=True, is_mobile=True,
                               reduced_motion='reduce', service_workers='block', offline=True)
     errors, grades = [], []
@@ -53,10 +53,10 @@ def exercise(browser, lang, defs, pic, word, batch=2):
             return route.fulfill(json=dict(card=card, due=1, new=0))
         if path.startswith('/api/'):
             return route.fulfill(json={
-                '/api/next/home': dict(session=session, profile=dict(level='B1', **prefs), stats=dict(new=0, due=batch)),
+                '/api/next/home': dict(session=session, profile=dict(level='B1', **prefs), stats=dict(new=0, due=batch + remaining)),
                 '/api/next/tips': dict(seen=['beta-note', 'review-zones', 'review-zones-back', 'review-zones-tablet', 'swipe-tip']),
                 '/api/session': session, '/api/next/prefs': dict(prefs=prefs),
-                '/api/next/review': dict(items=items, due=batch, new=0),
+                '/api/next/review': dict(items=items, due=batch + remaining, new=0),
             }.get(path, {}))
         route.abort()
 
@@ -94,7 +94,7 @@ def exercise(browser, lang, defs, pic, word, batch=2):
     if word is READING and pic:
         shallow_checks(pg)
     if word is LONG_READING:
-        feedback_checks(pg, lang, batch)
+        feedback_checks(pg, lang, batch, remaining)
         failures = []
     else:
         failures = continuity(pg, pic) if word is READING else layout_checks(pg, lang, defs, pic)
@@ -150,7 +150,7 @@ MEASURE = """() => {""" + HIT + """
 }"""
 
 
-def feedback_checks(pg, lang, batch):
+def feedback_checks(pg, lang, batch, remaining):
     pg.add_style_tag(content=':root{--sat:32px;--sab:20px}')
     pg.evaluate("""() => {
       window.feedbackClicks = 0;
@@ -162,14 +162,26 @@ def feedback_checks(pg, lang, batch):
     if batch == 40:
         assert '40' in pg.inner_text('.rfoot')
         sizes = [(480, 361), (568, 375), (480, 390), (740, 414), (480, 430), (640, 430), (568, 460), (568, 461)]
+    if remaining:
+        assert str(remaining) in pg.inner_text('.rfoot')
+        sizes = [(280, 320), (320, 280), (320, 320), (320, 361), (480, 220),
+                 (320, 461), (480, 461), (568, 461)]
     for count, (w, h) in enumerate(sizes, 1):
         pg.set_viewport_size(dict(width=w, height=h))
         pg.wait_for_timeout(250)
         result = pg.evaluate(MEASURE)
         print('feedback', lang, w, h, result, flush=True)
-        assert result['controls'] and result['stable'] and result['overflow'] <= 1
-        assert result['imageGap'] >= 0 and result['senseGap'] >= 0
-        assert float(result['font'][:-2]) >= (26 if w == 480 else 30)
+        assert result['stable'] and result['overflow'] <= 1
+        if remaining:
+            # The sense or IPA can continue below the fold. Keep every action reachable.
+            assert pg.evaluate('''() => {''' + HIT + '''
+              const rates = [...document.querySelectorAll('[data-rate]')];
+              return rates.length === 3 && rates.every(hit) && hit(document.querySelector('#sayW'))
+                  && hit(document.querySelector('.wpic-bad'));
+            }''')
+        else:
+            assert result['controls'] and result['imageGap'] >= 0 and result['senseGap'] >= 0
+            assert float(result['font'][:-2]) >= (26 if w == 480 else 30)
         assert pg.locator('.rhead').bounding_box()['y'] >= 0
         button = pg.locator('.wpic-bad').bounding_box()
         assert button['y'] + button['height'] <= pg.locator('.ractions').bounding_box()['y']
@@ -364,6 +376,8 @@ if __name__ == '__main__':
         for lang in ('en', 'zh'):
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING))
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING, batch=40))
+            failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True,
+                                     LONG_READING, batch=40, remaining=9999))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, 28 feedback taps and ten grades passed')
+        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps and twelve grades passed')
