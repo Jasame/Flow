@@ -2923,7 +2923,7 @@ def post(c, uid, path, data):
             from relisten_service import AHEAD, LATE_DAYS
             now, at = time.time(), data['at']
             if type(at) not in (int, float) or not 0 < at <= now + AHEAD:
-                return {'error': '听力完成时间无效'}
+                return {'error': '听力完成时间无效'}, 400
             if at > now:
                 if datetime.datetime.fromtimestamp(at, TZ).date() != datetime.datetime.fromtimestamp(now, TZ).date():
                     return {'error': '听力完成时间无效'}, 400
