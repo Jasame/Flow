@@ -1258,3 +1258,79 @@ test('online during a pending version check retries a late failure once and igno
   online();
   assert.equal(pending.length, 4);
 });
+
+function listenFixture(steps = []) {
+  const e = fixture();
+  let now = Date.parse('2026-12-13T15:59:59Z');
+  e.Date = { now: () => now };
+  e.midnight = () => { now += 1000; };
+  e.m = { steps, questions: [] };
+  e.view = { querySelector: () => null };
+  e.sent = [];
+  e.settle = () => new Promise(resolve => setImmediate(resolve));
+  e.request = async (path, body) => { e.sent.push({path, body: structuredClone(body)}); return { j: {} }; };
+  vm.runInContext(`
+    ${part('20-study', 'let selbar', 'function hideSelbar')}
+    this.openStudy = (id = 'demo') => {
+      ${part('20-study', 'const studyOwner = snapOwner(), stepKey', 'const st = { step:')}
+      ${part('20-study', 'function markStep(s)', 'function go(s)')}
+      return () => markStep('listen');
+    };
+  `, e);
+  return e;
+}
+
+test('listening counts once per learning day even with historical server or local ticks', async () => {
+  for (const source of ['first', 'server', 'local']) {
+    const e = listenFixture(source === 'server' ? ['listen'] : []);
+    if (source === 'local') e.save('flow-next-steps-u1:demo', ['listen']);
+    const finish = e.openStudy();
+    await e.settle();
+    assert.equal(e.sent.length, 0);
+    finish(); e.openStudy()();
+    await e.settle();
+    e.openStudy()();
+    await e.settle();
+    assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen'}}], source);
+    e.midnight();
+    finish(); finish();
+    await e.settle();
+    e.openStudy()();
+    await e.settle();
+    assert.equal(e.sent.length, 2, source);
+    e.openStudy('another')();
+    await e.settle();
+    assert.equal(e.sent.length, 3);
+    e.S.user.id = 2;
+    finish(); e.openStudy()();
+    await e.settle();
+    assert.equal(e.sent.length, 4);
+  }
+});
+
+test('offline listening retries failed storage and syncs one daily receipt for the original owner', async () => {
+  const e = listenFixture(['listen']);
+  const online = e.request, write = e.q.write;
+  e.request = async () => { throw {network:true}; };
+  e.q.write = () => false;
+  const finish = e.openStudy();
+  finish();
+  await e.settle();
+  e.q.write = write;
+  finish(); finish();
+  await e.settle();
+  e.openStudy()();
+  await e.settle();
+  assert.equal(e.q.list('u1').length, 1);
+  e.request = online;
+  assert.equal(await e.q.flush(), 1);
+  e.openStudy()();
+  await e.settle();
+  assert.deepEqual(e.sent, [{path:'/api/next/progress', body:{pack:'demo', step:'listen'}}]);
+  e.midnight();
+  e.request = async () => { throw {network:true}; };
+  finish();
+  e.S.user.id = 2;
+  await e.settle();
+  assert.equal(e.q.list('u1').length + e.q.list('u2').length, 0);
+});
