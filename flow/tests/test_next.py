@@ -521,11 +521,11 @@ class NextGraphTests(unittest.TestCase):
         self.assertEqual(code, 200); self.assertTrue(guest['correct']); self.assertNotIn('status', guest)  # a guest is told, nothing stored
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM learning_events WHERE node=?', ('voice-basic',)).fetchone()[0], 0)
         wrong = (right[qs[0]['id']] + 1) % len(qs[0]['options'])
-        r, _ = nx.node_answer(self.c, 1, {'question': qs[0]['id'], 'choice': wrong})
+        r, _ = nx.node_answer(self.c, 1, {'question': qs[0]['id'], 'choice': wrong, 'assisted': False})
         self.assertFalse(r['correct']); self.assertEqual(r['status'], 'watch')
         card = self.c.execute("SELECT kind, node, source FROM next_cards WHERE user_id=1 AND norm=?", (f"gq:{qs[0]['id']}",)).fetchone()
         self.assertEqual((card['kind'], card['node'], card['source']), ('question', 'voice-basic', 'mistake'))
-        r, _ = nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': right[qs[1]['id']]})
+        r, _ = nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': right[qs[1]['id']], 'assisted': False})
         self.assertTrue(r['correct']); self.assertEqual(r['status'], 'tried')  # right after a wrong one: 做对过 (已验证: test_grammar_proof)
         self.assertEqual(r['proof'], {'right': 1, 'need': 2, 'later_day': False})
         self.assertEqual(nx.node_answer(self.c, 1, {'question': 999999, 'choice': 0})[1], 404)
@@ -1109,7 +1109,8 @@ class ZhHelpPageTests(IntroStepsTests):
         import re as _re
         src = (self.SRC / '21-study-listen.js').read_text(encoding='utf-8')
         fns = _re.search(r'    const sentZh = .*?\n    const zhHelpNote = .*?\n.*?\n', src, _re.S).group(0)
-        js = ('const esc = s => s; let on = false; const zhHelp = () => on; const m = {sentence_zh: {"A b.": "甲乙。"}};' + fns +
+        js = ('const esc = s => s; let on = false; const zhHelp = () => on; const m = {sentence_zh: {"A b.": "甲乙。"}};'
+              'const id = "pack", HELP = {use() {}};' + fns +
               'const off = [sentZh("A b.", "line-zh"), zhHelpNote(["A b.", "C d."])]; on = true;'
               'console.log(JSON.stringify([off, sentZh("A b.", "line-zh"), sentZh("C d.", "sent-zh"), zhHelpNote(["A b.", "C d."]), zhHelpNote(["A b."])]));')
         off, one, none, note, full = self.node(js)
