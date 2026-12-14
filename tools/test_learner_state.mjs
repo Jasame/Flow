@@ -232,6 +232,92 @@ test('audio plays whole or ranged when cache open, lookup or write fails', async
   }
 });
 
+function todayLine(readHref = '#/m/demo') {
+  const steps = ['review', 'read', 'listen', 'speak'].map((key, i) => ({
+    key, title: key, href: ['#/review', readHref, '#/m/demo/listen', '#/two/demo'][i],
+    state: key === 'read' ? 'todo' : 'done', minutes: 3,
+  }));
+  const line = { steps, stage: 'regular', minutes_left: 3 };
+  const home = { path: { steps: [], line } };
+  const nodes = new Set();
+  const element = () => ({ remove() { nodes.delete(this); } });
+  const env = {
+    S: { user: { id: 7 }, home }, location: { hash: '#/m/demo/check' },
+    view: { querySelector: () => [...nodes].find(n => n.className === 'one-flow'),
+      insertBefore: n => nodes.add(n), appendChild: n => nodes.add(n) },
+    document: { body: { contains: n => nodes.has(n) }, createElement: element,
+      getElementById: id => [...nodes].find(n => n.id === id) },
+    phase1On: () => true, sceneDay: () => 'today', load: () => ({ day: 'today' }),
+    zhEn: zh => zh, esc: String, greeting: () => '', todayScene: () => 'desk',
+    sceneOffered: () => false, announceHTML: () => '', updateCardHTML: () => '', trialSurveyHTML: () => '',
+    clearInterval() {}, setInterval(fn) { env.poll = fn; }, refreshHome: async () => {},
+  };
+  vm.runInNewContext([
+    part('15-today-one', 'const ONE_STEP_NAME', "document.body.classList.toggle('wide-one'") + '}',
+    part('15-today-one', 'function oneMoreDayHTML', '// the opening two sentences'),
+    readFileSync(new URL('../flow/public/src/next/16-today-one-flow.js', import.meta.url), 'utf8'),
+  ].join('\n'), env);
+  return { env, steps, line, home, go: () => env.document.getElementById('oneFlowGo') };
+}
+
+for (const href of ['#/m/demo', '#/m/demo/read']) {
+  test('fixed plan renders reading links and keeps exact step boundaries for ' + href, () => {
+    const { env, line, steps, home } = todayLine(href);
+    env.renderOne(home);
+    const html = env.view.innerHTML;
+    for (const tap of ['one-step-read', 'one-start', 'one-go']) {
+      assert.ok(html.includes('href="#/m/demo/read" data-tap="' + tap + '"'), tap);
+    }
+    assert.equal(steps[1].href, href);
+    assert.match(env.oneRow(steps[1], 1, true), /href="#\/walk"/);
+    assert.match(env.oneMoreDayHTML(home, line, null, steps[1]), /href="#\/m\/demo\/read" data-tap="one-again-read"/);
+    for (const [hash, expected] of [['#/m/demo/read', 'read'], ['#/m/demo/check', 'read'],
+      ['#/m/demo/check?from=today', 'read'], ['#/m/demo/listen', 'listen'], ['#/m/demo', 'listen'],
+      ['#/m/demo/output', null], ['#/m/demo/check/extra', null], ['#/m/demo2/check', null],
+      ['#/m/demo/listen/again', null], ['#/review', 'review'], ['#/two/demo', 'speak']]) {
+      env.location.hash = hash;
+      assert.equal(env.flowStepNow(line)?.key ?? null, expected, hash);
+    }
+  });
+}
+
+test('fixed plan polls check completion and removes stale actions on same-material navigation', async () => {
+  const { env, steps, go } = todayLine();
+  env.oneFlowMount();
+  assert.match(env.view.querySelector().innerHTML, /2 \/ 4 · 读/);
+  assert.equal(go(), undefined);
+  env.refreshHome = async () => { steps[1].state = 'done'; };
+  await env.poll();
+  assert.equal(go().textContent, '今天完成');
+  assert.equal(go().href, '#/');
+  steps[2].state = 'todo';
+  await env.poll();
+  assert.equal(go().href, '#/m/demo/listen');
+  env.location.hash = '#/m/demo/output';
+  env.oneFlowMount();
+  assert.equal(env.view.querySelector(), undefined);
+  assert.equal(go(), undefined);
+  steps[1].state = 'todo';
+  env.location.hash = '#/review';
+  env.oneFlowMount();
+  assert.equal(go().href, '#/m/demo/read');
+});
+
+test('a previous reading poll cannot recreate the action on another step', async () => {
+  const { env, steps, go } = todayLine();
+  const gate = Promise.withResolvers();
+  env.refreshHome = () => gate.promise;
+  env.oneFlowMount();
+  const pending = env.poll();
+  env.location.hash = '#/m/demo/listen';
+  steps[2].state = 'todo';
+  env.oneFlowMount();
+  steps[2].state = 'done';
+  gate.resolve();
+  await pending;
+  assert.equal(go(), undefined);
+});
+
 test('public grading cannot acknowledge a replay under a guest or different account', async () => {
   const e = fixture(), action = { path: '/api/next/check', body: { choice: 0, operation_id: 'keep' } };
   e.q.push(action);
