@@ -2759,3 +2759,10 @@
   - #854 保护多页答题与历史重练进度，修复缓存状态、小窗遮挡和朗读反馈（单词、听和说、开局和考试、发版和构建）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49149056270
+
+### b342 · 2026-12-14 10:09
+- main `3692ff4`，构建 `8eec0a4`
+- 新合并的 PR（自 b341 起）：
+  - #855 保护切号后的私有材料与后台额度保存，改进精听恢复（开局和考试、后台和班级）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49196375951
