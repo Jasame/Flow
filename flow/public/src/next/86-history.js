@@ -339,7 +339,7 @@
     const saved = new Set((r.saved || []).map(s => String(s).toLowerCase()));
     const keep = t => `<button class="hist-keep${saved.has(t.toLowerCase()) ? ' on' : ''}" type="button" data-keep="${esc(t)}"${saved.has(t.toLowerCase()) ? ' disabled' : ''}>${HIST_MARK}<span>${saved.has(t.toLowerCase()) ? '已收藏' : '收藏'}</span></button>`;
     const blk = (h, right, body) => `<section class="hist-blk"><div class="hist-blk-h"><h2>${h}</h2>${right ? `<span>${right}</span>` : ''}</div>${body}</section>`;
-    const pair = f => `<div class="hist-fix">${f.from && f.from !== '—' ? `<div class="a" lang="en">${esc(f.from)}</div>` : ''}<div class="b" lang="en">${esc(f.to)}</div>${f.why ? `<div class="w">${esc(f.why)}</div>` : ''}</div>`;
+    const pair = f => `<div class="hist-fix">${f.from && f.from !== '—' ? `<div class="a" lang="en">${esc(f.from)}</div>` : ''}<div class="b" lang="en">${esc(f.to)}</div>${f.why ? `<div class="w">${exSpan(f.why)}</div>` : ''}</div>`;
     // one that did not become a card (AI made more corrections than the first few, or its card was deleted) can be added
     const fixRow = o => o.state === 'add' ? pair(o.f).replace(/<\/div>$/, `<button class="hist-add" type="button" data-add="${o.i}" data-tap="history-add-mistake">加进错题本</button></div>`) : pair(o.f);
     const summary = x.summary || x.comment || [x.accuracy, x.fluency].filter(Boolean).join(' ');
@@ -359,10 +359,10 @@
         words += esc(it.sentence.slice(at, k)) + (w.ok ? esc(t) : `<span class="miss">${esc(t)}</span>`); at = k + t.length;
       });
       words += esc(it.sentence.slice(at));
-      const notes = (it.sounds || []).map(n => ({ w: n.word, t: (n.sound ? n.sound + '：' : '') + n.note })).concat((it.issues || []).map(n => ({ w: n.word, t: n.note }))).filter(n => n.w && n.t);
+      const notes = (it.sounds || []).map(n => ({ w: n.word, pre: n.sound ? n.sound + '：' : '', t: n.note || '' })).concat((it.issues || []).map(n => ({ w: n.word, pre: '', t: n.note || '' }))).filter(n => n.w && (n.pre || n.t));
       return `<div class="hist-read"><p class="s" lang="en">${words}</p>
         <p class="m">${it.score != null ? `<b>${it.score} 分</b>` : ''}<span>读对 ${it.matched} / ${it.total} 个词</span>${it.tries > 1 ? `<span>读了 ${it.tries} 遍，这是最后一遍</span>` : ''}</p>
-        ${notes.map(n => `<p class="n"><b lang="en">${esc(n.w)}</b>：${esc(n.t)}</p>`).join('')}${it.tip ? `<p class="n">${esc(it.tip)}</p>` : ''}</div>`;
+        ${notes.map(n => `<p class="n"><b lang="en">${esc(n.w)}</b>：${esc(n.pre)}${exSpan(n.t)}</p>`).join('')}${it.tip ? `<p class="n">${exSpan(it.tip)}</p>` : ''}</div>`;
     };
     // 单词读音 (phase 2 step 4): one record is a day's words read aloud, each as it was last read. 拿不准 (a reference
     // verdict only) is never drawn as wrong; a miss is grey, not red.
@@ -381,7 +381,7 @@
       const met = it.met === 'met', better = esc(it.better || '').replace(/\[\[(.+?)\]\]/g, '<b>$1</b>');
       return `<div class="hist-q">${it.question ? `<p class="q" lang="en">${esc(it.question)}</p>${it.question_zh ? `<p class="z">${esc(it.question_zh)}</p>` : ''}` : ''}
         <p class="m"><span class="st${met ? ' ok' : ''}">${met ? '说到了' : '意思还没到'}</span>${it.assisted ? '<span>看了提示</span>' : ''}${it.tries > 1 ? `<span>答了 ${it.tries} 次，这是最后一次</span>` : ''}</p>
-        ${it.note ? `<p class="n">${esc(it.note)}</p>` : ''}
+        ${it.note ? `<p class="n">${exSpan(it.note)}</p>` : ''}
         ${better ? `<p class="l">${met ? '还可以这样说' : '可以这样开头'}</p><p class="b" lang="en">${better}</p>` : ''}
         ${it.save ? `<div class="hist-say"><span class="t"><b lang="en">${esc(it.save)}</b></span>${keep(it.save)}</div>` : ''}</div>`;
     };
@@ -408,7 +408,7 @@
       if (del) del.onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
       return;
     }
-    view.innerHTML = `${head}
+    const body = `
       ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.kind === 'ielts' && r.score && !x.thin ? '<p class="hist-note">语流估算，不是官方成绩</p>' : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
       ${r.kind === 'assess' && !r.result && /^a/.test(r.id) && r.open !== '#/radar' ? '<p class="small muted">当时的反馈已删除或已过期。</p>' : ''}
       ${r.answer ? `<section class="hist-blk"><div class="hist-blk-h"><h2>你写的</h2></div><p class="hist-p hist-own${String(r.answer).length > 280 ? ' clip' : ''}" lang="en">${esc(r.answer)}</p>${String(r.answer).length > 280 ? '<button class="hist-more" id="histOwnAll" type="button">展开全文</button>' : ''}</section>` : ''}
@@ -417,18 +417,20 @@
       ${said1.length ? blk('读过的词', !missed ? `${said1.length} 个词` : !kept ? `${missed} 个没读准` : kept >= missed ? `${missed} 个没读准 · 都在错题本里` : `${missed} 个没读准 · 其中 ${kept} 个在错题本里`,
         said1.map(sayRow).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
       ${asked.length ? blk('答过的题', asked.some(it => it.save) ? '收藏后会在单词里复习' : `${asked.length} 道`, asked.map(twoRow).join('')) : ''}
-      ${summary && !read.length && !said1.length && !asked.length ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
-      ${x.strength ? blk('做得好的地方', '', `<p class="hist-p">${esc(x.strength)}</p>`) : ''}
-      ${(x.next || []).length ? blk('改进建议', '', x.next.map(t => `<p class="hist-p">${esc(t)}</p>`).join('')) : ''}
-      ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
+      ${summary && !read.length && !said1.length && !asked.length ? blk('AI 的总结', '', `<p class="hist-p">${exSpan(summary)}</p>`) : ''}
+      ${x.strength ? blk('做得好的地方', '', `<p class="hist-p">${exSpan(x.strength)}</p>`) : ''}
+      ${(x.next || []).length ? blk('改进建议', '', x.next.map(t => `<p class="hist-p">${exSpan(t)}</p>`).join('')) : ''}
+      ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${exSpan(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
       ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
       <div class="redo-host" id="histRedo"></div>
-      ${better.length ? blk('可以写得更好', '收藏后会在单词里复习', better.map(b => `<div class="hist-say"><span class="t"><b lang="en">${esc(b.to)}</b>${b.why ? `<span>${esc(b.why)}</span>` : ''}</span>${keep(b.to)}</div>`).join('')) : ''}
-      ${versions.length ? blk('可以这样写', '收藏后会在单词里复习', versions.map(v => `<div class="hist-say"><span class="t"><b lang="en">${esc(v.text)}</b>${v.why && v.why !== '—' ? `<span>${esc(v.why)}</span>` : ''}</span>${keep(v.text)}</div>`).join('')) : ''}
+      ${better.length ? blk('可以写得更好', '收藏后会在单词里复习', better.map(b => `<div class="hist-say"><span class="t"><b lang="en">${esc(b.to)}</b>${b.why ? `<span>${exSpan(b.why)}</span>` : ''}</span>${keep(b.to)}</div>`).join('')) : ''}
+      ${versions.length ? blk('可以这样写', '收藏后会在单词里复习', versions.map(v => `<div class="hist-say"><span class="t"><b lang="en">${esc(v.text)}</b>${v.why && v.why !== '—' ? `<span>${exSpan(v.why)}</span>` : ''}</span>${keep(v.text)}</div>`).join('')) : ''}
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
-      ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
+      ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}`;
+    // English explanations get 「看中文」 (31-ex-zh.js): the feedback is one block, its button above 再练一次
+    view.innerHTML = `${head}${body.includes('<span data-ex>') ? `<div data-ex-block>${body}</div>` : body}
       ${foot}`;
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
