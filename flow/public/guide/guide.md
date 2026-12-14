@@ -498,6 +498,10 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 
 结果页显示本机作答结果。同一轮里多次回答同一道题，按最先同步成功的答案计分。
 
+**看过帮助的题**：做理解题之前，如果在这篇的「听」或「读」里查过词、点过句尾 ✦ 看 AI 讲解、打开过中文导读，或者开着中文辅助看到了句子的中文，答题时会一起记下「看过帮助」。对错照常算，只是学习记录里不算「独立做对」。语法题也一样：一天之内已经看过这道题的答案，再做对也不算独立做对。哪篇用过帮助，这台设备记一天，退出登录就删掉。
+
+**Help before answering** — If you looked up a word, opened an AI explanation (✦), opened the Chinese guide, or read sentences with Chinese help on in this article’s Listen or Read, your Check answers are saved as answered with help. They still count as right or wrong, but not as done on your own. Grammar questions work the same way: a question whose answer you saw in the last day doesn’t count as done on your own. This device remembers which articles you had help with for a day; signing out clears it.
+
 This page shows your local result. For each question in this round, the first answer to sync counts.
 
 结果页写着答对了几题，下面列着每一道题，点一下可以再看这一题。这一页还有「把学会的一句做成卡片，分享或保存」，见本章最后一节。
