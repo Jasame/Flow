@@ -2773,3 +2773,10 @@
   - #856 短屏配图词卡避让评分栏，保护长词与图片反馈触点（单词）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49198568236
+
+### b344 · 2026-12-14 16:35
+- main `7158075`，构建 `28984d2`
+- 新合并的 PR（自 b343 起）：
+  - #857 切号即停旧文章与录音，保护额度操作、断网恢复和窄屏词卡（听和说、今日和计划、开局和考试、后台和班级）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49245357983
