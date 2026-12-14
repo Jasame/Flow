@@ -94,7 +94,10 @@ def exercise(browser, lang, defs, pic, word, batch=2, remaining=0):
     if word is READING and pic:
         shallow_checks(pg)
     if word is LONG_READING:
-        feedback_checks(pg, lang, batch, remaining)
+        if pic:
+            feedback_checks(pg, lang, batch, remaining)
+        else:
+            speaker_checks(pg, lang)
         failures = []
     else:
         failures = continuity(pg, pic) if word is READING else layout_checks(pg, lang, defs, pic)
@@ -148,6 +151,32 @@ MEASURE = """() => {""" + HIT + """
   scrollTo(0,0);
   return result;
 }"""
+
+
+def speaker_checks(pg, lang):
+    assert '9999' in pg.inner_text('.rfoot')
+    pg.add_style_tag(content=':root{--sat:32px;--sab:20px}')
+    pg.evaluate("""() => {
+      window.speakerClicks = 0;
+      document.querySelector('#sayW').addEventListener('click', e => {
+        if (e.isTrusted) speakerClicks++;
+      });
+    }""")
+    for count, (w, h) in enumerate([(480, 220), (320, 280)], 1):
+        pg.set_viewport_size(dict(width=w, height=h))
+        pg.wait_for_timeout(250)
+        pg.evaluate('scrollTo(0,0)')
+        assert pg.evaluate("""() => {""" + HIT + """
+          const rates = [...document.querySelectorAll('[data-rate]')];
+          return rates.length === 3 && rates.every(hit) && hit(document.querySelector('#sayW'))
+            && document.documentElement.scrollWidth <= innerWidth + 1;
+        }""")
+        button = pg.locator('#sayW').bounding_box()
+        gap = pg.locator('.ractions').bounding_box()['y'] - button['y'] - button['height']
+        print('speaker', lang, w, h, gap, flush=True)
+        assert gap >= 0
+        pg.touchscreen.tap(button['x'] + button['width']/2, button['y'] + button['height']/2)
+        pg.wait_for_function("n => speakerClicks === n", arg=count)
 
 
 def feedback_checks(pg, lang, batch, remaining):
@@ -378,6 +407,8 @@ if __name__ == '__main__':
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING, batch=40))
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True,
                                      LONG_READING, batch=40, remaining=9999))
+            failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', False,
+                                     LONG_READING, batch=40, remaining=9999))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps and twelve grades passed')
+        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, four speaker taps and fourteen grades passed')
