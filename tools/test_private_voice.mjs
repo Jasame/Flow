@@ -679,3 +679,22 @@ test('an active retry accepts a late verified hit from the same batch without re
     assert.equal(f.calls.length, 2);
   }
 });
+
+test('player timeout label follows the current sentence and clears on explicit retry', async () => {
+  for (const en of [false, true]) {
+    const f = jumpFixture();
+    let controls;
+    f.env.MINI.show = (_, h) => { controls = h; };
+    f.env.zhEn = (zh, english) => en ? english : zh;
+    f.start(1);
+    await tick();
+    assert.ok(!controls.timeoutLabel());
+    f.advance(5000);
+    assert.equal(controls.timeoutLabel(), en ? 'Timeout · 2/2' : '超时 · 2/2');
+    f.player.resume();
+    await tick();
+    assert.ok(!controls.timeoutLabel());
+    f.player.pause();
+    assert.ok(!controls.timeoutLabel());
+  }
+});
