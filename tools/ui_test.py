@@ -1899,24 +1899,57 @@ def ios_audio_run(pw):
             ctx.close()
         # 语速 0.75× on an iPhone, AI 朗读 sentence by sentence (the user, 2026-12-01: 「变速声音不对」): never through Web
         # Audio, whose speed moves the pitch; the <audio>, pitch kept, and still 0.75× on the next sentence's new file
-        ctx, pg, errs, asked = page()
-        imp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
-                          "body: JSON.stringify({title: '慢速', text: t})}).then(r => r.json())",
-                          ['The small café opens at seven every morning. I order the same cup of tea each day. The owner knows my name and my favourite seat. We rarely talk for very long. Outside, the buses are already full of people. By eight the room is warm and loud.', cfg['learners']['phone']['csrf']])
-        assert imp.get('id'), imp
-        pg.evaluate("localStorage.setItem('flow-next-rate', '0.75')")
-        pg.goto(base + '/#/m/' + imp['id'] + '/listen', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
-        pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll')
-        pg.evaluate("(() => { window.__rates = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const a = this; setTimeout(() => { if (/\\/audio\\/(own|tts)\\/|^blob:/.test(a.src) && a.duration > 0.5) window.__rates.push([a.src, a.playbackRate, a.preservesPitch]); }, 120); return p.apply(this, arguments); }; })()")
-        n = len(pg.evaluate('window.__wa.starts')); pg.click('#playAll')
-        try: pg.wait_for_function("new Set((window.__rates || []).map(x => x[0])).size >= 2", timeout=15000)
-        except Exception: pass
-        got = pg.evaluate('window.__rates'); wa = pg.evaluate('window.__wa.starts')[n:]
-        check(dev, '语速 0.75×, AI 朗读: each sentence on its <audio> at 0.75× with the pitch kept, nothing through Web Audio',
-              len({x[0] for x in got}) >= 2 and all(x[1] == 0.75 and x[2] for x in got) and all(w['rate'] == 1 for w in wa), (got[:4], wa))
-        check(dev, 'no script errors (语速 0.75×)', not errs, errs[:3])
-        pg.evaluate("localStorage.removeItem('flow-next-rate')"); clear_progress(pg)
-        ctx.close()
+        # Do not log raw import replies, browser exceptions, URLs or material text.
+        ctx = None
+        stage, diag = 'fixture', {'material': []}
+        try:
+            ctx, pg, errs, asked = page()
+            stage = 'import'
+            status, pack = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                              "body: JSON.stringify({title: '慢速', text: t})}).then(async r => [r.status, (await r.json().catch(() => null))?.id])",
+                              ['The small café opens at seven every morning. I order the same cup of tea each day. The owner knows my name and my favourite seat. We rarely talk for very long. Outside, the buses are already full of people. By eight the room is warm and loud.', cfg['learners']['phone']['csrf']])
+            diag['import'] = status
+            if not (200 <= status < 300 and isinstance(pack, str) and pack):
+                raise AssertionError
+            # Rate is read at startup. A fresh page shares storage and opens the target once,
+            # without racing a same-document hash navigation against a reload.
+            stage = 'open'
+            pg.evaluate("localStorage.setItem('flow-next-rate', '0.75')")
+            pg.close()
+            pg = ctx.new_page()
+            pg.on('pageerror', lambda _: errs.append(True))
+            material = base + '/api/next/material?id=' + pack
+            pg.on('response', lambda r: diag['material'].append(r.status) if r.url == material else None)
+            target = base + '/#/m/' + pack + '/listen'
+            pg.goto(target, wait_until='load')
+            stage = 'listen'
+            mode = '#view [data-mode="listen"]'
+            pg.wait_for_selector(mode + ', #view #retry')
+            diag['target'] = pg.url == target and pg.evaluate("document.querySelector('.study-head h1')?.textContent === '慢速'")
+            diag['retry'] = pg.is_visible('#view #retry')
+            if not diag['target'] or diag['retry'] or 200 not in diag['material']:
+                raise AssertionError
+            pg.wait_for_selector('#splash', state='detached')
+            pg.click(mode)
+            pg.wait_for_selector('#playAll')
+            stage = 'play'
+            pg.evaluate("(() => { window.__rates = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const a = this; setTimeout(() => { if (/\\/audio\\/(own|tts)\\/|^blob:/.test(a.src) && a.duration > 0.5) window.__rates.push([a.src, a.playbackRate, a.preservesPitch]); }, 120); return p.apply(this, arguments); }; })()")
+            n = len(pg.evaluate('window.__wa.starts')); pg.click('#playAll')
+            pg.wait_for_function("new Set(window.__rates.map(x => x[0])).size >= 2", timeout=15000)
+            got = pg.evaluate('window.__rates')
+            wa = pg.evaluate('window.__wa.starts')[n:]
+            diag.update(sources=len({x[0] for x in got}), rate_ok=all(x[1] == 0.75 for x in got),
+                        pitch_ok=all(x[2] for x in got), web_rate_ok=all(w['rate'] == 1 for w in wa))
+            check(dev, '语速 0.75×, AI 朗读: each sentence on its <audio> at 0.75× with the pitch kept, nothing through Web Audio',
+                  diag['sources'] >= 2 and diag['rate_ok'] and diag['pitch_ok'] and diag['web_rate_ok'], diag)
+            check(dev, 'no script errors (语速 0.75×)', not errs, len(errs))
+            pg.evaluate("localStorage.removeItem('flow-next-rate')"); clear_progress(pg)
+        except Exception as exc:
+            check(dev, '语速 0.75×: imported material and playback', False,
+                  dict(stage=stage, error=type(exc).__name__, **diag))
+        finally:
+            if ctx:
+                ctx.close()
         # a whole text: <audio> (the lock screen controls it), named, and a pause from outside shows on the page
         ctx, pg, errs, asked = page(narration=True)
         pg.evaluate("location.hash = '#/m/" + pid + "/listen'"); settle(pg, '#playAll'); pg.wait_for_timeout(600)
