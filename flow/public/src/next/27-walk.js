@@ -343,6 +343,15 @@
       }
     },
   };
+  // Native lessons keep playing after navigating away from the lesson page.
+  function checkBackgroundLesson() {
+    if (WALK.app && !WALK.valid()) WALK.invalidate();
+  }
+  window.addEventListener('storage', e => {
+    if (e.key === SNAP || e.key === SNAP_EPOCH || e.key === null) checkBackgroundLesson();
+  });
+  window.addEventListener('pageshow', checkBackgroundLesson);
+  document.addEventListener('visibilitychange', checkBackgroundLesson);
   window.addEventListener('pagehide', () => { WALK.mark(); WALK.report(); });
   if (window.FlowApp && FlowApp.has && FlowApp.has('lesson') && FlowApp.on) { FlowApp.on('audio', d => WALK.news(d)); FlowApp.on('audio-tick', d => WALK.ticked(d)); }
   WALK.sweep();  // a lesson past its date does not stay on the phone
