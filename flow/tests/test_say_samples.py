@@ -73,6 +73,8 @@ class SaySampleTests(unittest.TestCase):
                     o = p['goal_outcome_zh']
                     self.assertTrue(o and o != p['goal_zh'], (s['id'], p['id']))
                     self.assertFalse([w for w in self.GIVEAWAY if w in o], (s['id'], p['id'], o))
+                    if p.get('retest'):  # B2 12-15: the scene of a retest gives no words away either
+                        self.assertFalse([w for w in self.GIVEAWAY if w in p['scene_zh']], (s['id'], p['id'], p['scene_zh']))
 
     def test_grading_fields(self):
         """Field names agreed with B2 and G1 (12-15): avoid kind, retest scenes, one not_target scene per intent,

@@ -58,7 +58,7 @@
       },
       {
        "id": "p3",
-       "scene_zh": "外教上课时说了一个你没听清的作业截止日期。",
+       "scene_zh": "外教上课时说了作业的截止日期，正好被窗外的施工声盖住了。",
        "other_en": "The essay's due on the twenty-third.",
        "goal_zh": "确认截止日期",
        "goal_outcome_zh": "弄清作业哪天交",
@@ -225,7 +225,7 @@
       },
       {
        "id": "p2",
-       "scene_zh": "面试官突然问你最大的缺点是什么。",
+       "scene_zh": "面试进行到一半，面试官问你最大的缺点是什么，这个问题你事先完全没想过。",
        "other_en": "What would you say is your biggest weakness?",
        "goal_zh": "承认有点突然，争取几秒钟，然后开始回答",
        "goal_outcome_zh": "稳住场面，接着给出一个完整的回答",
@@ -568,7 +568,7 @@
       },
       {
        "id": "p2",
-       "scene_zh": "你请同事帮你看一下简历，不急。",
+       "scene_zh": "你请同事帮你看一下简历，你下个月才开始投。",
        "other_en": "Sure, send it over.",
        "goal_zh": "告诉对方不急，有空再看",
        "goal_outcome_zh": "同事按自己的节奏看简历",
