@@ -101,7 +101,7 @@ PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_re
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
-NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}')  # tem4-dict: 听写三级's passages (skills_service); tem4-pron: 语音小课 clips (corpus_data/tem4.json pron_clips)
+NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}|say-[0-9a-f]{8}')  # say: 「这句话用英语怎么说」 sample lines (corpus_data/say_samples.json clips); tem4-dict: 听写三级's passages (skills_service); tem4-pron: 语音小课 clips (corpus_data/tem4.json pron_clips)
 AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio')
 _AUDIO = {'mtime': None, 'index': {}}
 # 慢速朗读 (按场景学 第一期 播放条第二批, the 内测版 only): the same narrations read slower by the voice itself (Kokoro), in

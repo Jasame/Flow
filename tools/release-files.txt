@@ -99,6 +99,7 @@ flow/corpus_data/pilot/pilot-001-audio.json
 flow/corpus_data/pron-scorer.json
 flow/corpus_data/pron-vocab.json
 flow/corpus_data/revised-packs.json
+flow/corpus_data/say_samples.json
 flow/corpus_data/shadow-eval.json
 flow/corpus_data/tem4.json
 flow/corpus_data/updates.json
@@ -478,6 +479,7 @@ flow/tests/test_relisten_retry.py
 flow/tests/test_request_size.py
 flow/tests/test_review_summary.py
 flow/tests/test_rewrite_minimal.py
+flow/tests/test_say_samples.py
 flow/tests/test_search_route.py
 flow/tests/test_shadow_eval.py
 flow/tests/test_slim.py
