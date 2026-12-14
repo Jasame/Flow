@@ -254,7 +254,7 @@
       }
       prep.disabled = true; prep.innerHTML = '<span class="spin"></span> ' + esc(zhEn('正在整理…', 'Working on it…'));
       const q = sameRid('rp', [r.id, outlined]);
-      try { await api('/api/next/recite/prep', { id: r.id, request_id: q }); dropRid(q); rcRedraw(r.id); }
+      try { await api('/api/next/recite/prep', { id: r.id, request_id: q }); rcRedraw(r.id); }  // answered: 重新整理 is a new request
       catch (e) { prep.disabled = false; delete prep.dataset.sure; prep.textContent = outlined ? zhEn('重新整理提纲') : zhEn('整理提纲'); prepLine.textContent = e.message; }
     };
     view.querySelector('#rcEditBtn').onclick = () => rcEditOutline(r);
