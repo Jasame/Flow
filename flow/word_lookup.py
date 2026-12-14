@@ -383,8 +383,9 @@ def explain(c, uid, data, now=None):
             count(c, 'shown-ai')
         return ({'held': True} if have.get('held') else {'ai': have}), 200
     again = _replay_key(uid, TASK, data, q, lg)
-    if _replayed(again):
-        return {'ai': _replayed(again)}, 200
+    kept = _replayed(again)  # read once: it may expire between two reads
+    if kept:
+        return {'ai': kept}, 200
     if not ai_enabled():
         return {'error': 'AI 暂未开启'}, 503
     day = _day(now)
@@ -579,8 +580,9 @@ def sense(c, uid, data, now=None):
                 count(c, 'shown-sense')
             return ({'held': True} if r['hidden'] else {'sense': json.loads(r['data']), 'shared': True, 'lang': lg}), 200
     again = _replay_key(uid, SENSE_TASK, data, word, sentence, pack, lg)
-    if _replayed(again):
-        return dict(_replayed(again)), 200
+    kept = _replayed(again)
+    if kept:
+        return dict(kept), 200
     if not ai_enabled():
         return {'error': 'AI 暂未开启'}, 503
     day = _day(now)

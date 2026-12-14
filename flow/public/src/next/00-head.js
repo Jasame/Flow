@@ -235,6 +235,7 @@
       if (e.network && owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
       // the kept request_id (sameRid) met content the server reads itself and that changed since (an edited 背稿): a new id, once
       if (e.code !== 'request_reused' || !body || typeof body.request_id !== 'string') throw e;
+      if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));  // never resent for the next account
       dropRid(body.request_id);
       body = { ...body, request_id: rid(body.request_id.split('-')[0] || 'rq') };
       OUTBOX.owners.set(body, owner);

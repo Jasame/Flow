@@ -82,3 +82,11 @@ test('other errors are not retried', async () => {
   await assert.rejects(f.api('/api/next/essay', { text: 't', request_id: 'es-1-2' }), /请求标识/);
   assert.equal(f.sent.length, 2);  // once, never a loop
 });
+
+test('the request_reused resend is never sent after the account changed', async () => {
+  const e = fixture([reused(), { result: { ok: 1 } }]);
+  const first = e.request;
+  e.request = async (path, body) => { const r = first(path, body); e.snapOwner = () => 'u2'; return r; };
+  await assert.rejects(e.api('/api/next/essay', { text: 't', request_id: 'es-1-2' }), /账号已切换/);
+  assert.equal(e.sent.length, 1);
+});

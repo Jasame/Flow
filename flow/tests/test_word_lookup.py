@@ -177,6 +177,18 @@ class AiTests(Base):
         self.ask('blorptastic', made_up)  # an older page sends no request_id: as before
         self.assertEqual((len(self.calls), self.used()[1]), (4, 3))
 
+    def test_a_replay_that_expires_while_it_is_read_is_asked_again_not_an_error(self):
+        made_up = {'known': False, 'spellings': ['fantastic']}
+        self.ask('blorptastic', made_up, request_id='lk-abc-12345678')
+        reads = []
+        real = wl._replayed
+        def once(k):  # there on the first read, gone on any second one
+            reads.append(k)
+            return real(k) if len(reads) == 1 else None
+        with patch('word_lookup._replayed', once):
+            o, code = self.ask('blorptastic', made_up, request_id='lk-abc-12345678')
+        self.assertEqual((code, o['ai']['known'], len(self.calls)), (200, False, 1))
+
     def test_one_written_while_this_request_waited_is_not_asked_for_again(self):
         real = wl.cached_ai
         def late(c, q, lg, seen=[]):  # the first look (before the lock) misses; the kept one is there under it
