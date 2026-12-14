@@ -205,7 +205,7 @@
     // Today's 20 used up, or anything else in the way: the button again, with why.
     if (auto) {
       box.innerHTML = '<p class="small muted"><span class="spin"></span> 正在请 AI 解释…</p>';
-      ask(e => button(e.code === 'lookup_day' ? '今天的 AI 解释次数用完了，明天可以再点这里。' : ''));
+      ask(e => button(e.code === 'lookup_day' ? '今天的 AI 解释次数用完了，北京时间 00:00 以后可以再点这里。' : ''));
       return;
     }
     button();

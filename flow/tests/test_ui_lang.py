@@ -40,13 +40,13 @@ class RequestLanguageTests(unittest.TestCase):
         rows = [r for r in check_i18n.server_errors() if r['file'] == 'word_lookup.py']
         self.assertTrue(rows)
         self.assertEqual([r['text'] for r in rows if not r['en']], [])
-        error = {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}
+        error = {'error': '今天的 AI 解释次数用完了，北京时间 00:00 重置', 'code': 'lookup_day'}
         ui_lang.use('en')
         self.assertEqual(ui_lang.answer(error), {
-            'error': 'The daily limit for AI explanations has been reached. Try again tomorrow',
+            'error': 'The daily limit for AI explanations has been reached. It resets at midnight Beijing time',
             'code': 'lookup_day'})
         ui_lang.use('zh')
-        self.assertEqual(ui_lang.answer(error)['error'], '今天的 AI 解释次数用完了，明天再试')
+        self.assertEqual(ui_lang.answer(error)['error'], '今天的 AI 解释次数用完了，北京时间 00:00 重置')
 
     def test_practice_errors_have_english(self):
         for msg in ('随身听还没准备好', '随身听的声音暂时准备不好，过一会儿再试', '这篇文章已经删掉了，再取一次', '没有这道题', '这道题已经答过了',
