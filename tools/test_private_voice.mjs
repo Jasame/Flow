@@ -538,3 +538,122 @@ test('a missing voice discovered while speaking replaces the cached fallback and
     assert.doesNotMatch(f.player.r.note, /Trying|继续/);
   }
 });
+
+test('a verified sentence starts during a stalled batch without synthesizing neighbours', async () => {
+  const f = jumpFixture();
+  const known = f.voice.url('A', firstImport);
+  await tick();
+  f.calls[0].reply(privateUrl);
+  await known;
+  f.start(0);
+  await tick();
+  assert.deepEqual(f.played, [privateUrl]);
+  f.advance(30000);
+  f.calls[1].batch([privateUrl, null]);
+  await tick();
+  assert.deepEqual(f.played, [privateUrl]);
+  assert.equal(f.calls.length, 2);
+});
+
+test('cold batch timeout pauses with retry, never starts a paid request or plays late', async () => {
+  for (const late of [true, false]) {
+    const f = jumpFixture();
+    f.navigator.connection = { saveData: true };
+    f.start(0);
+    await tick();
+    f.advance(5000);
+    await tick();
+    assert.equal(f.player.r.state, 'paused');
+    assert.match(f.player.r.note, /超时.*继续/);
+    assert.equal(f.calls.length, 1);
+    if (late) f.calls[0].batch([privateUrl, publicUrl]);
+    await tick();
+    assert.deepEqual(f.played, []);
+    f.player.resume();
+    f.player.resume();
+    await tick();
+    if (!late) {
+      assert.equal(f.calls[1].url, '/api/next/tts/have');
+      f.calls[1].batch([privateUrl, publicUrl]);
+      await tick();
+      f.calls[0].batch([privateUrl, publicUrl]);
+    }
+    await tick();
+    assert.deepEqual(f.played, [privateUrl]);
+    assert.ok(f.calls.every(c => c.url.endsWith('/have')));
+  }
+});
+
+test('resume and skip share the batch; only the current sentence plays', async () => {
+  const f = jumpFixture();
+  f.start(0);
+  await tick();
+  f.player.pause();
+  f.player.resume();
+  f.player.step(1);
+  await tick();
+  assert.equal(f.calls.length, 1);
+  f.calls[0].batch([privateUrl, publicUrl]);
+  await tick();
+  assert.deepEqual(f.played, [publicUrl]);
+  assert.equal(f.calls.length, 1);
+});
+
+test('a pending sentence can finish first but cannot bypass pause, stop or changed scope', async () => {
+  for (const action of ['play', 'pause', 'stop', 'voice', 'pack', 'text', 'owner']) {
+    const f = jumpFixture();
+    const old = f.voice.url('A', firstImport);
+    f.start(0);
+    await tick();
+    assert.deepEqual(f.played, []);
+    if (action === 'pause') f.player.pause();
+    if (action === 'stop') f.player.stop();
+    if (action === 'voice') f.env.S.voice = 'uk-f';
+    if (action === 'pack') f.player.r.pack = secondImport.pack;
+    if (action === 'text') f.player.r.texts[0] = 'C';
+    if (action === 'owner') f.switchTo(2);
+    f.calls[0].reply(privateUrl);
+    if (action === 'owner') await assert.rejects(old);
+    else await old;
+    await tick();
+    const expected = action === 'play' ? [privateUrl] : [];
+    assert.deepEqual(f.played, expected, action);
+    f.calls[1].batch([privateUrl, publicUrl]);
+    await tick();
+    f.advance(30000);
+    await tick();
+    assert.deepEqual(f.played, expected, action);
+    assert.equal(f.calls.length, 2);
+    if (action === 'pause') assert.equal(f.player.r.state, 'paused');
+  }
+});
+
+test('a stopped batch cannot start a new run; an explicit resume can reuse its verified hit', async () => {
+  const f = jumpFixture();
+  f.start(0);
+  await tick();
+  f.player.stop();
+  f.start(0);
+  await tick();
+  f.calls[0].batch([privateUrl, null]);
+  await tick();
+  assert.deepEqual(f.played, []);
+  f.player.pause();
+  f.player.resume();
+  await tick();
+  assert.deepEqual(f.played, [privateUrl]);
+  f.player.step(1);
+  await tick();
+  assert.equal(f.calls.length, 2);
+  f.player.pause();
+  f.calls[1].batch([privateUrl, publicUrl]);
+  await tick();
+  f.advance(30000);
+  assert.deepEqual(f.played, [privateUrl]);
+  assert.equal(f.player.r.state, 'paused');
+  assert.equal(f.player.r.note, '');
+  f.player.resume();
+  await tick();
+  assert.deepEqual(f.played, [privateUrl, publicUrl]);
+  assert.equal(f.calls.length, 2);
+});

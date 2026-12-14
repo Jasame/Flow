@@ -1279,13 +1279,44 @@
       MINI.show(this.label(), { key: r.key, ai: !!(o.nm || SV.on()), toggle: () => this.toggle(), stop: () => this.stop() });  // ai: 语流's own voices, not the browser's
       if (r.native) { this.emit(); NATIVE.start(r); return; }  // 语流's iOS app plays it (NATIVE)
       if (o.nm) { this.emit(); this.go(); return; }  // inside the tap: WeChat plays a recording only when it starts there
+      const epoch = SV.epoch, pack = r.pack, key = r.key, lines = r.texts.slice();
+      const voice = () => r.voice || S.voice || 'us-f', requested = voice();
+      r.batch = { valid: () => !SV.sharedOwnerChanged(epoch, r.owner, pack) &&
+        r.pack === pack && r.key === key && voice() === requested && r.texts[r.i] === lines[r.i] };
       this.emit();
-      const tok = r.tok, epoch = SV.epoch;
-      SV.have(r.texts, r).then(() => {
-        if (this.r !== r || r.tok !== tok || r.state === 'paused') return;
-        if (SV.sharedOwnerChanged(epoch, r.owner, r.pack)) { this.stop(); return; }
-        this.go();
-      });
+      if (this.r === r && !r.tok) this.go();
+    },
+    // A batch only checks existing audio. Never turn a slow check into speculative synthesis.
+    prepare(r, tok) {
+      const i = r.i, batch = r.batch;
+      if (!batch.valid()) { this.stop(); return; }
+      const cached = SV.urls.get(SV.key(r.texts[i], r));
+      const hit = cached && !SV.pending.has(cached);
+      if (!batch.lookup || (batch.retry && !batch.done && !hit)) {
+        batch.retry = false;
+        const lookup = batch.lookup = SV.have(r.texts, r);
+        lookup.then(() => { if (batch.lookup === lookup) batch.done = true; });
+      }
+      if (batch.done || hit) { this.sentence(tok); return; }
+      if (r.state !== 'waiting') { r.state = 'waiting'; r.note = ''; this.emit(); }
+      let settled = false;
+      const ready = timeout => {
+        if (settled || this.r !== r || r.tok !== tok || r.state === 'paused' || r.i !== i) return;
+        settled = true;
+        clearTimeout(r.timer);
+        if (!batch.valid()) { this.stop(); return; }
+        if (!timeout) { this.sentence(tok); return; }
+        batch.retry = true;
+        this.held();
+        r.note = zhEn('朗读准备超时，点「继续」重试。', 'Audio preparation timed out. Tap Resume to retry.');
+        this.emit();
+      };
+      r.timer = setTimeout(() => ready(true), 5000);
+      batch.lookup.then(() => ready(false));
+      // A shared single-sentence request may finish before the batch.
+      if (cached) cached.then(u => {
+        if (u && SV.urls.get(SV.key(r.texts[i], r)) === cached) ready(false);
+      }, () => {});
     },
     label() { const r = this.r; return r.state === 'waiting' ? `准备第 ${r.i + 1} 句…` : (r.label ? r.label(r.i) : `第 ${r.i + 1} / ${r.texts.length} 句`); },
     emit() { const r = this.r; if (!r) return; MINI.update(this.label()); if (r.onState) r.onState(r.state, r.i, r.note); },
@@ -1310,7 +1341,7 @@
         this.own(() => NAR.play(s.s, s.e, t => { const [si, wc] = NAR.locate(t); if (si === r.i && r.onWord) r.onWord(si, wc); }, () => { if (this.r === r && r.tok === tok) this.after(); }));
         return;
       }
-      this.sentence(tok);
+      if (r.batch) this.prepare(r, tok); else this.sentence(tok);
     },
     tick(t) {  // a recording straight through: which sentence, which word
       const r = this.r; if (!r) return;
@@ -1324,7 +1355,7 @@
     },
     async sentence(tok) {
       const r = this.r, i = r.i, text = r.texts[i];
-      if (SV.on()) PRELOAD.ahead(r, tok);
+      if (SV.on() && (!r.batch || r.batch.done)) PRELOAD.ahead(r, tok);
       let u = null, err = null;
       if (SV.on()) {
         const epoch = SV.epoch, owner = snapOwner();
@@ -1332,7 +1363,7 @@
         try { u = await SV.slow(SV.url(text, r)); } catch (e) { err = e; }
         clearTimeout(late);
         if (this.r !== r || r.tok !== tok || epoch !== SV.epoch) return;  // paused, stopped or moved on while it was being made
-        if (SV.sharedOwnerChanged(epoch, owner, r.pack)) { this.stop(); return; }
+        if (SV.sharedOwnerChanged(epoch, owner, r.pack) || (r.batch && !r.batch.valid())) { this.stop(); return; }
       }
       const next = () => { if (this.r === r && r.tok === tok) this.after(); };
       // A late media failure still belongs to this sentence, not a separate sound that pauses LONG.
