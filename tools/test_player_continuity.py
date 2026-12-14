@@ -561,12 +561,61 @@ def modes(browser):
     p.close()
 
 
+def follow_off(browser):
+    """Ending 跟读模式 on the page it was opened from leaves the other modes working (6c67345: from a /follow address the
+    address stayed /follow and 听写 could not be chosen). Four ways in: 精听 or 跟读, from /listen or /follow."""
+    def open_page(start):
+        p = browser.new_page(viewport=dict(width=390, height=844), has_touch=True, reduced_motion='reduce', service_workers='block')
+        p.add_init_script(MIC)
+        p.route('**/*', respond)
+        p.set_default_timeout(4500)
+        p.on('pageerror', lambda error: errors.append(str(error)))
+        p.goto('https://flow.invalid/#/m/sample/' + start)
+        p.wait_for_selector('#playAll')
+        return p
+
+    def dictate_then_play(p):
+        p.click('[data-mode=dictate]')
+        p.wait_for_selector('[data-mode=dictate][aria-selected=true]')
+        p.click('[data-mode=listen]')
+        p.click('#playAll')
+        p.wait_for_function('track.currentTime > 0.3 && !track.paused', timeout=6000)
+        assert not p.locator('#reloadStudy').count()
+        p.close()
+
+    p = open_page('listen')  # 精听's button, on and off again
+    p.click('#lsFollow'); p.wait_for_selector('#lsFollow[aria-pressed=true]')
+    p.click('#lsFollow'); p.wait_for_selector('#lsFollow[aria-pressed=false]')
+    assert p.evaluate('location.hash') == '#/m/sample/listen'
+    dictate_then_play(p)
+
+    p = open_page('listen/follow')
+    p.wait_for_selector('#lsFollow[aria-pressed=true]'); p.click('#lsFollow'); p.wait_for_selector('#lsFollow[aria-pressed=false]')
+    assert p.evaluate('location.hash') == '#/m/sample/listen'
+    dictate_then_play(p)
+
+    p = open_page('listen/follow')  # the 跟读 tab's button
+    p.click('[data-mode=shadow]'); p.wait_for_selector('#shFollow[aria-pressed=true]')
+    p.click('#shFollow'); p.wait_for_selector('#shFollow[aria-pressed=false]')
+    dictate_then_play(p)
+
+    p = open_page('listen')
+    p.click('[data-mode=shadow]'); p.wait_for_selector('#shFollow'); p.click('#shFollow'); p.wait_for_timeout(400)
+    if p.locator('#shFollow').count():
+        p.click('#shFollow')
+    elif p.locator('#lsFollow[aria-pressed=true]').count():
+        p.click('#lsFollow')
+    p.wait_for_timeout(400)
+    dictate_then_play(p)
+    print('follow mode ended, modes and playback still work OK')
+
+
 if __name__ == '__main__':
     errors = []
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (voice_fallback, immediate_scroll, quiet_period, turns, switch_during_recording, leave, failures, interruptions, consent, modes, recording_boundaries, playback, browsing):
+        for scenario in (voice_fallback, immediate_scroll, quiet_period, turns, switch_during_recording, leave, failures, interruptions, consent, modes, recording_boundaries, playback, browsing, follow_off):
             scenario(browser)
             assert not errors, errors
         browser.close()
