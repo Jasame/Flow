@@ -417,7 +417,7 @@ ERRORS = {
     '没有这个词': 'Word not found',
     '没有这一句': 'Sentence not found',
     '听写的级别不对': 'That dictation level is not valid',
-    '跟读版本已变化，请先回放录音，再刷新材料。': 'The shadowing version has changed. Play back your recording first, then refresh the text.',
+    '跟读版本已变化，请先回放录音，再刷新材料。': 'This text has changed. Play back your recording before refreshing.',
     '听力完成时间无效': 'The listening finish time is not valid',
     '听力完成记录已过期': 'This listening record has expired',
     '没有这篇听力': 'Listening text not found',

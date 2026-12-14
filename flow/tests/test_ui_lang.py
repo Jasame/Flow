@@ -53,6 +53,10 @@ class RequestLanguageTests(unittest.TestCase):
                     '还没有段落', '没有这一段', '没有这个词', '没有这一句', '听写的级别不对', '跟读版本已变化，请先回放录音，再刷新材料。',
                     '听力完成时间无效', '听力完成记录已过期', '没有这篇听力', '这篇听力已经过期了'):
             self.assertIn(msg, ui_lang.ERRORS)
+        # the page writes this one itself too (21-study-listen.js): one English for one Chinese sentence
+        page = (SRC / '21-study-listen.js').read_text(encoding='utf-8')
+        msg = '跟读版本已变化，请先回放录音，再刷新材料。'
+        self.assertIn("zhEn('%s', '%s')" % (msg, ui_lang.ERRORS[msg]), page)
 
     def test_sign_in_errors_after_joining_the_message(self):
         ui_lang.use('en')
