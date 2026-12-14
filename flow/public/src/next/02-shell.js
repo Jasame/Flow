@@ -956,8 +956,9 @@
         setNav(walk ? 'practice' : 'today');
         const owner = snapOwner();
         const activeStudy = (nextOwner = owner) => {
-          // walk/new normalizes the hash in place without creating a new route.
-          if (!activeRoute() && !(walk && turn === routeTurn && parts()[0] === 'walk')) return false;
+          // walk/new and endFollow() normalize the hash in place without a new route.
+          const endedFollow = name === 'm' && b === 'listen' && hash === location.hash + '/follow';
+          if (turn !== routeTurn || (!activeRoute() && !endedFollow && !(walk && parts()[0] === 'walk'))) return false;
           // A different tab can switch accounts without changing this page's user or hash.
           const snap = snapGet();
           if (nextOwner === owner && owner === snapOwner() && !snapInvalidated() && (!snap || !snap.owner || snap.owner === owner)) return true;
