@@ -14,11 +14,12 @@
     return L.steps.find(s => oneStepHref(s) === target) || null;
   }
   function flowDraw(host, L, cur) {
-    const k = L.steps.indexOf(cur), next = L.steps.find(s => s.state !== 'done' && s !== cur), isDone = cur.state === 'done' || cur.state === 'heard';
-    const seg = L.steps.map((s, i) => `<i class="${s.state === 'done' || s.state === 'heard' ? 'on' : i === k ? 'cur' : ''}"></i>`).join('');
+    // Listening in the hands-free player counts as heard, not completion of the plan step.
+    const k = L.steps.indexOf(cur), next = L.steps.find(s => s.state !== 'done');
+    const seg = L.steps.map((s, i) => `<i class="${s.state === 'done' ? 'on' : i === k ? 'cur' : ''}"></i>`).join('');
     host.innerHTML = `<a class="of-x" href="#/" aria-label="${zhEn('回今日', 'Back to Today')}">✕</a><span class="of-seg" aria-hidden="true">${seg}</span><span class="of-t">${k + 1} / ${L.steps.length} · ${esc(zhEn(FLOW_SHORT[cur.key] || '', FLOW_SHORT_EN[cur.key] || ''))}</span>`;
     let go = document.getElementById('oneFlowGo');
-    if (!isDone) { if (go) go.remove(); return; }
+    if (cur.state !== 'done') { if (go) go.remove(); return; }
     const label = next ? zhEn(`下一步：${ONE_STEP_NAME[next.key]}`, `Next: ${ONE_STEP_NAME_EN[next.key] || ''}`) : zhEn('今天完成', 'Done for today');
     if (!go) { go = document.createElement('a'); go.id = 'oneFlowGo'; go.className = 'one-flow-go'; view.appendChild(go); }
     go.href = next ? oneStepHref(next) : '#/'; go.textContent = label;

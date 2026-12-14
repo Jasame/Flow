@@ -421,6 +421,73 @@ for (const href of ['#/m/demo', '#/m/demo/read']) {
   });
 }
 
+test('heard alone keeps listening open on Today, re-entry and refresh until the plan confirms it', async () => {
+  const { env, steps, line, home, go } = todayLine();
+  steps[1].state = 'done';
+  steps[2].state = 'heard';
+  line.next = 'listen';
+  line.done = false;
+  env.renderOne(home);
+  assert.match(env.view.innerHTML, /href="#\/m\/demo\/listen" data-tap="one-go"/);
+  for (const ear of [false, true]) {
+    const row = env.oneRow(steps[2], 2, ear, true);
+    assert.match(row, /听过/);
+    assert.doesNotMatch(row, /做完了|✓|one-step done|读的时候听过了/);
+  }
+  env.oneFlowMount();
+  assert.equal(go().href, '#/m/demo/listen');
+  env.location.hash = go().href;
+  for (let visit = 0; visit < 2; visit++) {
+    env.oneFlowMount();
+    await env.poll();
+    assert.equal(go(), undefined);
+    assert.match(env.view.querySelector().innerHTML, /class="cur"/);
+  }
+  steps[2].state = 'done';
+  line.done = true;
+  line.next = null;
+  await env.poll();
+  assert.equal(go().textContent, '今天完成');
+  assert.equal(go().href, '#/');
+  env.renderOne(home);
+  assert.doesNotMatch(env.view.innerHTML, /<a class="one-(go|start)"/);
+  for (const step of steps) {
+    env.location.hash = step.href;
+    env.oneFlowMount();
+    assert.equal(go().href, '#/');
+  }
+});
+
+test('a listening visit marked only heard cannot skip ahead to speaking', async () => {
+  const { env, steps, go } = todayLine();
+  steps[1].state = 'done';
+  steps[2].state = 'heard';
+  steps[3].state = 'todo';
+  env.location.hash = '#/m/demo/listen';
+  env.oneFlowMount();
+  assert.equal(go(), undefined);
+  steps[2].state = 'done';
+  await env.poll();
+  assert.equal(go().href, '#/two/demo');
+});
+
+test('only speaking left in hands-free mode does not restart the completed listening steps', () => {
+  const { env, steps, home } = todayLine();
+  env.todayScene = () => 'listen';
+  env.sceneMinutes = () => 12;
+  steps[1].state = 'done';
+  steps[3].state = 'todo';
+  env.renderOne(home);
+  for (const tap of ['one-go', 'one-start']) {
+    assert.ok(env.view.innerHTML.includes('href="#/two/demo" data-tap="' + tap + '">继续：说两句'), tap);
+  }
+  assert.doesNotMatch(env.view.innerHTML, /不用看屏幕/);
+  steps[2].state = 'todo';
+  env.renderOne(home);
+  assert.match(env.view.innerHTML, /href="#\/walk" data-walk-min="12"/);
+  assert.match(env.view.innerHTML, /href="#\/walk" data-tap="one-start">开始听/);
+});
+
 test('fixed plan polls check completion and removes stale actions on same-material navigation', async () => {
   const { env, steps, go } = todayLine();
   env.oneFlowMount();
