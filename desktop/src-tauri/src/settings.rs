@@ -13,7 +13,12 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// the latest 「这次什么时候复习」 time the app knew of (schedule::Input::once_seen): its day gets no second reminder
     pub once_seen: Option<f64>,
+    /// the window's zoom (查看 → 放大 / 缩小), kept for the next start
+    pub zoom: f64,
 }
+
+/// What the zoom menu allows (and what a hand-edited file is held to).
+pub const ZOOM: std::ops::RangeInclusive<f64> = 0.6..=2.0;
 
 // not derivable on every target: close_to_tray differs on Linux
 #[allow(clippy::derivable_impls)]
@@ -24,6 +29,7 @@ impl Default for Settings {
             // Linux has no system that shows reminders while 语流 is closed: it stays in the tray unless turned off
             close_to_tray: cfg!(target_os = "linux"),
             once_seen: None,
+            zoom: 1.0,
         }
     }
 }
@@ -32,6 +38,10 @@ pub fn load(path: &Path) -> Settings {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
+        .map(|mut s: Settings| {
+            s.zoom = s.zoom.clamp(*ZOOM.start(), *ZOOM.end());
+            s
+        })
         .unwrap_or_default()
 }
 
@@ -69,9 +79,12 @@ mod tests {
             notify: true,
             close_to_tray: true,
             once_seen: Some(1764140400.0),
+            zoom: 1.5,
         };
         save(&p, &s).unwrap();
         assert_eq!(load(&p), s);
+        std::fs::write(&p, r#"{"zoom":9}"#).unwrap();
+        assert_eq!(load(&p).zoom, 2.0);
         std::fs::remove_dir_all(dir).ok();
     }
 }

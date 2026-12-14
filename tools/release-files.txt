@@ -430,6 +430,7 @@ flow/tests/test_identity_privacy.py
 flow/tests/test_ielts_bank.py
 flow/tests/test_ielts_speaking.py
 flow/tests/test_ielts_writing.py
+flow/tests/test_import_files.py
 flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py
 flow/tests/test_lab_job_ids.py
@@ -440,6 +441,7 @@ flow/tests/test_learning.py
 flow/tests/test_learning_loop.py
 flow/tests/test_learning_more.py
 flow/tests/test_learning_system.py
+flow/tests/test_listen_evidence.py
 flow/tests/test_listen_first.py
 flow/tests/test_listen_mix.py
 flow/tests/test_listen_texts.py

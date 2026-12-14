@@ -690,7 +690,7 @@
         pane.querySelectorAll('.line.sh.cur').forEach(x => x.classList.remove('cur')); l.classList.add('cur');
       }, true));  // capture: a tap on ▶ of another sentence plays it and makes it the one
       const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.finish) REC.finish(); };
-      const orig = (i, then) => { if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
+      const orig = (i, then) => { st.heard[i] = 1; if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
       async function record(i, btn) {
         if (REC.finish) { REC.finish(); return; }
         if (document.hidden || studyOwner !== snapOwner() || !btn.isConnected || !micReady(() => record(i, btn))) return;
@@ -779,7 +779,12 @@
       pane.querySelectorAll('[data-r]').forEach(b => b.onclick = () => record(Number(b.dataset.r), b));
       pane.querySelectorAll('[data-c]').forEach(b => b.onclick = () => compare(Number(b.dataset.c)));
       pane.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => aiCheck(Number(b.dataset.ai), b));
-      pane.querySelector('#toRead').onclick = () => { stop(); markStep('listen'); go('read'); };
+      // 听 counts only when the text was played here too, as on 精听: reading along is not the same as having listened
+      pane.querySelector('#toRead').onclick = () => {
+        stop();
+        if (st.heardAll || Object.keys(st.heard).length * 2 >= ls.length) markStep('listen'); else toast('这一步还没打勾：听过一半以上才算听完');
+        go('read');
+      };
       const shf = pane.querySelector('#shFollow');  // 跟读模式 is on 精听's player: there, with it on
       if (shf) shf.onclick = () => {
         stop();
@@ -817,12 +822,15 @@
         const inp = pane.querySelector('#dIn');
         pane.querySelector('#dPlay').onclick = () => { play(false); inp.focus({ preventScroll: true }); };
         pane.querySelector('#dSlow').onclick = () => play(true);
-        const next = () => { i += 1; m._dictI = i; if (i >= ls.length) { m._dictI = 0; markStep('listen'); toast('这篇听写完了'); i = 0; } render(); play(false); };
+        // 「听」 is ticked only when at least half of the sentences were checked with something written: skipping to the end,
+        // or checking an empty box, is having looked through it (2026-12-15)
+        const written = () => m._dictSet || (m._dictSet = new Set()), enough = () => written().size * 2 >= ls.length;
+        const next = () => { i += 1; m._dictI = i; if (i >= ls.length) { m._dictI = 0; toast(enough() ? '这篇听写完了' : '这一步还没打勾：写过一半以上的句子才算'); i = 0; } render(); play(false); };
         pane.querySelector('#dSkip').onclick = next;
         pane.querySelector('#dCheck').onclick = () => {
           const target = stripLabel(ls[i]), ws = wordDiff(target, inp.value), got = ws.filter(w => w.ok).length;
           score.got += got; score.total += ws.length;
-          m._dictChecked = (m._dictChecked || 0) + 1; if (m._dictChecked >= 3) markStep('listen');
+          if (inp.value.trim()) written().add(i); if (enough()) markStep('listen');
           if (S.user && ws.length) api('/api/next/skill', { kind: 'dictation', score: got / ws.length, pack: id }).catch(() => {});
           const missed = [...new Set(ws.filter(w => !w.ok).map(w => w.w))].filter(w => w.length > 3);
           pane.querySelector('#dOut').innerHTML = `<div class="stack-s enter">${wordsHTML(ws)}<div class="muted tiny">写对 ${got} / ${ws.length} 个词</div>

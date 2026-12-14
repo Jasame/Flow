@@ -763,9 +763,12 @@ class RecitePageTests(unittest.TestCase):
         self.assertIn('稿子、提纲和练习记录会一起删掉，删了就找不回来', src)
         for path in recite.GETS:
             self.assertIn(path, src)
-        for path in recite.POSTS:  # the 脱稿 routes (check, confirm, fix) come to the page with R6
-            if path not in ('/api/next/recite/check', '/api/next/recite/confirm', '/api/next/recite/fix'):
-                self.assertIn(path, src)
+        for path in recite.POSTS:
+            self.assertIn(path, src)
+        # 脱稿: a pass waits for the learner's word, a sentence can be overruled, never red, no leftover placeholder
+        self.assertIn('这几句我都是背出来的', src)
+        self.assertIn('我说的是对的', src)
+        self.assertNotIn('马上开放', src)
         for why in ('first', 'new', 'next', 'due', 'left', 'moved', 'link', 'part', 'halt', 'changed', 'misread', 'soon', 'day',
                     'every-other-day', 'near', 'sleep', 'keep'):
             self.assertRegex(src, rf"\n    '?{why}'?: ", why)

@@ -1,4 +1,79 @@
   /* ---------- 我的文章: paste any English text and study it with Flow's tools ---------- */
+  /* 导入文件 (内测版, importFilesOn): a subtitle file (.srt / .vtt) is read here, in the browser, into plain text for the
+     paste box; the file itself is never sent. Cue numbers, timings, styling tags, sound notes like [MUSIC] and lines a
+     rolling caption repeats are dropped, and so are sung lines marked with a note sign (lyrics are not study text). subtitleParts cuts a long text at sentence ends into parts of at most 8000
+     characters, the most one article takes. Written for old Safari (no optional chaining, no lookbehind). */
+  function subtitleText(raw) {
+    const lines = String(raw || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    let skipBlock = false, last = '';
+    for (let i = 0; i < lines.length; i++) {
+      let t = lines[i].trim();
+      if (!t) { skipBlock = false; continue; }
+      if (i === 0 && /^WEBVTT/.test(t)) { skipBlock = true; continue; }
+      if (/^(NOTE|STYLE|REGION)\b/.test(t)) { skipBlock = true; continue; }
+      if (skipBlock) continue;
+      if (/-->/.test(t) || /^\d+$/.test(t) || /^[♪♫]/.test(t)) continue;
+      t = t.replace(/<[^>]*>/g, '').replace(/\{\\[^}]*\}/g, '').replace(/\[[^\]]*\]|\([A-Z][A-Z ]+\)/g, '')
+        .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+        .replace(/^[-–]\s*/, '').replace(/[♪♫]/g, '').replace(/\s+/g, ' ').trim();
+      if (!t || t === last) continue;
+      out.push(t); last = t;
+    }
+    return out.join(' ').replace(/\s+([,.!?;:])/g, '$1').trim();
+  }
+  function subtitleParts(text, max) {
+    const most = max || 8000, parts = [];
+    const sentences = String(text || '').match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) || [];
+    let cur = '';
+    sentences.forEach(x => {
+      if (cur && (cur + x).length > most) { parts.push(cur.trim()); cur = ''; }
+      cur += x.length > most ? x.slice(0, most) : x;
+    });
+    if (cur.trim()) parts.push(cur.trim());
+    return parts;
+  }
+  function bindSubtitleFile(f) {
+    const box = f.querySelector('#impFile');
+    if (!box) return;
+    const pick = box.querySelector('input[type=file]'), note = box.querySelector('[data-file-note]'), sel = box.querySelector('select');
+    let parts = [], name = '';
+    const fill = k => {
+      f.text.value = parts[k] || '';
+      f.title.value = name.replace(/\.(srt|vtt)$/i, '') + (parts.length > 1 ? ` (${k + 1}/${parts.length})` : '');
+      f.dataset.origin = JSON.stringify({ kind: 'subtitle', name: name });
+      f.text.dispatchEvent(new Event('input'));
+    };
+    box.querySelector('[data-file-pick]').onclick = () => pick.click();
+    pick.onchange = () => {
+      const file = pick.files && pick.files[0];
+      pick.value = '';
+      if (!file) return;
+      if (!/\.(srt|vtt)$/i.test(file.name) || file.size > 2000000) {
+        note.textContent = zhEn('只能选 .srt 或 .vtt 字幕文件，不超过 2 MB。', 'Choose an .srt or .vtt subtitle file of 2 MB or less.');
+        note.hidden = false; return;
+      }
+      const r = new FileReader();
+      r.onload = () => {
+        parts = subtitleParts(subtitleText(r.result));
+        name = file.name;
+        if (!parts.length) {
+          note.textContent = zhEn('这个文件里没有读到字幕文字。', 'No subtitle text was found in this file.');
+          note.hidden = false; sel.hidden = true; return;
+        }
+        sel.innerHTML = parts.map((x, k) => `<option value="${k}">${zhEn('第 ' + (k + 1) + ' 段', 'Part ' + (k + 1))}（${x.length} ${zhEn('字符', 'characters')}）</option>`).join('');
+        sel.hidden = parts.length < 2;
+        note.textContent = parts.length > 1
+          ? zhEn('字幕较长，分成了 ' + parts.length + ' 段，一次存一段。', 'This file is long, so it is split into ' + parts.length + ' parts. Save one at a time.')
+          : zhEn('已读出字幕文字，检查一下再保存。', 'Subtitle text is in. Check it, then save.');
+        note.hidden = false;
+        fill(0);
+      };
+      r.onerror = () => { note.textContent = zhEn('读不了这个文件。', 'Could not read this file.'); note.hidden = false; };
+      r.readAsText(file);
+    };
+    sel.onchange = () => fill(Number(sel.value) || 0);
+  }
   function bindImportUsage(f, current) {
     const info = f.querySelector('#impBalance'), details = f.querySelector('#impUsage');
     function update(a) {
@@ -60,6 +135,9 @@
         </div>
         <input name="title" type="text" maxlength="80" placeholder="标题（可不填）" aria-label="标题">
         <textarea name="text" data-draft="import" data-draft-above rows="8" lang="en" aria-label="英文正文" placeholder="粘贴英文正文（200–8000 个字符）"></textarea>
+        ${importFilesOn() ? `<div class="stack-s" id="impFile"><div class="row"><button type="button" class="btn small" data-file-pick>${zhEn('从字幕文件导入（.srt / .vtt）', 'Import a subtitle file (.srt / .vtt)')}</button>
+          <input type="file" accept=".srt,.vtt" hidden aria-hidden="true" tabindex="-1"><select aria-label="${zhEn('选择一段', 'Choose a part')}" hidden></select></div>
+          <span class="muted tiny" data-file-note hidden></span><span class="muted tiny">${zhEn('字幕在你的设备上读成文字，文件本身不上传。影视字幕只供自己学习，不要分享。', 'The file is read on your device and is not uploaded. Film subtitles are for your own study only; do not share them.')}</span></div>` : ''}
         <select name="theme" aria-label="话题"><option value="">话题：按内容自动判断</option>${S.meta.themes.map(t => `<option value="${t.id}">话题：${esc(t.label)}</option>`).join('')}</select>
         <div role="alert" class="small" hidden></div>
         <div class="row between"><span class="muted tiny" id="impN">0 字符</span><button type="submit" class="btn primary">保存并开始学</button></div></form>
@@ -71,12 +149,14 @@
     const f = document.getElementById('impF');
     const current = () => f.isConnected && active();
     bindImportUsage(f, current);
-    f.text.oninput = () => { document.getElementById('impN').textContent = f.text.value.length + ' 字符'; };
+    bindSubtitleFile(f);
+    f.text.oninput = () => { document.getElementById('impN').textContent = f.text.value.length + ' 字符'; if (!f.text.value.trim()) delete f.dataset.origin; };
     f.onsubmit = async e => {
       e.preventDefault();
       const b = f.querySelector('button[type="submit"]');
       if (!current() || b.disabled) return;
       const body = { title: f.title.value, text: f.text.value, theme: f.theme.value };
+      if (f.dataset.origin && f.text.value.trim()) body.origin = JSON.parse(f.dataset.origin);  // where it came from, if a file filled it
       const clearSent = submittedDraft(f.text), note = f.querySelector('[role=alert]');
       b.disabled = true; note.hidden = true;
       try {

@@ -136,17 +136,19 @@ fn open_system(app: &AppHandle, u: &Url) {
     }
 }
 
-fn zoom(app: &AppHandle, how: &str) {
+pub(crate) fn zoom(app: &AppHandle, how: &str) {
     let st = app.state::<AppState>();
     let mut z = st.zoom.lock().unwrap();
     *z = match how {
-        "in" => (*z + 0.1).min(2.0),
-        "out" => (*z - 0.1).max(0.6),
+        "in" => (*z + 0.1).min(*settings::ZOOM.end()),
+        "out" => (*z - 0.1).max(*settings::ZOOM.start()),
         _ => 1.0,
     };
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.set_zoom(*z);
     }
+    let z = *z;
+    st.update_settings(|s| s.zoom = z);
 }
 
 fn test_notification(app: &AppHandle) {
@@ -315,7 +317,8 @@ fn build_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
             beta: st.channel == Channel::Beta,
             mute: st.mute,
         }))
-        .zoom_hotkeys_enabled(cfg!(target_os = "windows"))
+        // Windows and Linux: bridge.js asks the app (zoom_key), so that the zoom is kept for the next start
+        .zoom_hotkeys_enabled(false)
         .on_navigation(move |u| match links::classify(&s1, u) {
             links::Nav::InApp => true,
             links::Nav::System => {
@@ -389,7 +392,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         settings_path,
         last_sync: AtomicI64::new(0),
         reminder_writes: Default::default(),
-        zoom: Mutex::new(1.0),
+        zoom: Mutex::new(settings::load(&config_dir.join("settings.json")).zoom),
         smoke: smoke::path_from_args(std::env::args()),
         media_ok: Default::default(),
         media_title: Mutex::new(None),
@@ -419,6 +422,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let hidden = std::env::args().any(|a| a == "--autostart");
     let window = build_window(&handle, hidden)?;
+    let z = app.state::<AppState>().settings().zoom;
+    if z != 1.0 {
+        let _ = window.set_zoom(z);
+    }
     menu::build(&handle)?;
 
     // Linux (WebKitGTK) keeps the microphone off unless asked: 跟读、口语、发音 need it (the permission request is
@@ -529,6 +536,7 @@ pub fn run() {
             bridge::notify_hold,
             bridge::notify_pending,
             bridge::notify_account,
+            bridge::zoom_key,
             smoke::smoke_report
         ])
         .on_menu_event(|app, e| on_menu(app, e.id().as_ref()))

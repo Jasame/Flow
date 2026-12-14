@@ -864,7 +864,7 @@
   function roleTabs() { const t = document.querySelector('[data-nav="today"] span'); if (t) t.textContent = S.user && S.user.teacher ? '班级' : '今日'; }
 
   /* ---------- router ---------- */
-  function setNav(name) { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); homeBack(name); }
+  function setNav(name) { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); homeBack(name); pendingShow(); }
   // The skip link targets the current main region. Changing the hash would start a new route.
   const skipMain = document.querySelector('a.skip[href="#view"]');
   if (skipMain) skipMain.addEventListener('click', e => {
