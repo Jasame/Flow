@@ -324,6 +324,8 @@
   function fitStudyNotice() {
     toastEl.removeAttribute('data-study-fit');
     toastEl.style.removeProperty('--notice-y');
+    toastEl.style.removeProperty('--notice-x');
+    toastEl.style.removeProperty('--notice-w');
     if (innerHeight > 400 || toastEl.hidden || !toastEl.classList.contains('show') ||
         !document.querySelector('.study-head:is([data-at=listen],[data-at=read])')) return;
     const rect = el => el.getBoundingClientRect();
@@ -354,7 +356,25 @@
         return; // the observer measures the shorter line before paint
       }
     }
-    if (y < 0) y = gap(controls);
+    if (y < 0) {
+      y = gap(controls);
+      // With the player expanded, only the title side of the header may
+      // be free. Keep the full message if it wraps above the study tabs.
+      const compact = rect(toastEl);
+      if (y >= 0 && header.some(r => r.top < y + compact.height && r.bottom > y &&
+          r.left < compact.right && r.right > compact.left)) {
+        const left = rect(document.querySelector('.study-head')).left;
+        const right = Math.min(...header.map(r => r.left)) - 6;
+        if (right > left) {
+          toastEl.style.setProperty('--notice-w', (right - left) + 'px');
+          const next = gap(controls);
+          if (next >= 0 && toastEl.scrollWidth <= toastEl.clientWidth) {
+            toastEl.style.setProperty('--notice-x', (left + right) / 2 + 'px');
+            y = next;
+          } else toastEl.style.removeProperty('--notice-w');
+        }
+      }
+    }
     toastEl.style.setProperty('--notice-y', Math.max(0, y) + 'px');
   }
   // Flush confirmations use the same live region. Observe content, not

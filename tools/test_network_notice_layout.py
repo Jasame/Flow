@@ -8,18 +8,26 @@ def check(p, phase):
     p.wait_for_timeout(310)
     result = p.evaluate("""() => {
       const t = document.querySelector('#toast'), a = t.getBoundingClientRect();
-      const hits = [...document.querySelectorAll('.steps button,.mp-toolbar button,.mini-player button,#readAlong,#toFollow,.tabs a')]
+      const hits = [...document.querySelectorAll('.steps button,.mp-toolbar button,.mini-player button,#readAlong,#toFollow,.tabs a,#originMore,#keepOff')]
         .filter(e => {
           const r = e.getBoundingClientRect();
           return r.width && r.height && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top;
         }).map(e => e.id || e.className || e.innerText);
       return [t.innerText, a.top, a.bottom, hits, t.matches('.show:not([hidden])')];
     }""")
-    print(phase, p.viewport_size, result)
+    print(phase, p.viewport_size, result, p.locator('#toast').bounding_box())
     text, top, bottom, hits, shown = result
     assert shown and text and not hits and 0 <= top < bottom <= p.viewport_size['height'], result
     if phase == 'sync':
         assert 'Synced' in text or '已同步' in text, result
+
+
+def sync_notice(p):
+    p.evaluate("""() => {
+      queue.push({path:'/api/next/progress', body:{pack:'sample',step:'listen'}});
+      dispatchEvent(new Event('online'));
+    }""")
+    check(p, 'sync')
 
 
 def run(browser, english):
@@ -41,11 +49,7 @@ def run(browser, english):
         p.evaluate("dispatchEvent(new Event('offline'))")
         check(p, 'offline')
         assert '5 / 12' in p.inner_text('.mp-compact-label')
-        p.evaluate("""() => {
-          queue.push({path:'/api/next/progress', body:{pack:'sample',step:'listen'}});
-          dispatchEvent(new Event('online'));
-        }""")
-        check(p, 'sync')
+        sync_notice(p)
         p.tap(player.TOGGLE)
         p.wait_for_function('!track.paused')
         p.tap(player.TOGGLE)
@@ -55,7 +59,13 @@ def run(browser, english):
     p.evaluate("scrollTo(0,0); dispatchEvent(new Event('offline'))")
     check(p, 'expanded')
     p.evaluate("notice('Ordinary notice')")
+    check(p, 'replacement')
+    assert p.locator('#originMore').evaluate(player.HIT)
     assert p.inner_text('#toast') == 'Ordinary notice' and p.is_visible('#toast')
+    sync_notice(p)
+    p.set_viewport_size(dict(width=390, height=844))
+    check(p, 'portrait')
+    assert p.eval_on_selector('#toast', "e => Math.abs(e.getBoundingClientRect().left + e.offsetWidth/2 - innerWidth/2) < 1")
     p.goto('https://flow.invalid/#/m/sample/read')
     p.wait_for_selector('#readAlong')
     for w, h in [(480, 220), (320, 320), (568, 280)]:

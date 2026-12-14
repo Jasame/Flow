@@ -158,4 +158,4 @@ body.mp-collapsed.docked #lsFollow{scroll-margin-bottom:calc(var(--mp-base) + va
 body.docked #pane.pane-enter{animation-fill-mode:backwards}
 
 /* Keep a short lesson notice inside the measured gap, including on entry. */
-#toast[data-study-fit]{bottom:auto;top:var(--notice-y);transition:opacity .2s;transform:translateX(-50%);padding:2px 8px;line-height:1.2;border-radius:10px}
+#toast[data-study-fit]{left:var(--notice-x,50%);max-width:var(--notice-w,calc(100% - 32px));bottom:auto;top:var(--notice-y);transition:opacity .2s;transform:translateX(-50%);padding:2px 8px;line-height:1.2;border-radius:10px}
