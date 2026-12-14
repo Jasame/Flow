@@ -184,7 +184,8 @@ test('a late import error cannot replace or focus a newer route', async () => {
     view: { removeAttribute: noop, focus: () => assert.fail('stale focus') }, location: { hash: '#/import' },
     parts: () => ['import'], importView: () => gate.promise, skeleton: () => 'loading', landing: null, routeTurn: 0,
   };
-  vm.runInNewContext(part('02-shell', 'async function route(', '// How the page changed'), e);
+  e.addEventListener = noop;
+  vm.runInNewContext(part('02-shell', 'function stopPageMedia(', '// How the page changed'), e);
   const pending = e.route();
   e.location.hash = '#/me'; e.view.innerHTML = 'me';
   gate.reject(Error('stale')); await pending;
