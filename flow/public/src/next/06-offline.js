@@ -359,7 +359,7 @@
   }
   // Flush confirmations use the same live region. Observe content, not
   // style, and leave unrelated messages and the original timer intact.
-  if (document.getElementById('toast')) {
+  if (typeof toastEl !== 'undefined' && toastEl) {
     new MutationObserver(fitStudyNotice).observe(toastEl, { childList:true });
     addEventListener('scroll', () => {
       if (innerHeight <= 400 && toastEl.classList.contains('show')) fitStudyNotice();
