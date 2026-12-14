@@ -26,7 +26,7 @@
   function getJSON(path) {
     return fetch(API + path, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {  // a hash change reads afresh (A1: a stale 邀请码 switch)
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status });
+        if (!r.ok) throw Object.assign(new Error((j && j.error) || ('HTTP ' + r.status)), { status: r.status });
         return j;
       });
     });
@@ -379,9 +379,21 @@
 
   /* ---------- 学员（只有管理员）：每个账号一行，点开看详情、做操作 ---------- */
   var LR = { q: '', filter: 'all', sort: 'recent', page: 1, shown: false };
+  // A reload can be delayed or cancelled. Do not let this document reopen a revoked drawer.
+  function denyLearners(savedFor) {
+    if (ST.denied) return;
+    ST.denied = true;
+    LR.shown = false;
+    closeDrawer();
+    main.innerHTML = '<div class="card"><p class="err" role="alert">' +
+      (savedFor ? esc(savedFor.message) + '。' : '') + '请重新确认登录状态和管理员权限后刷新页面。</p></div>';
+  }
   function learnersView() {
+    if (ST.denied) return;
+    var request = LR.request = {};
     var qs = '?q=' + encodeURIComponent(LR.q) + '&filter=' + LR.filter + '&sort=' + LR.sort + '&page=' + LR.page;
     return getJSON('/learners' + qs).then(function (d) {
+      if (ST.denied || ST.tab !== 'learners' || request !== LR.request) return;
       var pages = Math.max(1, Math.ceil(d.total / d.per_page));
       main.innerHTML =
         '<div class="head-row"><div><h1>学员</h1><p class="muted">每个账号一行：最近什么时候来、学了几天、学到哪。点一行看详情：学习日历、词书、错得最多的词、考试练习、AI 用量，以及重设密码、停用、改水平等操作。</p></div>' +
@@ -420,7 +432,11 @@
         tr.onclick = open;
         tr.onkeydown = function (e) { if (e.key === 'Enter') open(); };
       });
-    }).catch(fail);
+    }).catch(function (e) {
+      if (ST.denied || ST.tab !== 'learners' || request !== LR.request) return;
+      if (e.status === 401 || e.status === 403) denyLearners();
+      else fail(e);
+    });
   }
 
   var drawer = document.getElementById('drawer'), drawerBg = document.getElementById('drawerBg');
@@ -448,6 +464,7 @@
     };
   }
   function openLearner(id, savedFor) {
+    if (ST.denied || !isAdmin()) return;
     var current = drawerGuard('uid', id);
     drawer.hidden = drawerBg.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -461,6 +478,7 @@
       drawLearner(d, current);
     }).catch(function (e) {
       if (!current()) return;
+      if (e.status === 401 || e.status === 403) { denyLearners(savedFor); return; }
       drawer.innerHTML = '<div class="dr-head"><h2 id="drawerTitle">' + esc(savedFor ? savedFor.name : '学员 #' + id) +
         '</h2><button class="btn" type="button" data-close>关闭</button></div><p role="alert">' +
         (savedFor ? esc(savedFor.message) + '，刷新学员详情失败。' : '学员详情加载失败。') + esc(e.message) +
@@ -645,7 +663,7 @@
       }).catch(function (err) {
         if (!current()) return;
         if (err.status === 403 || err.status === 401) {
-          closeDrawer();
+          denyLearners();
           alert('无法修改' + label + '，请重新确认登录状态和管理员权限。');
           location.reload();
           return;
@@ -1789,6 +1807,7 @@
   var ADMIN_TABS = ['aiquota', 'responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
   var GROUP_HOME = { data: 'overview', people: 'learners', content: 'content', ops: 'ai' };
   function route() {
+    if (ST.denied) return;
     var h = (location.hash || '#overview').slice(1), cut = h.indexOf('/');
     var tab = cut < 0 ? h : h.slice(0, cut), arg = cut < 0 ? '' : h.slice(cut + 1);
     if (tab === 'accounts') tab = 'learners';  // the old 账号 tab is part of 学员 now
@@ -1868,7 +1887,10 @@
       document.querySelectorAll('.adm-tabs [data-admin], .adm-groups [data-admin]').forEach(function (a) { a.hidden = !isAdmin() || (a.hasAttribute('data-beta') && !isBeta()); });
       if (isAdmin()) getJSON('/feedback?status=new&page=1').then(function (d) { fbBadge(d.counts.new); }).catch(function () { /* an older Flow */ });
       if (isAdmin()) getJSON('/lookup-flagged').then(function (d) { lkBadge(d.waiting); }).catch(function () { /* an older Flow */ });
-    }).catch(function () { /* an older Flow without /me: everything as before */ });
+    }).catch(function (e) {
+      if (e.status === 401 || e.status === 403) denyLearners();
+      // Older servers without /me still use the existing fallback.
+    });
   }
   window.addEventListener('hashchange', route);
   whoAmI().then(route);

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../xmc-admin/admin.js', import.meta.url), 'utf8')
-  .replace('whoAmI().then(route);', 'window.openClass = openClass; window.openLearner = openLearner; window.closeDrawer = closeDrawer;');
+  .replace('whoAmI().then(route);', 'window.identity = whoAmI; window.list = () => { ST.tab = "learners"; return learnersView(); }; window.openClass = openClass; window.openLearner = openLearner; window.closeDrawer = closeDrawer;');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function fixture() {
@@ -222,4 +222,56 @@ test('first AI pause works without a clear button and waits for a pending voice 
   await f.calls[2].reply({ ok: true });
   await f.calls[3].reply(f.detail(1));
   assert.ok(f.fields.qtClear);
+});
+
+for (const status of [401, 403]) {
+  test(status + ' blocks re-entry until a fresh document, including a delayed reload', async () => {
+    for (const source of ['save', 'list', 'readback', 'identity']) {
+      const f = await aiForm(false);
+      const oldVoice = f.fields.voiceQuota.onsubmit;
+      if (source === 'list') f.list();
+      else if (source === 'identity') f.identity();
+      else f.run();
+      if (source === 'readback') await f.calls[1].reply({ ok: true });
+      await f.calls.at(-1).reply(status === 401 ? undefined : { error: 'denied' }, false, status);
+      const count = f.calls.length;
+      f.run();
+      f.other();
+      oldVoice({ preventDefault() {} });
+      f.openLearner('1');
+      f.openLearner('2');
+      assert.equal(f.calls.length, count, source);
+      assert.equal(f.drawer.hidden, true, source);
+      assert.doesNotMatch(f.drawer.html, /student1|voiceQuota|qtClear/);
+      assert.match(f.fields.main.innerHTML, /管理员权限/);
+      if (source === 'readback') assert.match(f.fields.main.innerHTML, /已保存/);
+    }
+    const fresh = await aiForm(false);
+    fresh.run();
+    assert.equal(fresh.calls.length, 2);
+  });
+
+  test(status + ' list denial invalidates pending learner detail', async () => {
+    const f = fixture();
+    f.list();
+    f.openLearner('1');
+    await f.calls[0].reply(null, false, status);
+    await f.calls[1].reply(f.detail(1));
+    assert.equal(f.drawer.hidden, true);
+    assert.ok(!f.fields.qtF);
+  });
+}
+
+test('obsolete list denial cannot revoke a newer view and ordinary detail failure permits retry', async () => {
+  const f = fixture();
+  f.list();
+  f.list();
+  f.openLearner('2');
+  await f.calls[2].reply({ error: 'temporary' }, false, 500);
+  f.controls['[data-reload]'].onclick();
+  await f.calls[3].reply(f.detail(2));
+  await f.calls[0].reply({ error: 'old denial' }, false, 403);
+  f.submit();
+  assert.equal(f.calls[4].body.id, 2);
+  assert.equal(f.fields.reloaded, undefined);
 });
