@@ -267,8 +267,12 @@ class TabletB5Tests(unittest.TestCase):
         # wide again with that sheet still open: the same form goes back into the column (never two of it on the page)
         self.assertIn("if (m && !sheetEl.hidden && sheetEl.contains(m)) {", turn)
         self.assertIn("pane.appendChild(m); closeSheet(); paneMark();", turn)
-        # the groups: open and not a Tab stop on a tablet, the learner's own on a phone
-        self.assertIn("d.open = on || !!ME_OPEN[d.dataset.fold];", me)
+        # the groups: open and not a Tab stop on a tablet, the learner's own on a phone; 账号和隐私 a fold on a tablet too
+        # (A0 2026-12-15), folded at first, its own memory apart from a phone's, open while the column shows one of its rows
+        self.assertIn("function foldFixed(d) { return !!S.user && paneOn() && d.dataset.fold !== 'account'; }", me)
+        self.assertIn("d.open = on || !!(tab ? TAB_OPEN : ME_OPEN)[d.dataset.fold] || !!(lit && d.contains(lit));", me)
+        self.assertIn("(u && paneOn() ? TAB_OPEN : ME_OPEN)[d.dataset.fold] = d.open;", me)
+        self.assertIn("const fold = row && row.closest('details.me-fold'); if (fold && !fold.open) fold.open = true;", me)
         self.assertIn("if (on) s.setAttribute('tabindex', '-1'); else s.removeAttribute('tabindex');", me)
 
     def test_not_signed_in_me_keeps_the_phones_page(self):
