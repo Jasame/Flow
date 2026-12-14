@@ -3788,9 +3788,14 @@ def imported_step(pg, errors, path, *, title=None, text=None, csrf=None, previou
             material_status = res.status
 
     listeners = [('request', requested), ('requestfailed', failed), ('response', response)]
-    for event, handler in listeners:
-        pg.on(event, handler)
+    registered = []
+    completed = False
     try:
+        stage = 'register'
+        for event, handler in listeners:
+            registered.append((event, handler))
+            pg.on(event, handler)
+        stage = 'import'
         if previous is None:
             status, pid = pg.evaluate("""async ([title, text, csrf]) => {
                 const r = await fetch('/api/next/import', {method:'POST', headers:{'Content-Type':'application/json',
@@ -3821,6 +3826,7 @@ def imported_step(pg, errors, path, *, title=None, text=None, csrf=None, previou
             pg.click('[data-mode="listen"]')
             stage = 'lines' if path == 'direct' else 'play'
             pg.wait_for_selector('#view .line.jump' if path == 'direct' else '#playAll')
+        completed = True
         return {'id': pid, 'status': status}
     except Exception as exc:
         kind = 'timeout' if isinstance(exc, BrowserTimeout) else 'browser' if isinstance(exc, BrowserError) else 'invalid' if isinstance(exc, ValueError) else 'other'
@@ -3836,9 +3842,25 @@ def imported_step(pg, errors, path, *, title=None, text=None, csrf=None, previou
             f'import-listen path={path} stage={stage} error={kind} ms={ms} http={status if type(status) is int else 0} '
             f'same={same} requests={requests} failed={failures} material={material_status} busy={busy} retry={retry}') from None
     finally:
-        for event, handler in listeners:
-            pg.remove_listener(event, handler)
+        cleanup_errors = 0
+        for event, handler in registered:
+            try:
+                pg.remove_listener(event, handler)
+            except Exception:
+                cleanup_errors += 1
         errors[first_error:] = ['import-listen script error'] * (len(errors) - first_error)
+        if completed and cleanup_errors:
+            raise ImportListenFailure(f'import-listen path={path} stage=cleanup failed={cleanup_errors}') from None
+
+
+def _listen_cleanup(fn, *args):
+    # Preserve a pending failure. Cleanup on its own must still fail the run.
+    pending = sys.exc_info()[0] is not None
+    try:
+        fn(*args)
+    except Exception:
+        if not pending:
+            raise ImportListenFailure('listen-speak stage=' + ('remove-listener' if args else 'browser-close')) from None
 
 
 def listen_speak_run(pw):
@@ -3863,7 +3885,7 @@ def listen_speak_run(pw):
             mic_free = "window.__mics.length > 0 && window.__mics.every(s => s.getTracks().every(t => t.readyState === 'ended'))"
             ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][learner]['token'], 'url': BASE}])
             pg = ctx.new_page(); errors = []
-            pg.on('pageerror', lambda e: errors.append(str(e)))
+            pg.on('pageerror', lambda e: errors.append(1))
             touch = opts['has_touch']
             lay = lambda what: (lambda l: (check(dev, f'{what}: no sideways scroll', l['overflow'] <= 1, f"{l['overflow']}px {l['wide']}"),
                                            check(dev, f'{what}: no squeezed text', not l['squeezed'], l['squeezed'])))(pg.evaluate(LAYOUT_JS, touch))
@@ -4031,7 +4053,8 @@ def listen_speak_run(pw):
                     return {have: r.some(n => n.includes('/api/next/tts/have')), own: r.filter(n => n.includes('/audio/own/')).map(n => n.split(location.host)[1]),
                             first: (document.querySelector('#reader .sent.now') || {}).dataset.si}; }""")
                 check(dev, '伴读 of an import: read by the server voice from the learner\'s own files, the sentence lit',
-                      got['have'] and got['own'] and got['own'][0].startswith('/audio/own/us-f/') and got['first'] == '0', got)
+                      got['have'] and got['own'] and got['own'][0].startswith('/audio/own/us-f/') and got['first'] == '0',
+                      {'have': bool(got['have']), 'files': len(got['own']), 'first': got['first'] == '0'})
                 marks = pg.evaluate("() => [!!document.querySelector('#view .read-ai.ai-voice-note'), !!document.querySelector('.mini-player:not([hidden]) .ai-voice-note'), (document.querySelector('.mini-player .lbl') || {}).textContent]")
                 check(dev, '伴读: no AI marks under the button or in the mini player (marks off), the label just 第 N / M 句',
                       not marks[0] and not marks[1] and (marks[2] or '').startswith('第 ') and '伴读' not in (marks[2] or ''), marks)
@@ -4080,16 +4103,21 @@ def listen_speak_run(pw):
                 pg.evaluate("window.__speaks = []")
                 imported_step(pg, errors, 'after-read', previous=imp)
                 asked = []
-                on_req = lambda q: asked.append((q.post_data_json or {}).get('text')) if q.url.endswith('/api/next/tts') and q.method == 'POST' else None
-                pg.on('request', on_req)
-                pg.click('#playAll')
-                now = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
-                pg.wait_for_function(f"{now} >= 1", timeout=20000)
-                got = pg.evaluate(f"() => ({{ speaks: window.__speaks.slice(), btn: document.querySelector('#playAll').textContent, now: {now} }})")
-                check(dev, '听 without a recording: 播放全文 is the server voice sentence by sentence, the browser voice never asked',
-                      not got['speaks'] and '暂停' in got['btn'] and got['now'] >= 1, got)
-                pg.remove_listener('request', on_req)
-                check(dev, '听 and 读 share one address book: the sentence 伴读 made is not asked for again', 'The library opens early on weekdays.' not in asked, asked)
+                def on_req(q):
+                    if q.url.endswith('/api/next/tts') and q.method == 'POST':
+                        asked.append((q.post_data_json or {}).get('text') == 'The library opens early on weekdays.')
+                try:
+                    pg.on('request', on_req)
+                    pg.click('#playAll')
+                    now = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
+                    pg.wait_for_function(f"{now} >= 1", timeout=20000)
+                    got = pg.evaluate(f"() => ({{ speaks: window.__speaks.length, paused: document.querySelector('#playAll').textContent.includes('暂停'), now: {now} }})")
+                    check(dev, '听 without a recording: 播放全文 is the server voice sentence by sentence, the browser voice never asked',
+                          not got['speaks'] and got['paused'] and got['now'] >= 1, got)
+                finally:
+                    _listen_cleanup(pg.remove_listener, 'request', on_req)
+                check(dev, '听 and 读 share one address book: the sentence 伴读 made is not asked for again',
+                      not any(asked), {'requests': len(asked), 'repeated': any(asked)})
                 pg.click('#playAll'); pg.wait_for_timeout(300)
                 k = pg.evaluate(now)
                 paused = pg.evaluate("({ btn: document.querySelector('#playAll').textContent, mini: (document.querySelector('.mini-player .lbl') || {}).textContent, ms: navigator.mediaSession.playbackState })")
@@ -4135,15 +4163,16 @@ def listen_speak_run(pw):
                 pg.click('#playRestart'); pg.wait_for_function(f"{now} >= 0", timeout=10000)
                 check(dev, '从头开始 starts at the first sentence', pg.evaluate(now) == 0, pg.evaluate(now))
                 pg.click('.mini-player .close'); pg.wait_for_timeout(200)
-                check(dev, 'no browser voice anywhere in this', not pg.evaluate('window.__speaks'), pg.evaluate('window.__speaks'))
+                spoken = pg.evaluate('window.__speaks.length')
+                check(dev, 'no browser voice anywhere in this', not spoken, spoken)
                 # the server out of reach (offline): a sentence heard before plays from the address kept on this phone, not the
                 # browser voice; one it cannot make: the browser voice for that sentence, and the reason said, on the page too
-                p4 = ctx.new_page(); p4.on('pageerror', lambda e: errors.append(str(e)))
+                p4 = ctx.new_page(); p4.on('pageerror', lambda e: errors.append(1))
                 p4.route('**/api/next/tts', lambda r: r.abort()); p4.route('**/api/next/tts/have', lambda r: r.abort())
                 p4.goto(BASE + f"/#/m/{imp['id']}/listen", wait_until='networkidle'); settle(p4)
                 p4.click('[data-mode="listen"]'); p4.wait_for_selector('#playAll'); p4.evaluate("window.__speaks = []")
                 p4.click('#playAll'); p4.wait_for_function(f"{now} >= 0", timeout=10000); p4.wait_for_timeout(1200)
-                off = p4.evaluate(f"({{ speaks: window.__speaks.slice(), now: {now}, prep: document.querySelector('#lsPrep').textContent }})")
+                off = p4.evaluate(f"({{ speaks: window.__speaks.length, now: {now}, prep: !!document.querySelector('#lsPrep').textContent }})")
                 check(dev, 'offline: a sentence heard before plays from the address kept on the phone (no browser voice)', not off['speaks'] and not off['prep'], off)
                 p4.click('.mini-player .close'); p4.wait_for_timeout(200)
                 p4.unroute('**/api/next/tts'); p4.unroute('**/api/next/tts/have')
@@ -4153,8 +4182,10 @@ def listen_speak_run(pw):
                 p4.click('[data-mode="listen"]'); p4.wait_for_selector('#playAll'); p4.evaluate("window.__speaks = []")
                 p4.click('#playAll'); p4.wait_for_function("window.__speaks.length > 0", timeout=25000)
                 fail = p4.evaluate("({ speaks: window.__speaks.slice(0, 1), prep: document.querySelector('#lsPrep').textContent, toast: document.getElementById('toast').textContent })")
+                matches = {'first': fail['speaks'] == ['The library opens early on weekdays.'],
+                           'prep': '没有生成出来' in fail['prep'], 'toast': '没有生成出来' in fail['toast']}
                 check(dev, 'a sentence the server cannot make: the browser voice reads it, and the page says why',
-                      fail['speaks'] == ['The library opens early on weekdays.'] and '没有生成出来' in fail['prep'] and '没有生成出来' in fail['toast'], fail)
+                      all(matches.values()), matches)
                 p4.close()
 
             if size == 'phone':  # 留学: today's speaking step is the next 雅思口语 Part 1 topic, and it opens that topic
@@ -4240,7 +4271,7 @@ def listen_speak_run(pw):
             me3 = CFG['learners']['rounds']
             c3 = browser.new_context(**opts, locale='zh-CN', bypass_csp=True)
             c3.add_cookies([{'name': 'flow_session', 'value': me3['token'], 'url': BASE}])
-            p3 = c3.new_page(); p3.on('pageerror', lambda e: errors.append(str(e)))
+            p3 = c3.new_page(); p3.on('pageerror', lambda e: errors.append(1))
             waits = []; p3.on('request', lambda r: waits.append(r.post_data) if r.url.endswith('/api/next/speakwait') else None)
             p3.goto(BASE + '/#/speak', wait_until='networkidle'); settle(p3)
             row = p3.evaluate("() => { const a = document.querySelector('#view a.nrow[href=\"#/speak/cafe-order\"]'); return a ? a.textContent.replace(/\\s+/g, ' ') : ''; }")
@@ -4315,7 +4346,7 @@ def listen_speak_run(pw):
                 for _ in range(24):
                     if tts_asked: break
                     p3.wait_for_timeout(250)
-                check(dev, '口语提速: a sentence that came without an audio address is asked for the usual way (the server voice, per sentence)', any('second cup' in x for x in tts_asked), tts_asked)
+                check(dev, '口语提速: a sentence that came without an audio address is asked for the usual way (the server voice, per sentence)', any('second cup' in x for x in tts_asked), {'requests': len(tts_asked)})
                 p3.unroute('**/api/next/dialog', sse2)
 
             check(dev, '口语等待: each typed turn sends numbers only (mode, voice, ai, sound, total), nothing of what was said',
@@ -4365,7 +4396,7 @@ def listen_speak_run(pw):
             for where, start, label in ((f'#/speak/{"ask-way" if size == "phone" else "hotel-check-in"}', '口语情景', '结束并看反馈'), (f'#/m/{PID}/output/dialog', '读后对话', '结束并总结')):
                 if start == '读后对话' and size != 'desktop':
                     continue
-                p5 = c3.new_page(); p5.on('pageerror', lambda e: errors.append(str(e)))
+                p5 = c3.new_page(); p5.on('pageerror', lambda e: errors.append(1))
                 p5.goto(BASE + '/' + where, wait_until='networkidle'); settle(p5)
                 p5.click('#dlgStart'); p5.wait_for_selector('#chat .msg.ai', timeout=8000); typing(p5)
                 for k in range(8):
@@ -4386,7 +4417,7 @@ def listen_speak_run(pw):
                 p5.close()
             c3.close()
             if size == 'desktop':  # 能力测评的口语题 (2026-11-25): every real recording got 「请求大小不正确」 (the route had the 20 KB limit)
-                pr = ctx.new_page(); pr.on('pageerror', lambda e: errors.append(str(e)))
+                pr = ctx.new_page(); pr.on('pageerror', lambda e: errors.append(1))
                 pr.goto(BASE + '/#/radar/test/speaking', wait_until='networkidle'); settle(pr); pr.wait_for_selector('#aMic', timeout=8000)
                 pr.evaluate("""() => { try { localStorage.setItem('flow-mic-explained', '1'); } catch (e) {} window.__recOpts = []; const R = window.MediaRecorder;
                   window.MediaRecorder = class extends R { constructor(st, o) { super(st, o); window.__recOpts.push(o || {}); } }; }""")
@@ -4398,7 +4429,7 @@ def listen_speak_run(pw):
                 check(dev, '能力测评 口语: the 75-second answer is recorded at 48 kb/s (an iPhone would make 1.7 MB at its own rate)', any(o.get('audioBitsPerSecond') == 48000 for o in opts), opts)
                 pr.wait_for_selector('#view .ab-list', timeout=10000)
                 pr.close()
-            check(dev, 'no script errors', not errors, errors[:3])
+            check(dev, 'no script errors', not errors, {'count': len(errors)})
             ctx.close()
         walk_check(browser)
         ielts_home_check(browser)
@@ -4408,7 +4439,7 @@ def listen_speak_run(pw):
         ielts_write_check(browser)
         walk_tablet_check(browser)
     finally:
-        browser.close()
+        _listen_cleanup(browser.close)
 
 
 def class_run(pw):
@@ -9923,9 +9954,12 @@ def main():
                 listen_speak_run(pw)
             except ImportListenFailure as exc:
                 check('listen-speak', 'run finished', False, str(exc))
-            except Exception:
-                print(traceback.format_exc())
-                check('listen-speak', 'run finished', False, traceback.format_exc()[-600:])
+            except Exception as exc:
+                from playwright.sync_api import TimeoutError as BrowserTimeout, Error as BrowserError
+                kind = 'timeout' if isinstance(exc, BrowserTimeout) else 'browser' if isinstance(exc, BrowserError) else 'assertion' if isinstance(exc, AssertionError) else 'other'
+                line = next((n for frame, n in reversed(list(traceback.walk_tb(exc.__traceback__)))
+                             if frame.f_code.co_filename == __file__), 0)
+                check('listen-speak', 'run finished', False, f'stage=outer error={kind} line={line}')
         if not ONLY or 'home-app' in ONLY:
             try:
                 home_app_run(pw)
