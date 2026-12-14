@@ -237,6 +237,22 @@
   function ieltsOn() { return !!(S.home && S.home.session && S.home.session.ielts); }
   // 导入文件 (B4, 2026-12-15): subtitle files (later PDFs) read in the browser into the paste box; 内测版 only
   function importFilesOn() { return !!(S.home && S.home.session && S.home.session.import_files); }
+  // 内置题选项的显示顺序 (B4, 5.11, 2026-12-15): the built-in reading questions had the answer at B far more often than
+  // chance, so each question shows its options in an order fixed by its key (the text's id and the question's number):
+  // the same every time and on every device, different from question to question. Only the screen changes: the
+  // buttons still send the option's own number (data-o / data-bf), so answers and the records kept are as before.
+  function optionOrder(key, n) {
+    let h = 2166136261;
+    const s = String(key);
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(i);
+    for (let i = n - 1; i > 0; i--) {
+      h = (Math.imul(h ^ (h >>> 15), 2246822507) + 0x6D2B79F5) >>> 0;
+      const j = h % (i + 1), t = out[i]; out[i] = out[j]; out[j] = t;
+    }
+    return out;
+  }
   function hasProfile() { return S.user ? !!(S.home && S.home.profile) : !!(S.guest && S.guest.level); }
   // goal: 今日 also ranks a guest's texts by the main 学习目的 kept on the device (the server only ranks by it, stores nothing)
   function guestQuery(first, goal) {
