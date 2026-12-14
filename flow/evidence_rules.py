@@ -41,6 +41,11 @@ SURFACE_DEFAULT = {
 # up is a cue; 中文导读, 中文辅助 and AI 讲解 are a translation or an explanation.
 HELP_LEVEL = {'hint': 1, 'lookup': 1, 'zh': 2, 'explain': 2}
 
+# Surfaces where help can be opened before answering (G1 2026-12-15, SUP-04 and 15–18): a page that reports nothing
+# there (an older page) may have used it, so the level is unknown; only a page that says 0 gives 0. Where nothing can be
+# opened (a point's page, the rounds, the exam), a silent page still gets the surface's default.
+OPTIONAL_HELP = {'check', 'listen', 'spell', 'task'}
+
 # False until the owner decides: assisted keeps the old meaning and the page's states do not move.
 ASSISTED_FROM_SUPPORT = False
 
@@ -48,10 +53,10 @@ ASSISTED_FROM_SUPPORT = False
 def support_level(surface, client=None, server_events=()):
     """The help an answer had: the most of the surface's default, what the server itself recorded, and what the page
     reported (a page can only raise it). Where the surface's default is not known, a page's 0 is not taken: None
-    (unknown); its 1 or more is."""
+    (unknown); its 1 or more is. Where help is optional and the page said nothing, the same."""
     default = SURFACE_DEFAULT.get(surface)
     seen = [x for x in server_events if x is not None]
-    if default is None:
+    if default is None or (client is None and surface in OPTIONAL_HELP):
         known = [x for x in seen + ([client] if client else []) if x and x >= 1]
         return max(known) if known else None
     return max([default] + seen + ([client] if client is not None else []))

@@ -252,7 +252,7 @@ class NextServiceTests(unittest.TestCase):
         with patch.object(nx, 'phase1', return_value=False):
             nx.check(self.c, 1, dict({'pack': other, 'index': 0, 'choice': oq[0]['answer']}, **bodies[3]))
         got = {r['source']: (r['support'], r['assisted']) for r in self.c.execute("SELECT source, support, assisted FROM learning_events WHERE user_id=1 AND kind='next-check'")}
-        self.assertEqual([got[f"next:{pid}:q{i}"] for i in range(3)], [(0, None), (0, 0), (1, 1)])  # an older page: level 0 (G1 SUP-04), assisted unknown
+        self.assertEqual([got[f"next:{pid}:q{i}"] for i in range(3)], [(None, None), (0, 0), (1, 1)])  # an older page: unknown in both (G1 SUP-04)
         self.assertEqual(got[f"next:{other}:q0"], (None, 1))  # 正式版: no level kept, assisted as before
 
     def test_check_round_out_of_order_replay_and_retake(self):
