@@ -107,7 +107,7 @@
       },
       {
        "id": "p2",
-       "scene_zh": "朋友一口气讲完周末的出行安排，换乘有好几次，你想慢慢理一下。",
+       "scene_zh": "朋友一口气讲完周末的出行安排，换乘有好几次，这条路线你是第一次听。",
        "other_en": "So we take the bus, then the ferry, then walk to the hostel.",
        "goal_zh": "说明你需要一点时间理清，并请对方再说一遍换乘顺序",
        "goal_outcome_zh": "对方把路线重新讲过，你理顺了换乘顺序",
@@ -120,7 +120,7 @@
       },
       {
        "id": "p3",
-       "scene_zh": "导师在视频会上讲完一个新的研究思路，马上问你的想法，你还在琢磨。",
+       "scene_zh": "导师在视频会上讲完一个新的研究思路，刚讲完就问你的想法。",
        "other_en": "So, what do you think?",
        "goal_zh": "说明你还在消化，然后说出第一个想法或问题",
        "goal_outcome_zh": "对方等你理清思路，你再给出看法",
@@ -225,7 +225,7 @@
       },
       {
        "id": "p2",
-       "scene_zh": "面试进行到一半，面试官问你最大的缺点是什么，这个问题你事先完全没想过。",
+       "scene_zh": "面试进行到一半，面试官问了一个你准备的材料里没有的问题：你最大的缺点是什么。",
        "other_en": "What would you say is your biggest weakness?",
        "goal_zh": "承认有点突然，争取几秒钟，然后开始回答",
        "goal_outcome_zh": "稳住场面，接着给出一个完整的回答",
@@ -323,7 +323,7 @@
       },
       {
        "id": "p3",
-       "scene_zh": "家庭群里，亲戚问你明年的打算，你想换个时间再聊。",
+       "scene_zh": "家庭群里，亲戚问你明年的打算，这件事你还没和家人商量过。",
        "other_en": "So what are your plans for next year?",
        "goal_zh": "礼貌地提议之后再聊",
        "goal_outcome_zh": "话题换掉，约个别的时间聊",
@@ -383,7 +383,7 @@
       },
       {
        "id": "p3",
-       "scene_zh": "朋友问你们旅行第二天去哪儿，你想到了再说。",
+       "scene_zh": "朋友问你们旅行第二天去哪儿，第二天的天气和大家的体力都还说不准。",
        "other_en": "What are we doing on the second day?",
        "goal_zh": "说明到时候看情况",
        "goal_outcome_zh": "第二天的安排留到当天再定",

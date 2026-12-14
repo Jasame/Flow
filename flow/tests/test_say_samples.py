@@ -65,6 +65,8 @@ class SaySampleTests(unittest.TestCase):
     GIVEAWAY = ('不急', '一点时间', '再说一遍', '重复', '没听清', '没意识到', '没准备好', '突然', '放一放', '看情况',
                 '不想谈', '马上回', '有空', '理解对方忙', '期限')
 
+    SCENE_GIVEAWAY = ('你想', '你还在', '再说', '再聊', '没想过', '慢慢理', '琢磨', '换个时间', '到时候')
+
     def test_retest_shows_the_outcome_not_the_words(self):
         for it in self.d['intents']:
             for s in it['senses']:
@@ -73,8 +75,9 @@ class SaySampleTests(unittest.TestCase):
                     o = p['goal_outcome_zh']
                     self.assertTrue(o and o != p['goal_zh'], (s['id'], p['id']))
                     self.assertFalse([w for w in self.GIVEAWAY if w in o], (s['id'], p['id'], o))
-                    if p.get('retest'):  # B2 12-15: the scene of a retest gives no words away either
-                        self.assertFalse([w for w in self.GIVEAWAY if w in p['scene_zh']], (s['id'], p['id'], p['scene_zh']))
+                    if p.get('retest'):  # B2 12-15: the scene of a retest gives no words away either, nor the learner's
+                        # intent or state (Q1 12-15: 「你想…」「你还在…」 say what the learner should come up with)
+                        self.assertFalse([w for w in self.GIVEAWAY + self.SCENE_GIVEAWAY if w in p['scene_zh']], (s['id'], p['id'], p['scene_zh']))
 
     def test_grading_fields(self):
         """Field names agreed with B2 and G1 (12-15): avoid kind, retest scenes, one not_target scene per intent,
