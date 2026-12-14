@@ -955,6 +955,8 @@
           routeTurn++;  // neither an outstanding response nor its error handler may replace the notice
           view.removeAttribute('data-busy');
           stopPageMedia();
+          // Manual shadow recording owns a separate stream. Cancel before the tab can be frozen.
+          view.dispatchEvent(new Event('studyinvalidated'));
           NATIVE.reset();  // discard pending native state before it can restore the player
           hideSelbar(); swipeOff();
           document.onselectionchange = null; document.onkeydown = null;

@@ -97,11 +97,13 @@
         clearInterval(timer);
         document.removeEventListener('visibilitychange', check);
         window.removeEventListener('pagehide', revoke);
+        view.removeEventListener('studyinvalidated', revoke);
         window.removeEventListener('hashchange', revoke);
       }
       const timer = setInterval(check, 200);  // also covers a session expiring without navigation
       document.addEventListener('visibilitychange', check);
       window.addEventListener('pagehide', revoke);
+      view.addEventListener('studyinvalidated', revoke);
       window.addEventListener('hashchange', revoke);
       return release;
     }
