@@ -1636,6 +1636,7 @@
       save(key, l.length ? l : null);
       if (before && before !== '[]' && JSON.stringify(this.list(owner)) === before) save(key, []);
       const ok = JSON.stringify(this.list(owner)) === JSON.stringify(l);
+      if (typeof pendingShow === 'function') { try { pendingShow(); } catch (e) { /* the count is a hint: never break the queue */ } }
       if (!ok && !inlineError) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
       return ok;
     },

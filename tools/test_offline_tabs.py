@@ -1,6 +1,7 @@
 """Two offline tabs, one real localStorage. Synthetic material responses only."""
 import unittest
 from test_learn_queue import SRC, section, browser_session
+from test_pending_hint import PendingHint  # noqa: F401 (runs here too: CI calls this file)
 
 SCRIPT = """
 const S={user:{id:7}}, MAT={}, OUTBOX={}, notices=[], posted=[];
