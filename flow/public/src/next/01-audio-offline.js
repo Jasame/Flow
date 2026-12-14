@@ -1295,7 +1295,10 @@
       if (!batch.lookup || (batch.retry && !batch.done && !hit)) {
         batch.retry = false;
         const lookup = batch.lookup = SV.have(r.texts, r);
-        lookup.then(() => { if (batch.lookup === lookup) batch.done = true; });
+        lookup.then(() => {
+          if (batch.lookup === lookup) batch.done = true;
+          else if (batch.checkHit) batch.checkHit();
+        });
       }
       if (batch.done || hit) { this.sentence(tok); return; }
       if (r.state !== 'waiting') { r.state = 'waiting'; r.note = ''; this.emit(); }
@@ -1310,6 +1313,12 @@
         this.held();
         r.note = zhEn('朗读准备超时，点「继续」重试。', 'Audio preparation timed out. Tap Resume to retry.');
         this.emit();
+      };
+      // A timed-out query may fill the cache while its retry is still waiting.
+      // Only the current attempt can consume that hit, through its own token checks.
+      batch.checkHit = () => {
+        const current = SV.urls.get(SV.key(r.texts[i], r));
+        if (current && !SV.pending.has(current)) ready(false);
       };
       r.timer = setTimeout(() => ready(true), 5000);
       batch.lookup.then(() => ready(false));

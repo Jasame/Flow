@@ -657,3 +657,25 @@ test('a stopped batch cannot start a new run; an explicit resume can reuse its v
   assert.deepEqual(f.played, [privateUrl, publicUrl]);
   assert.equal(f.calls.length, 2);
 });
+
+test('an active retry accepts a late verified hit from the same batch without replay', async () => {
+  for (const pause of [false, true]) {
+    const f = jumpFixture();
+    f.start(0);
+    await tick();
+    f.advance(5000);
+    f.player.resume();
+    await tick();
+    assert.equal(f.calls.length, 2);
+    if (pause) f.player.pause();
+    f.calls[0].batch([privateUrl, null]);
+    await tick();
+    const expected = pause ? [] : [privateUrl];
+    assert.deepEqual(f.played, expected);
+    f.calls[1].batch([privateUrl, publicUrl]);
+    await tick();
+    f.advance(5000);
+    assert.deepEqual(f.played, expected);
+    assert.equal(f.calls.length, 2);
+  }
+});
