@@ -57,8 +57,34 @@ class SaySampleTests(unittest.TestCase):
             for s in it['senses']:
                 for p in s['practice']:
                     self.assertEqual(p['target'], s['say'], (s['id'], p['id']))  # graded against say and also_ok
-                    for x in [p['goal_zh'], *p['success']]:
+                    for x in [p['scene_zh'], p['goal_zh'], p['goal_outcome_zh'], *p['success']]:
                         self.assertNotRegex(x, r'[A-Za-z]', (s['id'], p['id']))
+
+    # Words that turn a retest into a translation task: the retest shows the outcome to reach, never how to say it
+    # (G1 review B1). Kept by the editor: add the key words of every new sense here.
+    GIVEAWAY = ('不急', '一点时间', '再说一遍', '重复', '没听清', '没意识到', '没准备好', '突然', '放一放', '看情况',
+                '不想谈', '马上回', '有空', '理解对方忙', '期限')
+
+    def test_retest_shows_the_outcome_not_the_words(self):
+        for it in self.d['intents']:
+            for s in it['senses']:
+                self.assertGreaterEqual(len(s['practice']), 3, s['id'])  # one for the day, two or more for the retest
+                for p in s['practice']:
+                    o = p['goal_outcome_zh']
+                    self.assertTrue(o and o != p['goal_zh'], (s['id'], p['id']))
+                    self.assertFalse([w for w in self.GIVEAWAY if w in o], (s['id'], p['id'], o))
+
+    def test_each_line_belongs_to_one_sense(self):
+        """Within an intent a line names one sense only, so an answer that hits another sense's line is a sense_mismatch,
+        not a wrong answer (G1 review A2)."""
+        for it in self.d['intents']:
+            owner = {}
+            for s in it['senses']:
+                for line in [s['say'], *s['also_ok']]:
+                    key = re.sub(r'[^a-z ]', '', low(line).replace("n't", ' not')).split()
+                    key = ' '.join(key[1:] if key[:1] in (['sorry'], ['oh']) else key)
+                    self.assertNotIn(key, owner, (it['id'], s['id'], owner.get(key)))
+                    owner[key] = s['id']
 
     def test_every_line_has_a_recording(self):
         clips = self.d['clips']
