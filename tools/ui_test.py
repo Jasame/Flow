@@ -1301,7 +1301,12 @@ def run_device(pw, dev, opts):
     gp.goto(BASE + '/#/me'); settle(gp)
     gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000)
     tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
-    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level (登录 open, titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
+    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level; a device never signed in opens on 注册 (titled 注册语流, handoff 5.15)', tabs == ['注册*', '登录'] and gp.text_content('#sheetTitle') == '注册语流', tabs)
+    # a device that has signed in before (the mark refreshHome sets) opens on 登录
+    gp.evaluate("() => { document.querySelector('#sheet [data-close]').click(); localStorage.setItem('flow-signed-in', '1'); }"); gp.wait_for_timeout(300)
+    gp.click('#lg'); gp.wait_for_selector('#authForm [name=password]', timeout=4000)
+    tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
+    check(dev, 'sign-in: a device signed in before opens on 登录 (titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
     gp.click('#authForm [data-tab=code]'); gp.wait_for_selector('#authForm [name=email]', timeout=4000)
     way = gp.evaluate("() => ({title: document.getElementById('sheetTitle').textContent, on: (document.querySelector('#sheet [role=tab][aria-selected=true]') || {}).textContent, back: !!document.querySelector('#authForm [data-tab=pw]')})")
     check(dev, 'sign-in: 用邮箱验证码登录 is a choice inside 登录 (登录 still the open tab), with 用密码登录 to go back', way == {'title': '登录语流', 'on': '登录', 'back': True}, way)

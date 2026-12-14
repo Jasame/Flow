@@ -774,7 +774,7 @@
   // 退出登录 and 退出所有设备 ask first, and whether this device's learning settings go too (handoff 5.14: on a shared phone
   // the next person, signed out, saw the last one's 学习目标 and 水平). Unticked it is as before; ticked, clearStudyHere().
   function signOutSheet(all) {
-    const what = zhEn('学习目标和水平、每天多久、没登录时选的话题、口音和界面语言', 'your learning goal and level, minutes a day, and the topic, accent and language chosen while signed out')
+    const what = zhEn('学习目标和水平、每天多久、没登录时选的话题、口音和界面语言、这台设备登录过的记号（下次打开登录框停在「注册」）', 'your learning goal and level, minutes a day, the topic, accent and language chosen while signed out, and the mark that this device has signed in (the sign-in box opens on Sign up next time)')
       + (appNotifyHere() ? zhEn('，还有这台设备上 App 的复习提醒', ', and the app\'s review reminders on this device') : '');
     meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${all ? '退出所有设备？' : zhEn('退出登录？', 'Sign out?')}</h2>
       <p class="small">${all ? '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。' : zhEn('这台设备会退出登录。学习记录不会丢，重新登录就回来了。', 'This device will sign out. Your learning records stay; sign in again and they\'re back.')}</p>
@@ -795,7 +795,7 @@
   function clearStudyHere() {
     S.guest = null; S.placed = '';
     ['flow-next-guest', 'flow-next-lib-theme', 'flow-accent-guest', 'flow-lang-guest', 'flow-level-hint-later', 'flow-next-review-cache', 'flow-next-review-other',
-      'flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats'].forEach(k => save(k, null));
+      'flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats', 'flow-signed-in'].forEach(k => save(k, null));
     try { ['flow-next-review-cache', 'flow-next-review-other'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
     if (appNotifyHere()) {
       try { const n = FlowApp.notify; Promise.resolve(typeof n.off === 'function' ? n.off() : n.sync(null)).catch(() => { /* the app's own business */ }); }

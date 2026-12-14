@@ -71,6 +71,8 @@ class DraftClaim(unittest.TestCase):
               };
             }''')
         p.click('#wrGo')
+        p.click('.auth [data-tab=pw]')  # a device never signed in opens on 注册 (handoff 5.15): this learner has an account
+        p.wait_for_selector('.auth [role=tab][data-tab=pw][aria-selected=true]')
         p.fill('input[name=username]', 'fixture')
         p.fill('input[name=password]', 'fixture-only')
         if fast_fill:
