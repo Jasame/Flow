@@ -249,7 +249,7 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .lk-sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--paper);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);display:grid;padding:4px 0;max-height:60vh;overflow:auto}
 @media (prefers-color-scheme:dark){.lk-sug{background:var(--sunk);box-shadow:0 10px 30px rgba(0,0,0,.6)}}  /* in the dark: a step lighter than the cards under it, a deep shadow, so its edge shows */
 .lk-opt,.lk-row{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px;align-items:baseline;padding:10px 14px;text-decoration:none;color:inherit;min-height:44px}
-.lk-opt span,.lk-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk-opt>span,.lk-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lk-list{display:grid;background:var(--paper);border-radius:12px}
 .lk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .lk-top{display:grid;gap:calc(8px*var(--d))}  /* the word, its picture or animation under it (51-lookup.js), its meaning */

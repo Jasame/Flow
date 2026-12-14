@@ -108,8 +108,17 @@ def brief(entry):
     return vs.brief_meaning((entry or {}).get('meaning', ''), 2)
 
 
+def _row(w, entry):
+    """One word offered: its short Chinese meaning, and the first line of the English one (单词释义 picks what shows)."""
+    out = {'word': w, 'brief': brief(entry)}
+    nx.add_english(out, w)
+    if 'meaning_en' in out:
+        out['meaning_en'] = out['meaning_en'].split('\n')[0]
+    return out
+
+
 def suggest(q, limit=SUGGEST):
-    """Words that start with what is typed, the most common first: [{word, brief}]."""
+    """Words that start with what is typed, the most common first: [{word, brief, meaning_en?, meaning_en_ai?}]."""
     q = norm(q)
     if not q or not ENGLISH.fullmatch(q):
         return []
@@ -120,7 +129,7 @@ def suggest(q, limit=SUGGEST):
         found.append(words[i])
         i += 1
     found.sort(key=lambda w: (w != q, d[w].get('rank') or 99999))
-    return [{'word': w, 'brief': brief(d[w])} for w in found[:limit]]
+    return [_row(w, d[w]) for w in found[:limit]]
 
 
 def _distance(a, b, most=2):
@@ -154,7 +163,7 @@ def near(q, limit=NEAR):
             if k <= 2:
                 hits.append((k, d[w].get('rank') or 99999, w))
     hits.sort()
-    return [{'word': w, 'brief': brief(d[w])} for _, _, w in hits[:limit]]
+    return [_row(w, d[w]) for _, _, w in hits[:limit]]
 
 
 def by_meaning(q, limit=ZH_HITS):
