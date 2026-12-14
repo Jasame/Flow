@@ -49,7 +49,8 @@
     const t = a.voice;
     const voice = !t.enabled ? zhEn('朗读未开启', 'Voice off') : t.site_full || a.paused || a.stopped === 'day_full'
       ? zhEn('朗读暂不可用', 'Voice unavailable')
-      : zhEn('朗读剩 ' + t.remaining + ' 字符', t.remaining + ' voice characters left');
+      : t.limit === 0 ? zhEn('未分配每日朗读额度', 'No daily voice allowance')
+      : zhEn('朗读剩 ' + t.remaining + ' 字符', t.remaining + (t.remaining === 1 ? ' voice character left' : ' voice characters left'));
     return base + ' · ' + voice;
   }
   function voiceUsageStatus(a) {
@@ -58,7 +59,9 @@
       : a.paused ? zhEn('账号已暂停使用 AI', 'AI is paused on this account')
       : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，北京时间 08:00 恢复', 'Site AI budget reached until 08:00 Beijing time')
       : t.site_full ? zhEn('全站朗读额度已用完', 'Site voice allowance used up')
+      : t.limit === 0 ? zhEn('此账号未分配每日朗读额度', 'No daily voice allowance for this account')
       : !t.remaining ? zhEn('个人朗读额度已用完', 'Personal voice allowance used up')
+      : t.import_limit === 0 ? zhEn('此账号未分配每日导入朗读额度', 'No daily import allowance for this account')
       : t.imports_busy ? zhEn('全站今天暂停生成导入文章的朗读', 'New audio for imports is on hold across the site today')
       : !t.import_remaining ? zhEn('导入朗读额度已用完', 'Import allowance used up') : '';
   }
@@ -73,6 +76,7 @@
       ${status ? `<p class="small"><b>${status}</b></p>` : ''}
       ${row(zhEn('个人总量', 'Personal total'), t.remaining, t.limit)}
       ${row(zhEn('其中：导入额度', 'Import allowance'), t.import_remaining, Math.min(t.limit, t.import_limit))}
+      ${Number.isFinite(t.used) && Number.isFinite(t.import_used) ? `<p class="small">${zhEn('今日已用 ' + t.used + ' 字符，其中导入 ' + t.import_used + ' 字符', 'Used today: ' + t.used + ' · Imports: ' + t.import_used)}</p>` : ''}
       <p class="tiny muted">${zhEn('导入文章生成的朗读计入总量。全站暂停时，个人有余额也无法生成。汉字算 2 个字符，其他算 1 个。已有录音可继续听。', 'Audio for imports counts toward your total. A site-wide pause applies even if you have characters left. Chinese characters count as two, others as one. Existing recordings still play.')}</p>
       <p class="tiny muted">${window.FlowApp ? zhEn('额度不足时，设备支持的话会改用系统朗读。', 'When the allowance runs out, system speech is used if available.') : zhEn('额度不足时，浏览器有可用语音才能在本机朗读新句子。', 'When the allowance runs out, your browser can read new sentences if a local voice is available.')}</p>
     </section>`;
