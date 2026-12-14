@@ -12,7 +12,7 @@ function part(file, start, stop) {
 }
 function fixture(storage) {
   const e = {
-    S: { user: { id: 1 }, csrf: 'fixture' }, navigator: { onLine: true }, notices: [], zhEn: s => s, MAT: {},
+    S: { user: { id: 1 }, csrf: 'fixture' }, uiLang: () => 'zh', navigator: { onLine: true }, notices: [], zhEn: s => s, MAT: {},
     toast: s => e.notices.push(s), refreshHome: async () => {}, request: async () => ({ j: { ok: true } }),
     OFF: { clear() {} }, draftClearAll() {}, walkForget() {}, closeSheet() {}, accountChanged() {}, route() {},
     localStorage: storage || {
@@ -21,6 +21,7 @@ function fixture(storage) {
   };
   vm.runInNewContext([
     part('00-head', 'function localKey', 'function rid('),
+    part('00-head', 'function rid(', '// .up:'),  // the request ids api() lets go of once answered
     part('00-head', 'async function api(', 'const ICON ='),
     part('01-audio-offline', 'const OUTBOX =', '// sent when the phone'),
     part('05-data', 'const DATA =', '// ---- preloading'),
