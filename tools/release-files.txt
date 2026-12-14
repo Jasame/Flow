@@ -363,6 +363,7 @@ flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
 flow/tests/test_access_check.py
 flow/tests/test_account_data.py
+flow/tests/test_account_ids.py
 flow/tests/test_account_switch.py
 flow/tests/test_account_tables.py
 flow/tests/test_adaptive.py
