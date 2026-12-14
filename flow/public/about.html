@@ -6,10 +6,10 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231f9d55'/%3E%3Cpath d='M7 20v-6m6 10V8m6 14V11m6 7v-4' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#fbfaf6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101412" media="(prefers-color-scheme: dark)">
-<meta name="description" content="语流 Flow：给中国学习者的英语学习网站。每天一篇分级短文，听、读、理解、用出来；生词点一下就懂，单词按遗忘曲线复习，17 本词书从中考到 GRE。打开浏览器就能学。">
+<meta name="description" content="语流 Flow 是可自托管的开源英语学习应用。用分级短文或自己的英文材料练精听、跟读、阅读和写作，结合配图词卡与间隔复习。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="认识语流 Flow · 每天一篇短文，把英语用起来">
-<meta property="og:description" content="听、读、理解、用出来，一篇十几分钟。生词点一下就懂，单词按遗忘曲线复习，不用下载 App。">
+<meta property="og:description" content="选一篇短文，或导入自己的英文稿。听原句、查生词、练跟读，再用自己的话说一遍。">
 <meta property="og:image" content="https://flowlang.cn/about/share.jpg">
 <link rel="canonical" href="https://flowlang.cn/about">
 <title>认识语流 Flow · 每天一篇短文，把英语用起来</title>
@@ -55,12 +55,12 @@
   <div class="glow g2" aria-hidden="true"></div>
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="kicker rv">给中国学习者的英语学习网站</p>
+      <p class="kicker rv">给中国学习者的开源英语学习应用</p>
       <h1 id="heroTitle" class="display">
         <span class="ln"><span class="w">每天一篇短文，</span></span>
         <span class="ln"><span class="w">把英语<em class="ink">用起来</em>。</span></span>
       </h1>
-      <p class="lede rv" data-d="2">听一遍、读一遍、答几道题，再用自己的话说出来、写出来。生词点一下就懂，单词按遗忘曲线复习，一篇十几分钟。</p>
+      <p class="lede rv" data-d="2">选一篇分级短文，或导入自己的英文稿。逐句听、跟着读，答几道题，再用自己的话说一遍。想记住的词，留到下次结合配图和原句复习。</p>
       <div class="cta-row rv" data-d="3">
         <a class="btn primary big" href="/" data-tap="about-start">免费开始学<span class="arr" aria-hidden="true">→</span></a>
         <a class="btn ghost big hero-dl" href="#download" data-dl-go data-tap="about-hero-download"><svg class="hd-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span class="hd-t">下载 App</span></a>
@@ -741,15 +741,17 @@
       <h2 id="faqTitle" class="title">开始之前，你可能想问</h2>
     </header>
     <div class="qa-list">
-      <details class="qa rv"><summary>要花钱吗？</summary><div class="qa-a"><p>注册免费，现在所有功能都可以免费用。AI 功能每个账号每天有次数上限，用完第二天恢复。</p></div></details>
+      <details class="qa rv"><summary>要花钱吗？</summary><div class="qa-a"><p>注册免费。AI 请求按次数计算，AI 朗读按字符计算。登录后可在「我的 → 设置 → AI 用量」查看剩余额度和全站状态。</p></div></details>
       <details class="qa rv"><summary>不注册能用吗？</summary><div class="qa-a"><p>能。不登录可以听、读、做理解题，也能做词汇量测试和语法起点小测。保存进度、收藏、背单词、AI 批改和能力雷达需要注册一个账号。</p></div></details>
       <details class="qa rv"><summary>要下载 App 吗？</summary><div class="qa-a"><p>不用。手机、平板、电脑用浏览器打开 flowlang.cn 就能学，iPhone 推荐 Safari，安卓和电脑推荐 Chrome 或 Edge。想像 App 一样打开，可以添加到手机桌面。安卓、Windows 和 Mac 的 App 在上面「在哪儿都能学」那一节下载（还没开放的写着「即将开放」）；iPhone 和 iPad 的 App 还在开发。</p></div></details>
       <details class="qa rv"><summary>我该从哪个难度开始？</summary><div class="qa-a"><p>第一次打开，语流会问你 4 个小问题，不到一分钟；拿不准的话做 16 题的语法小测，或者 3 分钟的词汇量测试。之后随时可以改，读文章时也能切到 AI 改写的「适合我的版本」。</p></div></details>
+      <details class="qa rv"><summary>能用自己的文章练习吗？</summary><div class="qa-a"><p>可以。登录后导入英文正文，点「保存并开始学」。想检查自己是否读懂，可以在文章列表里点「出题和挑表达」。</p></div></details>
+      <details class="qa rv"><summary>为什么导入文章的朗读声音变了？</summary><div class="qa-a"><p>新生成的朗读会同时使用导入文章的额度和个人朗读总量。额度不够读下一句，或全站暂停生成时，语流会尝试用浏览器或系统自带的声音朗读。可用声音因设备而异。</p></div></details>
       <details class="qa rv"><summary>没网的时候能学吗？</summary><div class="qa-a"><p>能。复习单词，以及已经「存到本机」的材料（听、读、做理解题），没网也能学，联网后自动同步。「用出来」要用 AI，需要联网。</p></div></details>
       <details class="qa rv"><summary>在微信里能用吗？</summary><div class="qa-a"><p>能直接打开学，全文朗读、单词发音和例句都能听。一部分声音用的是浏览器自带的朗读（比如 AI 的回复和口语情景），安卓手机的微信里没有这个功能；在微信里也不能放到桌面。按页面提示点右上角「···」，选「在浏览器打开」就都有了。</p></div></details>
       <details class="qa rv"><summary>换了手机或电脑，进度还在吗？</summary><div class="qa-a"><p>在。进度保存在你的账号里，用同一个账号登录就行。</p></div></details>
       <details class="qa rv"><summary>能把单词导到 Excel 或 Anki 吗？</summary><div class="qa-a"><p>能。到「我的」→「导出我的数据」，选「单词本 · Excel 表格」或「单词本 · 导入 Anki」。</p></div></details>
-      <details class="qa rv"><summary>材料的内容准确吗？</summary><div class="qa-a"><p>每篇材料标题下都写着来源。精选材料由 Flow 编辑部按写作规范原创，只写常识，每道理解题的答案都能在原文里找到；今日一读是原创短文，不写新闻和真实人物，没有人逐篇读过。</p></div></details>
+      <details class="qa rv"><summary>材料的内容准确吗？</summary><div class="qa-a"><p>文章标题下会标明来源。精选材料和练习题有 AI 参与编写，可能出错。遇到疑问，可以对照原文，或通过「问题反馈」告诉我们。</p></div></details>
     </div>
     <p class="faq-more rv">还有问题？<a href="/#/guide">操作指南</a>把每个页面都讲到了，也可以<a href="/guide.pdf">下载 PDF</a>。</p>
   </div>
@@ -778,9 +780,9 @@
       <span>语流 Flow</span>
     </a>
     <nav class="foot-nav" aria-label="更多">
-      <a href="/">开始学</a><a href="/#/guide">操作指南</a><a href="/guide.pdf">PDF 版指南</a><a href="/survey">匿名问卷</a><a href="/#/feedback">问题反馈</a><a href="/#/guide/privacy">隐私说明</a>
+      <a href="/">开始学</a><a href="/#/guide">操作指南</a><a href="/guide.pdf">PDF 版指南</a><a href="/survey">匿名问卷</a><a href="/#/feedback">问题反馈</a><a href="/#/guide/privacy">隐私说明</a><a href="https://github.com/Jasame/Flow" rel="noreferrer">GitHub 源码</a>
     </nav>
-    <p class="foot-note">文章由 Flow 编辑部原创。专四、专八词书按大纲词汇量自编，不是官方词表；考试练习为原创练习题，不是真题。</p>
+    <p class="foot-note">精选文章由 AI 辅助创作，导入的文章由用户提供。专四、专八词书按大纲词汇量自编，不是官方词表；考试练习为原创练习题，不是真题。</p>
   </div>
 </footer>
 </body>

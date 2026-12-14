@@ -11,7 +11,7 @@
 
 ## 本地检查
 
-推送之前只跑改到的部分，全套交给 CI。CI 每个 Pull Request 都会把网站测试分 2 份、页面测试分 5 份同时跑，大约 6 分钟跑完。具体哪种改动跑哪些测试，见 [tools/README.md 的「推之前跑哪些测试」](tools/README.md)。
+推送之前只跑改到的部分，全套交给 CI。CI 按改动范围选择检查。完整测试包括 2 组网站测试和 6 组页面测试，耗时随运行环境和排队情况变化。具体哪种改动跑哪些测试，见 [tools/README.md 的「推之前跑哪些测试」](tools/README.md)。
 
 ```bash
 python3 tools/run_tests.py --changed          # 这个分支改到的模块对应的网站测试
