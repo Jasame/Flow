@@ -108,7 +108,7 @@ ERRORS = {
     'AI 服务暂时繁忙，请稍后重试或先练习内置材料。': 'The AI is busy for the moment. Try again later, or practice with the built-in texts.',
     # chat_service.reserve: the day's AI use is full (the site's, or this account's; a paused account is below)
     '今天的 AI 用量已满，北京时间早上 {n} 点恢复。': "Today's AI use is full. It comes back at {1} a.m. Beijing time.",
-    '本站今日 AI 调用额度已用完，请明天再来。': "The site's AI use for today is full. Please come back tomorrow.",
+    '本站今日 AI 调用额度已用完，北京时间早上 8 点重置。': "The site's AI use for today is full. It starts again at 8:00 Beijing time.",
     '你今天的 {n} 次 AI 调用已用完，北京时间早上 {n} 点重置。': 'You have used your {1} AI {1|call|calls} for today. The limit resets at {2} a.m. Beijing time.',
     # next_service.py: settings kept with the account
     '没有这个主题色': 'No such accent color',
@@ -394,11 +394,13 @@ ERRORS = {
     '这段文字不在这篇文章里': 'This passage is not in this text',
     '这段文字不能朗读': 'This passage cannot be read aloud',
     '登录后可以用 AI 朗读': 'Sign in to use the AI voice',
-    '今天导入文章的 AI 朗读用完了，明天再试；先用浏览器的声音': "Today's AI voice for your own texts is used up. Try again tomorrow; using the browser's voice for now",
+    '今天导入文章的 AI 朗读用完了，北京时间 00:00 重置；先用浏览器的声音': "Today's AI voice for your own texts is used up. It resets at midnight Beijing time; using the browser's voice for now",
     '今天的 AI 用量已满，北京时间早上 8 点恢复；先用浏览器的声音': "Today's AI use is full. It comes back at 8 a.m. Beijing time; using the browser's voice for now",
     '你的 AI 功能暂停中，先用浏览器的声音': "Your AI features are paused. Using the browser's voice for now",
-    '今天用 AI 朗读的人多，导入的文章先用浏览器的声音': "Many people are using the AI voice today. Your own texts use the browser's voice for now",
+    '今天用 AI 朗读的人多，导入的文章先用浏览器的声音，北京时间 00:00 重置': "Many people are using the AI voice today. Your own texts use the browser's voice for now. It resets at midnight Beijing time",
     '今天的 AI 朗读用完了，先用浏览器的声音': "Today's AI voice is used up. Using the browser's voice for now",
+    '全站今天的 AI 朗读额度不足，北京时间 00:00 重置；先用浏览器的声音': "Today's AI voice for the whole site is used up. It resets at midnight Beijing time; using the browser's voice for now",
+    '你今天的 AI 朗读额度不够读这句，北京时间 00:00 重置；先用浏览器的声音': "Your AI voice for today is not enough for this sentence. It resets at midnight Beijing time; using the browser's voice for now",
     'AI 朗读暂时不能用，先用浏览器的声音': "The AI voice is not available right now. Using the browser's voice for now",
     'AI 朗读暂时没有生成出来': 'The AI voice could not be made this time',
     # two_lines.py
@@ -411,7 +413,7 @@ ERRORS = {
     '请输入英文单词或词组': 'Enter an English word or phrase',
     '词典里有这个词': 'This word is already in the dictionary',
     'AI 暂未开启': 'AI is currently unavailable',
-    '今天的 AI 解释次数用完了，明天再试': 'The daily limit for AI explanations has been reached. Try again tomorrow',
+    '今天的 AI 解释次数用完了，北京时间 00:00 重置': 'The daily limit for AI explanations has been reached. It resets at midnight Beijing time',
     'AI 这会儿解释不了，稍后再试': 'AI could not explain this right now. Try again later',
     'AI 这次的解释没通过检查，没有显示': 'The AI explanation did not pass our checks, so we have hidden it',
     '没有这条解释': 'Explanation not found',

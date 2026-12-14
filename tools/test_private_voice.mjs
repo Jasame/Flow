@@ -519,7 +519,21 @@ test('an unavailable browser voice pauses without announcing playback or exhaust
     assert.equal(f.player.r.state, 'paused');
     assert.match(f.player.r.note, english ? /site import voice credit for this sentence/ : /全站导入朗读余额不够读这句/);
     assert.match(f.player.r.note, english ? /Browser speech unavailable/ : /此浏览器无法朗读/);
+    assert.match(f.player.r.note, english ? /Resets at midnight Beijing time/ : /北京时间 00:00 重置/);  // when it comes back (A0 12-15)
     assert.deepEqual(f.played, []);
+  }
+});
+
+test('a voice quota line says when it resets, and what the app does: HarmonyOS pauses, the others use the phone voice', () => {
+  for (const [platform, says] of [['ios', /设备支持时改用系统朗读/], ['android', /设备支持时改用系统朗读/], ['harmony', /先暂停，点「继续」再试/]]) {
+    const f = waitFixture('long', true);
+    Object.assign(f.env, { window: { FlowApp: { platform } }, SYS_VOICE: () => 'browser', toast() {}, noteIssue() {}, zhEn: zh => zh });
+    for (const code of ['cap', 'site_cap', 'import_cap', 'busy']) {
+      const line = vm.runInContext('SV', f.ctx || f.env).why({ code });
+      assert.match(line, /北京时间 00:00 重置/, code);
+      assert.match(line, says, platform + ' ' + code);
+      if (platform === 'harmony') assert.doesNotMatch(line, /系统朗读|浏览器/);
+    }
   }
 });
 

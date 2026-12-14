@@ -358,7 +358,7 @@ def explain(c, uid, data, now=None):
     caps = console_ops.lookup_limits()
     if mine >= caps['lookup_user'] or site >= caps['lookup_site']:
         c.rollback()
-        return {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}, 429
+        return {'error': '今天的 AI 解释次数用完了，北京时间 00:00 重置', 'code': 'lookup_day'}, 429
     problem, charged_day = reserve_with_day(c, uid, TASK)
     if problem:
         c.rollback()
@@ -545,7 +545,7 @@ def sense(c, uid, data, now=None):
     caps = console_ops.lookup_limits()
     if mine >= caps['sense_user'] or site >= caps['sense_site']:
         c.rollback()
-        return {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}, 429
+        return {'error': '今天的 AI 解释次数用完了，北京时间 00:00 重置', 'code': 'lookup_day'}, 429
     problem, charged_day = reserve_with_day(c, uid, SENSE_TASK)
     if problem:
         c.rollback()

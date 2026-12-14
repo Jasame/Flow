@@ -217,7 +217,8 @@
       const code = (e && e.code) || 'other';
       this.lines = this.lines || {};
       const v = SYS_VOICE();
-      const fallback = window.FlowApp ? zhEn('设备支持时改用系统朗读', 'Using system speech if available') : TTS.ok === false
+      const fallback = window.FlowApp ? window.FlowApp.platform === 'harmony' ? zhEn('先暂停，点「继续」再试', 'Paused. Tap Continue to try again')
+        : zhEn('设备支持时改用系统朗读', 'Using system speech if available') : TTS.ok === false
         ? zhEn('此浏览器无法朗读，请换浏览器或直接阅读', 'Browser speech unavailable. Try another browser or read the text.')
         : zhEn('尝试用浏览器朗读', 'Trying browser speech');
       // Voice availability can change after the first attempt. Cache only the latest displayed copy.
@@ -234,10 +235,10 @@
       }[code];
       const line = unavailable && !['cap', 'site_cap', 'import_cap', 'busy'].includes(code)
         ? (blocked ? blocked + ' · ' : '') + fallback : {
-        cap: zhEn('个人朗读余额不够读这句', 'Not enough personal voice credit for this sentence') + ' · ' + fallback,
-        site_cap: zhEn('全站朗读余额不够读这句', 'Not enough site voice credit for this sentence') + ' · ' + fallback,
-        import_cap: zhEn('导入朗读余额不够读这句', 'Not enough import voice credit for this sentence') + ' · ' + fallback,
-        busy: zhEn('全站导入朗读余额不够读这句', 'Not enough site import voice credit for this sentence') + ' · ' + fallback,
+        cap: zhEn('个人朗读余额不够读这句，北京时间 00:00 重置', 'Not enough personal voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
+        site_cap: zhEn('全站朗读余额不够读这句，北京时间 00:00 重置', 'Not enough site voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
+        import_cap: zhEn('导入朗读余额不够读这句，北京时间 00:00 重置', 'Not enough import voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
+        busy: zhEn('全站导入朗读余额不够读这句，北京时间 00:00 重置', 'Not enough site import voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
         offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
         guest: `登录后能听 AI 朗读（自然人声），现在先用${v}`, off: `AI 朗读（自然人声）暂时没开，先用${v}`,
         ai_day_full: `今天的 AI 用量已满，北京时间早上 8 点恢复；新的句子先用${v}，已经生成过的照常放`,
