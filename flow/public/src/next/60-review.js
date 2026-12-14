@@ -66,7 +66,8 @@
     // Keep the layout hooks in sync when a picture is removed or restored (Safari 15.0).
     const illustrated = !!card.querySelector('.wpic');
     card.classList.toggle('illustrated', illustrated);
-    view.querySelector('.rhead')?.classList.toggle('illustrated', illustrated);
+    const header = view.querySelector('.rhead');
+    if (header) header.classList.toggle('illustrated', illustrated);
     const pair = picturePair.matches && illustrated;
     const split = TABLET_WIDE.matches || pair;
     if (split && !sp) {

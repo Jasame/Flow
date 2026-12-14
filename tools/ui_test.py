@@ -6425,7 +6425,10 @@ def review_side_run(pw):
               const d = box('.def-en'), i = box('.wpic-box'), a = box('.ractions .choice');
               return [testPic === document.querySelector('.wpic-hi') && testPic.naturalWidth > 0,
                 d.left >= 0 && d.right <= innerWidth + 1, i.bottom <= a.top + 1, a.bottom <= innerHeight + 1,
-                innerWidth >= 520 ? d.right <= i.left : d.top >= i.bottom,
+                // In shallow landscape the pronunciation sits beside the image and definitions span the next row.
+                innerWidth >= 480 && innerHeight <= 460
+                  ? d.top >= i.bottom && box('.review-term .ph').right <= i.left + 1
+                  : innerWidth >= 520 ? d.right <= i.left : d.top >= i.bottom,
                 document.documentElement.scrollWidth <= innerWidth]; }""")
             pg.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
             pg.wait_for_timeout(250)
