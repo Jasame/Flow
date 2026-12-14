@@ -63,6 +63,14 @@ class HistoryTests(unittest.TestCase):
         self.assertIn('<span data-ex>clear</span>', h); self.assertIn('<p class="z">问题</p>', h)
 
 
+class QuotedChineseTests(unittest.TestCase):
+    def test_english_that_quotes_chinese_is_marked_and_chinese_that_quotes_english_is_not(self):
+        texts = ['Here “打算” is better said with plan to.', '这里应该用 plan to，因为后面接动词', '用 a lot of 更自然', '—', '']
+        run = f'console.log(JSON.stringify({json.dumps(texts, ensure_ascii=False)}.map(exEn)));'
+        self.assertEqual(node('en', run), [True, False, False, False, False])
+        self.assertEqual(node('zh', run), [False] * 5)
+
+
 class LookupTests(unittest.TestCase):
     def sense(self, lang):
         stubs = ('const S = { user: 1 }, aiMark = () => "", needLogin = () => {}, toast = () => {};\n'

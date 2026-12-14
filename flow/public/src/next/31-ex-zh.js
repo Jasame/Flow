@@ -10,8 +10,9 @@
   const EXZH_SHOW = '<span lang="en">Show Chinese</span>&nbsp;·&nbsp;<span lang="zh-CN">看中文</span>';  // i18n: keep (both languages)
   const EXZH_HIDE = '<span lang="en">Hide Chinese</span>&nbsp;·&nbsp;<span lang="zh-CN">收起中文</span>';  // i18n: keep (both languages)
   // AI text whose language the page does not know (a kept record, a dialog's hint): marked only when it is English on an
-  // English page; a Chinese page, and Chinese kept from one, get plain text as before
-  const exEn = t => uiLang() === 'en' && /[A-Za-z]/.test(t) && !ZH_CHAR.test(t);
+  // English page; a Chinese page, and Chinese kept from one, get plain text as before. English may quote Chinese (a
+  // translation's explanation quotes the sentence): English is more English words than Chinese characters
+  const exEn = t => uiLang() === 'en' && (String(t).match(/[A-Za-z]+/g) || []).length > String(t).split(ZH_CHAR).length - 1;
   const exSpan = t => exEn(t) ? `<span data-ex>${esc(t)}</span>` : esc(t);
   // a dialog's 「提示：…」 line (#dlgHint), outside the chat's block: a block of its own, with what follows it
   const exHint = (hint, after = '') => exEn(hint) ? `<div data-ex-block><span>提示：<span data-ex>${esc(hint)}</span></span>${after}</div>` : esc('提示：' + hint) + after;
