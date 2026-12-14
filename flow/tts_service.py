@@ -730,7 +730,8 @@ def _daily_make(db, pid, missing):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 return  # the other site is making them
-            with db() as c:
+            # 热点 voice is work no learner asked for: in the costs as tts-prewarm, never in the learners' ¥10 stop (B7 12-15)
+            with db() as c, ai_routes.task('tts-prewarm'):
                 if ai_routes.over_budget(c):
                     return
                 left = cap('FLOW_TTS_PREWARM_CHARS') - _used(c, -1)
