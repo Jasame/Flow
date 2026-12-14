@@ -127,6 +127,7 @@
       if (st.mode === 'dictate') return dictateMode();
       const ls = lines();
       let nm = await narration(ls, true);  // changed when the speed moves to or from a slower recording
+      if (!pane.isConnected || !activeStudy()) return;
       const voices = (m.audio && m.audio.voices) || [];
       // The user's pick (语流 B9's design, 2026-11-25): 播放全文, 「AI 合成」, the speed and 👁 sit in the bar above the tabs
       // (MINI, docked), where the thumb is, and the text starts high on the first screen (B9's r36 audit F1: no row of tools
@@ -439,6 +440,7 @@
             stopAll(); swapping = true;
             let next = null;
             try { next = await narration(ls, true); } finally { swapping = false; }
+            if (!pane.isConnected || !activeStudy()) return;
             if (next && NAR.meta === next) { nm = next; PROG.set(PKEY, at); setBtn(); if (playing) readAll(at); return; }
             toast('慢速录音没取到，先用原来的');  // the recording before is still the one (NAR.load puts it back)
           }
@@ -664,6 +666,7 @@
       const scores = m._shScores || (m._shScores = {});
       const shScores = scores[version] || (scores[version] = {});
       const ls = lines(), nm = await narration(ls);
+      if (!pane.isConnected || !activeStudy()) return;
       // Every sentence keeps its ▶; the recording tools (the record key, 对比, AI 点评) show under the sentence being practised only,
       // so eleven rows of four buttons do not bury the text. A tap anywhere on a sentence makes it the one.
       pane.innerHTML = `${listenHead()}${m.variant ? `<p class="small"><b>${zhEn('跟读版本', 'Practice text')} · ${esc(edition)}</b></p>` : ''}
@@ -790,6 +793,7 @@
 
     async function dictateMode() {
       const ls = lines(), nm = await narration(ls);
+      if (!pane.isConnected || !activeStudy()) return;
       const score = m._dictScore || (m._dictScore = { got: 0, total: 0 });
       let i = Math.min(m._dictI || 0, ls.length - 1);
       const stop = () => { TTS.stop(); NAR.stop(); CLIP.stop(); };

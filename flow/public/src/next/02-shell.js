@@ -888,6 +888,7 @@
   // page starts without it
   function clearWide() { [...document.body.classList].filter(c => c.indexOf('wide-') === 0).forEach(c => document.body.classList.remove(c)); }
   function stopPageMedia() {
+    NAR.loading = null;  // Ignore a delayed timing response from the page being retired.
     LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide();
   }
   // Keep the same owner check alive after study() has rendered, including a BFCache return.
@@ -940,7 +941,6 @@
       else if (name === 'placement') { setNav('practice'); await placementView(); }
       else if (name === 'exam') { setNav('practice'); await (b ? examTypeView(a, decodeURIComponent(b)) : examView(a)); }
       else if (name === 'series') { setNav('today'); await seriesView(decodeURIComponent(a || '')); }
-      else if (name === 'walk') { setNav('practice'); await walkView(a || ''); }  // 随身听 (27-walk.js)
       else if (name === 'dictation') { setNav('practice'); await dictationView(a || '', b ? decodeURIComponent(b) : ''); }  // 听写三级 (52-dictation.js)
       else if (name === 'follow') { setNav('practice'); await followView(); }  // 跟读 (54-follow.js)
       else if (name === 'recite') { setNav('practice'); await reciteView(a || '', b || '', parts()[3] || ''); }  // 背稿 (53-recite.js)
@@ -951,11 +951,13 @@
       else if (name === 'growth') { setNav('me'); await growthView(a ? decodeURIComponent(a) : ''); }
       else if (name === 'two') { setNav('today'); await twoView(decodeURIComponent(a || '')); }  // 听两句、答一句 (26-two-lines.js)
       else if (name === 'mix') { setNav('practice'); await mixView(a === 'pair' || a === 'topic' || a === 'exam' || a === 'more' ? a : 'due', b ? decodeURIComponent(b) : ''); }
-      else if (name === 'm' && a) {
-        setNav('today');
+      else if ((name === 'm' && a) || name === 'walk') {
+        const walk = name === 'walk';
+        setNav(walk ? 'practice' : 'today');
         const owner = snapOwner();
         const activeStudy = (nextOwner = owner) => {
-          if (!activeRoute()) return false;
+          // walk/new normalizes the hash in place without creating a new route.
+          if (!activeRoute() && !(walk && turn === routeTurn && parts()[0] === 'walk')) return false;
           // A different tab can switch accounts without changing this page's user or hash.
           const snap = snapGet();
           if (nextOwner === owner && owner === snapOwner() && !snapInvalidated() && (!snap || !snap.owner || snap.owner === owner)) return true;
@@ -963,6 +965,7 @@
           routeTurn++;  // neither an outstanding response nor its error handler may replace the notice
           view.removeAttribute('data-busy');
           stopPageMedia();
+          if (walk) { WALK.invalidate(); walkWide(false); }
           // Manual shadow recording owns a separate stream. Cancel before the tab can be frozen.
           view.dispatchEvent(new Event('studyinvalidated'));
           NATIVE.reset();  // discard pending native state before it can restore the player
@@ -980,7 +983,8 @@
         };
         if (!activeStudy()) return;
         checkOpenStudy = activeStudy;
-        await study(decodeURIComponent(a), b || 'listen', sameMaterial, activeStudy);
+        if (walk) await walkView(a || '');
+        else await study(decodeURIComponent(a), b || 'listen', sameMaterial, activeStudy);
       }
       else if (name === 'graph') { setNav('practice'); await (a ? nodeView(decodeURIComponent(a)) : graphView()); }
       // 查词 (51-lookup.js): #/lookup/<词> (a phone's 分享 brings a passage here too; the page picks the words out of it)
