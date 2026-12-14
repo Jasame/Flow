@@ -36,3 +36,20 @@ a.rc-item:hover,a.rc-item:active,.rc-para:hover,.rc-para:active,.rc-task:hover,.
 .rc-lede .link{white-space:nowrap}
 .rc-go{position:sticky;bottom:calc(72px + var(--sab));z-index:5;padding-top:22px;background:linear-gradient(to bottom,transparent,var(--bg) 70%)}
 @media (min-width:960px){.rc-go{bottom:0;padding-bottom:12px}}
+
+/* 脱稿: one cell a sentence, the accent from deep (all said) to an empty dashed cell (left out); never red */
+.rc-heat-row{display:flex;align-items:flex-start;gap:8px}
+.rc-heat-row>.tiny{flex:none;min-width:76px;padding-top:6px}
+.rc-cells{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.rc-cell{display:inline-block;width:28px;height:28px;padding:0;border:0;border-radius:6px;box-sizing:border-box}
+span.rc-cell{width:14px;height:14px;border-radius:4px}
+.rc-cell.h4{background:var(--green)}
+.rc-cell.h3{background:var(--green);opacity:.66}
+.rc-cell.h2{background:var(--green);opacity:.34}
+.rc-cell.h1{background:var(--muted);opacity:.45}
+.rc-cell.h0{background:transparent;border:1.5px dashed var(--muted)}
+.rc-legend{display:flex;flex-wrap:wrap;gap:6px 14px}
+.rc-legend span{display:inline-flex;align-items:center;gap:6px}
+.rc-find{margin:0;padding-left:1.1em}
+.rc-detail{padding:10px;border-radius:12px;background:var(--sunk);min-width:0}
+.rc-text-s{margin:0;font-family:var(--serif);font-size:calc(17px*var(--tz));line-height:1.55;overflow-wrap:anywhere}
