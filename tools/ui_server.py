@@ -430,7 +430,7 @@ with app.db() as c:
         c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (mid, cid, now - 20 * 86400))
         c.execute("INSERT INTO next_progress VALUES(?,?,'listen',?)", (mid, PID, now - 3600 - k * 86400 * 3))
         for n in nodes[:3 - k % 3]:
-            c.execute("INSERT INTO learning_events(user_id,node,source,kind,item,correct,evaluator,created) VALUES(?,?,?,'choice','q',0,'rule',?)", (mid, n, f'ui:{mid}:{n}', now - 30 * 3600))  # before today: the teacher's numbers stop at yesterday
+            c.execute("INSERT INTO learning_events(user_id,node,source,kind,item,correct,evaluator,created) VALUES(?,?,?,'choice','q',0,'rule',?)", (mid, n, f'ui:{mid}:{n}', now - 86400))  # yesterday in UTC+8, even before 06:00 on Tuesdays
     c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (out['veteran']['id'], cid, now - 25 * 86400))
     c.execute('UPDATE next_profiles SET created=? WHERE user_id=?', (now - 30 * 86400, out['veteran']['id']))  # not in its first week (今天这一件)
     # english_progress_walk: a new 老师账号 with its tour to see, a learner under 14, a weekly mail's link, a teacher sign-up link

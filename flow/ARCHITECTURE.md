@@ -1,3 +1,5 @@
+> **历史文档** · 本文记录早期版本的设计或升级步骤。当前主站请从[本地运行](../README.md#本地运行)、[构建工具](../tools/README.md)和[发布记录](../docs/releases.md)开始。
+
 # v2.1 新增架构
 
 `growth_service.py` 从 append-only learning_events 生成可解释复习队列、持续诊断、主题课程、七日对比与证据成就；排程和报告无需模型。新阶段写入现有 coach_missions，单元、顺序、图谱路径与证据编号保存在 growth_mission_meta，重复请求由 growth_stage_requests 约束。历史阶段、作品和账号不删除。

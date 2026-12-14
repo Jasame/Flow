@@ -1,4 +1,16 @@
-# Flow 学习主线
+# 语流主站 · 运行和开发
+
+主站使用 Python 和 SQLite。先按[本地运行](../README.md#本地运行)生成前端文件并启动服务。浏览器访问 `/` 进入学习页，`/about` 查看产品介绍，`/#/guide` 查看操作指南。可选 AI 服务和线上域名需自行配置。
+
+| 入口 | 源码 |
+| --- | --- |
+| HTTP 服务、会话与请求分发 | [app.py](app.py) |
+| 材料学习与进度 | [next_service.py](next_service.py) · [progress_service.py](progress_service.py) |
+| 单词和间隔复习 | [vocab_service.py](vocab_service.py) · [fsrs.py](fsrs.py) |
+| 页面与离线能力 | [前端模块索引](public/src/next/README.md) · [Service Worker](public/sw.js) |
+| 构建与测试 | [工具说明](../tools/README.md) · [贡献指南](../CONTRIBUTING.md) |
+
+## 检查主站
 
 当前功能与目录见 [NEXT.md](NEXT.md)。从 r20 起，经典版前端和专用测试已[归档](../archive/classic/README.md)。下方的旧版说明保留供历史版本查阅，当前检查按本节执行。
 
@@ -14,6 +26,8 @@ python3 tools/check_compat.py
 主站入口为 `flow/public/next.html`。修改 `flow/public/src/next/` 的分片后重新构建，生成的 `next.js` 和 `next.css` 不提交。安装 Node.js 后，构建脚本还会对生成的脚本做语法检查。归档路由回归见 `flow/tests/test_api_gate.py` 和 `flow/tests/test_admin_roles.py`。
 
 ---
+
+> 以下为历史版本及特定服务器的部署笔记。页面入口、限额和环境变量可能已经变化。当前使用方式见[操作指南](public/guide/guide.md)，版本见[发布记录](../docs/releases.md)。
 
 # Flow 3.0 · 有依据的个性化学习
 
