@@ -616,7 +616,7 @@ This page shows your local result. For each question in this round, the first an
 - 离线做理解题需要本机存有完整、版本一致的题目和答案，由本机判对错。「用出来」要用 AI，需要联网。
 - 旧材料若提示无法确认题目版本或题目已更新，请联网刷新，再进「理解」。题目更新后要重做。若提示本机保存的题目版本不同，请离开这篇材料，再从已保存的材料中打开。
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
-- 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。
+- 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。单词复习和「听完了」在 7 天内同步的，按当时答题、听完的时间记：复习间隔从那时算起，也算那天学过；超过 7 天才同步的复习按同步的时间记，听完的步骤不再补记。
 - If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
 - 断网时页面会提示「现在没网：已存到本机的 N 篇还能学」；页面打不开时，下面也会列出存好的材料，点一篇就能学。
 

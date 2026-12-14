@@ -1388,8 +1388,16 @@ def _apply_rating(c, uid, data, r):
                                                   (uid, r['id'], _day_start(now))).fetchone():
         _take_back(c, uid, r['id'], _day_start(now))
         r = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
-    at = data.get('at')  # reviews done offline are synced later with the time they happened
-    if isinstance(at, (int, float)) and not isinstance(at, bool) and now - 3 * 86400 <= at <= now + 60 and at >= (r['last'] or 0):
+    # reviews done offline are synced later with the time they happened (补交): the same window as listening reports and
+    # a listening step (relisten_service.LATE_DAYS, 7 days; a phone clock up to AHEAD fast is now). FSRS needs the real
+    # gap since the last review: booked at arrival, a five-day-old 「认识」 would read as five days more remembered than
+    # it was, and the next interval would come out too long; booked at its time, the card is where it would be had the
+    # page been online (due already if that time has passed). Its day is the day it was answered (progress_service
+    # study days), as a listening report's. Older, ahead of the clock, or older than the card's last review (another
+    # device answered it since): booked now — the answer still counts and the card moves on, only its time is not trusted.
+    from relisten_service import AHEAD, LATE_DAYS
+    at = data.get('at')
+    if isinstance(at, (int, float)) and not isinstance(at, bool) and now - LATE_DAYS * 86400 <= at <= now + AHEAD and at >= (r['last'] or 0):
         now = float(min(at, now))
     m = data.get('mode') if data.get('mode') in ('recognize', 'recall', 'spell', 'cloze') else None
     ms = data.get('ms') if isinstance(data.get('ms'), int) and 0 <= data.get('ms') < 3600000 else None
