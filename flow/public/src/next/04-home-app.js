@@ -182,17 +182,28 @@
   // claim) is given up to 4 s to take over first, so the reload gets the new page and files, not the cached ones.
   // A version tried once and still not running is only offered again, never reloaded into a loop.
   const MY_ASSET = ((document.querySelector('script[src*="/next.js"]') || {}).src || '').split('v=')[1] || '';
-  let NEW_ASSET = '', checked = 0, swSwitched = false;
+  let NEW_ASSET = '', checked = 0, swSwitched = false, versionMissed = false, versionRequest = 0, reconnects = 0;
   async function checkVersion(force) {
     if (!MY_ASSET || MY_ASSET.startsWith('__') || (!force && Date.now() - checked < 30e3)) return;
     checked = Date.now();
+    const requestId = ++versionRequest, startedAt = reconnects;
+    versionMissed = false;
     let v = null;
-    try { v = await fetch('/api/version', { cache: 'no-store', credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)); } catch (e) { return; }
-    if (!v || !v.asset || v.asset === MY_ASSET) return;
+    try { v = await fetch('/api/version', { cache: 'no-store', credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)); } catch (e) { /* retry once connectivity returns */ }
+    if (requestId !== versionRequest) return;
+    if (!v || !v.asset) {
+      versionMissed = true;
+      // A pending request can fail after the browser has already reported recovery.
+      if (startedAt !== reconnects) return checkVersion(true);
+      return;
+    }
+    if (v.asset === MY_ASSET) return;
     NEW_ASSET = v.asset;
     try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) reg.update().catch(() => {}); } catch (e) { /* no worker: the reload asks the server */ }  // the reload into the new version cuts the check short (WebKit: an unhandled "sw.js load failed")
     updateWhenSafe();
   }
+  // Recover a missed lookup without blocking a lesson or repeatedly checking on network changes.
+  addEventListener('online', () => { reconnects++; if (versionMissed) checkVersion(true); });
   // Something playing or recording (the narration, a clip or the server/browser voice in 01-audio-offline.js, the
   // microphone in 70-learner.js, any <audio> on the page; read only): a reload would cut it off. The 今日 mini player,
   // 好句 and shadowing can all be going on a tab page.

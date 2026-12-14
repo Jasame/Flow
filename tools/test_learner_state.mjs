@@ -184,7 +184,8 @@ test('a late import error cannot replace or focus a newer route', async () => {
     view: { removeAttribute: noop, focus: () => assert.fail('stale focus') }, location: { hash: '#/import' },
     parts: () => ['import'], importView: () => gate.promise, skeleton: () => 'loading', landing: null, routeTurn: 0,
   };
-  vm.runInNewContext(part('02-shell', 'async function route(', '// How the page changed'), e);
+  e.addEventListener = noop;
+  vm.runInNewContext(part('02-shell', 'function stopPageMedia(', '// How the page changed'), e);
   const pending = e.route();
   e.location.hash = '#/me'; e.view.innerHTML = 'me';
   gate.reject(Error('stale')); await pending;
@@ -229,6 +230,232 @@ test('audio plays whole or ranged when cache open, lookup or write fails', async
     e.fetch = fail;
     assert.equal((await e.audio(new Request(url), url)).status, 504);
   }
+});
+
+test('Today reconciles shared home responses after review or retry without interrupting another page', async () => {
+  for (const action of ['summary', 'synced', 'failed', 'left', 'switched', 'playing', 'unchanged']) {
+    const e = fixture(), gate = Promise.withResolvers();
+    let draws = 0, reads = 0;
+    e.S.home = { path: { line: { next: 'review' } } };
+    Object.assign(e, {
+      location: { hash: '#/' }, addEventListener() {}, sheetEl: { hidden: true }, document: {},
+      route: () => draws++, paneFilling: () => false, LONG: { r: null }, audioBusy: () => action === 'playing',
+      refreshHome: async () => { reads++; await gate.promise; return false; },
+    });
+    e.q.flush = async () => action === 'failed' ? 0 : 1;
+    vm.runInNewContext(part('02-shell', 'function redrawQuietly(', '// Back in front') +
+      part('10-welcome-today', 'async function refreshTodayPlan(', 'async function today('), e);
+    const waiting = e.refreshTodayPlan(action !== 'summary');
+    await new Promise(resolve => setImmediate(resolve));
+    // A separate consumer already applied the shared response. The second sees changed=false.
+    if (action !== 'unchanged') e.S.home = { path: { line: { next: 'read' } } };
+    if (action === 'left') e.location.hash = '#/review';
+    if (action === 'switched') e.S.user = { id: 2 };
+    gate.resolve();
+    await waiting;
+    assert.equal(reads, action === 'failed' ? 0 : 1, action);
+    assert.equal(draws, ['summary', 'synced'].includes(action) ? 1 : 0, action);
+  }
+});
+
+test('day boundary expires home and review GETs, not materials or same-day reads', async () => {
+  const e = fixture();
+  let now = Date.parse('2026-12-14T23:59:30+08:00'), requests = 0;
+  e.Date = { now: () => now };
+  e.request = async () => ({ t: JSON.stringify(++requests) });
+  const paths = ['/api/next/home', '/api/next/review', '/api/next/review?more=1', '/api/next/material?id=a'];
+  const get = () => Promise.all(paths.map(path => e.dataGet(path)));
+  assert.deepEqual(await get(), [1, 2, 3, 4]);
+  now += 20000;
+  assert.deepEqual(await get(), [1, 2, 3, 4]);
+  now += 20000;
+  assert.deepEqual(await get(), [5, 6, 7, 4]);
+});
+
+test('a pre-midnight home response cannot overwrite a new day', async () => {
+  const e = fixture(), old = Promise.withResolvers();
+  let now = Date.parse('2026-12-14T23:59:30+08:00');
+  e.Date = { now: () => now };
+  e.request = () => old.promise;
+  const first = e.dataGet('/api/next/home');
+  now += 60000;
+  e.request = async () => ({ t: '2' });
+  const current = e.dataGet('/api/next/home');
+  old.resolve({ t: '1' });
+  await assert.rejects(first);
+  assert.equal(await current, 2);
+});
+
+test('POST cache eviction cannot revive yesterday’s delayed home response', async () => {
+  const e = fixture(), old = Promise.withResolvers();
+  let now = Date.parse('2026-12-14T23:59:30+08:00');
+  e.Date = { now: () => now };
+  e.request = () => old.promise;
+  const first = e.api('/api/next/home');
+  now += 45000;
+  e.request = async () => ({ t: '2', j: { ok: true } });
+  assert.equal(await e.api('/api/next/home'), 2);
+  await e.api('/api/next/import', { text: 'fixture' });
+  old.resolve({ t: '1' });
+  await assert.rejects(first);
+});
+
+test('offline rollover retries even with an empty queue, only until the owner refreshes', async () => {
+  const e = fixture();
+  let now = Date.parse('2026-12-14T23:59:30+08:00'), reads = 0, draws = 0;
+  e.S.home = { path: { line: { next: 'read' } } };
+  Object.assign(e, { Date: { now: () => now }, checkOpenStudy: null, location: { hash: '#/' },
+    parts: () => [''], refreshHome: async () => {
+      if (++reads < 3) throw Error('offline');
+      e.S.home = { path: { line: { next: 'review' } } };
+      return true;
+    }, redrawQuietly: () => draws++, document: { addEventListener(type, fn) { e.resume = fn; } },
+    addEventListener(type, fn) { e.online = fn; } });
+  e.q.flush = async () => 0;
+  vm.runInNewContext(part('02-shell', 'const AWAY =', 'function needLogin(') +
+    part('10-welcome-today', 'async function refreshTodayPlan(', 'async function today('), e);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  e.document.visibilityState = 'hidden'; e.resume(); now += 45000;
+  e.document.visibilityState = 'visible'; e.resume(); await tick();
+  e.S.user = { id: 2 }; e.online(); await tick();
+  assert.equal(reads, 1);
+  e.S.user = { id: 1 }; e.online(); await tick();
+  assert.deepEqual([reads, draws], [2, 0]);
+  e.online(); await tick();
+  assert.deepEqual([reads, draws], [3, 1]);
+  e.online(); await tick();
+  assert.deepEqual([reads, draws], [3, 1]);
+});
+
+test('short midnight resume refreshes Today without redrawing an active review', async () => {
+  const e = fixture();
+  let now = Date.parse('2026-12-14T23:59:30+08:00'), reads = 0, draws = 0;
+  e.S.home = {};
+  Object.assign(e, { Date: { now: () => now }, checkOpenStudy: null, location: { hash: '#/' },
+    parts: () => [e.location.hash.slice(2)], refreshHome: async () => { reads++; return true; },
+    redrawQuietly: () => draws++, document: { addEventListener(type, fn) { e.resume = fn; } } });
+  vm.runInNewContext(part('02-shell', 'const AWAY =', 'function needLogin('), e);
+  const away = async ms => {
+    e.document.visibilityState = 'hidden'; e.resume(); now += ms;
+    e.document.visibilityState = 'visible'; e.resume(); await Promise.resolve();
+  };
+  await away(10000);
+  assert.deepEqual([reads, draws], [0, 0]);
+  await away(30000);
+  assert.deepEqual([reads, draws], [1, 1]);
+  e.location.hash = '#/review';
+  now += 86370000;
+  await away(40000);
+  assert.equal(draws, 1);
+});
+
+function todayLine(readHref = '#/m/demo') {
+  const steps = ['review', 'read', 'listen', 'speak'].map((key, i) => ({
+    key, title: key, href: ['#/review', readHref, '#/m/demo/listen', '#/two/demo'][i],
+    state: key === 'read' ? 'todo' : 'done', minutes: 3,
+  }));
+  const line = { steps, stage: 'regular', minutes_left: 3 };
+  const home = { path: { steps: [], line } };
+  const nodes = new Set();
+  const element = () => ({ remove() { nodes.delete(this); } });
+  const env = {
+    S: { user: { id: 7 }, home }, location: { hash: '#/m/demo/check' },
+    view: { querySelector: () => [...nodes].find(n => n.className === 'one-flow'),
+      insertBefore: n => nodes.add(n), appendChild: n => nodes.add(n) },
+    document: { body: { contains: n => nodes.has(n) }, createElement: element,
+      getElementById: id => [...nodes].find(n => n.id === id) },
+    phase1On: () => true, sceneDay: () => 'today', load: () => ({ day: 'today' }),
+    zhEn: zh => zh, esc: String, greeting: () => '', todayScene: () => 'desk',
+    sceneOffered: () => false, announceHTML: () => '', updateCardHTML: () => '', trialSurveyHTML: () => '',
+    clearInterval() {}, setInterval(fn) { env.poll = fn; }, refreshHome: async () => {},
+  };
+  vm.runInNewContext([
+    part('15-today-one', 'const ONE_STEP_NAME', "document.body.classList.toggle('wide-one'") + '}',
+    part('15-today-one', 'function oneMoreDayHTML', '// the opening two sentences'),
+    readFileSync(new URL('../flow/public/src/next/16-today-one-flow.js', import.meta.url), 'utf8'),
+  ].join('\n'), env);
+  return { env, steps, line, home, go: () => env.document.getElementById('oneFlowGo') };
+}
+
+test('fixed plan completion uses estimated activity, never the step budget', () => {
+  for (const english of [false, true]) {
+    const { env, home, line, steps } = todayLine();
+    env.zhEn = (zh, en) => english ? en : zh;
+    steps.forEach((s, i) => { s.state = 'done'; s.minutes = [0, 10, 2, 3][i]; });
+    line.done = true;
+    for (const n of [7, 27, 0, undefined, -1, '15']) {
+      home.path.studied = n;
+      env.renderOne(home);
+      const summary = english ? '4 plan steps complete' : '计划完成 4 步';
+      const time = [7, 27].includes(n) ? (english ? ' · About ' + n + ' min studied today' : ' · 今天学了约 ' + n + ' 分钟') : '';
+      assert.equal(env.view.innerHTML.split('>' + summary + time + '<').length, 3);
+      assert.doesNotMatch(env.view.innerHTML, /15 min|15 分钟/);
+    }
+    line.done = false;
+    steps[1].state = 'todo';
+    home.path.studied = 27;
+    env.renderOne(home);
+    assert.match(env.view.innerHTML, /还要约 3 分钟/);
+    assert.doesNotMatch(env.view.innerHTML, /27 min|27 分钟/);
+  }
+});
+
+for (const href of ['#/m/demo', '#/m/demo/read']) {
+  test('fixed plan renders reading links and keeps exact step boundaries for ' + href, () => {
+    const { env, line, steps, home } = todayLine(href);
+    env.renderOne(home);
+    const html = env.view.innerHTML;
+    for (const tap of ['one-step-read', 'one-start', 'one-go']) {
+      assert.ok(html.includes('href="#/m/demo/read" data-tap="' + tap + '"'), tap);
+    }
+    assert.equal(steps[1].href, href);
+    assert.match(env.oneRow(steps[1], 1, true), /href="#\/walk"/);
+    assert.match(env.oneMoreDayHTML(home, line, null, steps[1]), /href="#\/m\/demo\/read" data-tap="one-again-read"/);
+    for (const [hash, expected] of [['#/m/demo/read', 'read'], ['#/m/demo/check', 'read'],
+      ['#/m/demo/check?from=today', 'read'], ['#/m/demo/listen', 'listen'], ['#/m/demo', 'listen'],
+      ['#/m/demo/output', null], ['#/m/demo/check/extra', null], ['#/m/demo2/check', null],
+      ['#/m/demo/listen/again', null], ['#/review', 'review'], ['#/two/demo', 'speak']]) {
+      env.location.hash = hash;
+      assert.equal(env.flowStepNow(line)?.key ?? null, expected, hash);
+    }
+  });
+}
+
+test('fixed plan polls check completion and removes stale actions on same-material navigation', async () => {
+  const { env, steps, go } = todayLine();
+  env.oneFlowMount();
+  assert.match(env.view.querySelector().innerHTML, /2 \/ 4 · 读/);
+  assert.equal(go(), undefined);
+  env.refreshHome = async () => { steps[1].state = 'done'; };
+  await env.poll();
+  assert.equal(go().textContent, '今天完成');
+  assert.equal(go().href, '#/');
+  steps[2].state = 'todo';
+  await env.poll();
+  assert.equal(go().href, '#/m/demo/listen');
+  env.location.hash = '#/m/demo/output';
+  env.oneFlowMount();
+  assert.equal(env.view.querySelector(), undefined);
+  assert.equal(go(), undefined);
+  steps[1].state = 'todo';
+  env.location.hash = '#/review';
+  env.oneFlowMount();
+  assert.equal(go().href, '#/m/demo/read');
+});
+
+test('a previous reading poll cannot recreate the action on another step', async () => {
+  const { env, steps, go } = todayLine();
+  const gate = Promise.withResolvers();
+  env.refreshHome = () => gate.promise;
+  env.oneFlowMount();
+  const pending = env.poll();
+  env.location.hash = '#/m/demo/listen';
+  steps[2].state = 'todo';
+  env.oneFlowMount();
+  steps[2].state = 'done';
+  gate.resolve();
+  await pending;
+  assert.equal(go(), undefined);
 });
 
 test('public grading cannot acknowledge a replay under a guest or different account', async () => {
@@ -876,4 +1103,34 @@ test('zero voice allowance is not daily exhaustion, and shared balance is not us
     assert.match(html, en ? /Imports: 0/ : /其中导入 0/);
     assert.doesNotMatch(e.voiceUsageHTML({ voice }), /undefined|NaN/);
   }
+});
+
+test('online during a pending version check retries a late failure once and ignores stale failures', async () => {
+  const pending = [];
+  let online, updates = 0;
+  const env = {
+    document: { querySelector: () => ({ src: '/next.js?v=old' }) },
+    addEventListener: (name, callback) => { if (name === 'online') online = callback; },
+    fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    navigator: {}, updateWhenSafe: () => updates++,
+  };
+  vm.runInNewContext(part('04-home-app', 'const MY_ASSET =', '// Something playing or recording'), env);
+  const first = env.checkVersion(true);
+  online(); online();
+  assert.equal(pending.length, 1);
+  pending[0].reject(new Error('disconnected'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  pending[1].resolve({ ok: true, json: () => ({ asset: 'new' }) });
+  await first;
+  online();
+  assert.equal(updates, 1);
+  assert.equal(pending.length, 2);
+  const older = env.checkVersion(true), newer = env.checkVersion(true);
+  pending[3].resolve({ ok: true, json: () => ({ asset: 'old' }) });
+  await newer;
+  pending[2].reject(new Error('disconnected'));
+  await older;
+  online();
+  assert.equal(pending.length, 4);
 });

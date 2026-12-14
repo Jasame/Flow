@@ -119,7 +119,13 @@
     },
     // A pack request may be private until the server returns its address. Retain public hits
     // across switches, including public packs. Keep key() compatible with native playback.
-    epoch: 0, scoped: new Set(),
+    epoch: 0, scoped: new Set(), pending: new WeakSet(),
+    sharedOwnerChanged(epoch, owner, pack) {
+      if (epoch !== this.epoch || owner !== snapOwner()) return true;
+      if (pack && typeof snapInvalidated === 'function' && snapInvalidated()) return true;
+      const snap = pack && typeof snapGet === 'function' && snapGet();
+      return !!(snap && snap.owner && snap.owner !== owner);
+    },
     privateUrl(u) { return typeof u === 'string' && /^(?:https?:\/\/[^/]+)?\/audio\/own\//i.test(u); },
     forgetPrivate() {
       this.epoch++;
@@ -150,17 +156,21 @@
         if (old) return Promise.resolve(old[0]);
         return Promise.reject(Object.assign(new Error('离线中'), { code: 'offline' }));
       }
-      const epoch = this.epoch, pack = o && o.pack, stale = () => pack && epoch !== this.epoch;
+      const epoch = this.epoch, owner = snapOwner(), pack = o && o.pack, voice = (o && o.voice) || S.voice || 'us-f';
+      const stale = () => pack && this.sharedOwnerChanged(epoch, owner, pack);
       if (pack) this.scoped.add(k);
       const p = (async () => {
         await DATA.ready;
         if (stale()) throw Error('account changed');
         try {
-          const u = (await request('/api/next/tts', { text, voice: (o && o.voice) || S.voice, ...(pack ? { pack } : {}) }, true)).j.url;  // not api(): it empties the data layer
+          if (this.urls.get(k) !== p) return this.urls.get(k);
+          const u = (await request('/api/next/tts', { text, voice, ...(pack ? { pack } : {}) }, true)).j.url;  // not api(): it empties the data layer
           if (stale()) throw Error('account changed');
+          if (this.urls.get(k) !== p) return this.urls.get(k);
           this.keep(k, u); return u;
         } catch (e) {
           if (stale()) throw e;
+          if (this.urls.get(k) !== p) return this.urls.get(k);
           const old = this.kept()[this.hash(k)];
           if (e.network && old) { if (!this.privateUrl(old[0])) this.scoped.delete(k); return old[0]; }
           const err = new Error(e.message); err.server = e.message;
@@ -171,7 +181,9 @@
         }
       })();
       this.urls.set(k, p);
-      p.catch(() => {
+      this.pending.add(p);
+      p.then(() => this.pending.delete(p), () => {
+        this.pending.delete(p);
         if (this.urls.get(k) === p) { this.urls.delete(k); this.scoped.delete(k); }
       });
       return p;
@@ -179,14 +191,24 @@
     // what is made already, in one request (an article's sentences; an import is made in the background after importing)
     async have(texts, o) {
       if (!this.on() || !texts.length || navigator.onLine === false) return 0;
-      const epoch = this.epoch;
+      const epoch = this.epoch, owner = snapOwner(), pack = o && o.pack, voice = (o && o.voice) || S.voice || 'us-f';
+      const lines = texts.slice();
       try {
         await DATA.ready;
-        if (epoch !== this.epoch) return 0;
-        const r = await request('/api/next/tts/have', { voice: S.voice, texts, ...(o && o.pack ? { pack: o.pack } : {}) }, true);
-        if (epoch !== this.epoch) return 0;
+        if (this.sharedOwnerChanged(epoch, owner, pack)) return 0;
+        const r = await request('/api/next/tts/have', { voice, texts: lines, ...(pack ? { pack } : {}) }, true);
+        if (this.sharedOwnerChanged(epoch, owner, pack)) return 0;
         let n = 0;
-        r.j.urls.forEach((u, i) => { if (!u) return; n += 1; const k = this.key(texts[i], o); if (!this.urls.has(k)) this.urls.set(k, Promise.resolve(u)); this.keep(k, u); });
+        r.j.urls.forEach((u, i) => {
+          if (typeof u !== 'string' || !u || i >= lines.length) return;
+          n++;
+          // A confirmed hit can overtake a pending lookahead. Its old callbacks
+          // check promise identity before writing either cache or disabling speech.
+          const k = this.key(lines[i], { pack, voice }), old = this.urls.get(k);
+          if (old && !this.pending.has(old)) return;
+          this.urls.set(k, Promise.resolve(u));
+          this.keep(k, u);
+        });
         return n;
       } catch (e) { return 0; }
     },
@@ -246,13 +268,14 @@
       o = o || {};
       const t = ++TTS.token; if (TTS.ok) speechSynthesis.cancel();
       // A cached promise may still be waiting on a prefetch. Fast hits clear the timer before it fires.
-      const epoch = this.epoch;
+      const epoch = this.epoch, owner = snapOwner();
       const late = setTimeout(() => { if (t === TTS.token && epoch === this.epoch) this.note('正在准备朗读…'); }, 600);
       let u = null, err = null;
       try { u = await this.slow(this.url(text, o)); } catch (e) { err = e; }
       clearTimeout(late);
       if (t !== TTS.token || epoch !== this.epoch) return;  // stopped, or something else spoke, while the sentence was being made
       this.note('');
+      if (this.sharedOwnerChanged(epoch, owner, o.pack)) return;
       if (!u) {
         const repeated = this.told.has((err && err.code) || 'other');
         const line = this.why(err);
@@ -1256,9 +1279,53 @@
       MINI.show(this.label(), { key: r.key, ai: !!(o.nm || SV.on()), toggle: () => this.toggle(), stop: () => this.stop() });  // ai: 语流's own voices, not the browser's
       if (r.native) { this.emit(); NATIVE.start(r); return; }  // 语流's iOS app plays it (NATIVE)
       if (o.nm) { this.emit(); this.go(); return; }  // inside the tap: WeChat plays a recording only when it starts there
+      const epoch = SV.epoch, pack = r.pack, key = r.key, lines = r.texts.slice();
+      const voice = () => r.voice || S.voice || 'us-f', requested = voice();
+      r.batch = { valid: () => !SV.sharedOwnerChanged(epoch, r.owner, pack) &&
+        r.pack === pack && r.key === key && voice() === requested && r.texts[r.i] === lines[r.i] };
       this.emit();
-      const tok = r.tok;
-      SV.have(o.texts, o).then(() => { if (this.r === r && r.tok === tok && r.state !== 'paused') this.go(); });
+      if (this.r === r && !r.tok) this.go();
+    },
+    // A batch only checks existing audio. Never turn a slow check into speculative synthesis.
+    prepare(r, tok) {
+      const i = r.i, batch = r.batch;
+      if (!batch.valid()) { this.stop(); return; }
+      const cached = SV.urls.get(SV.key(r.texts[i], r));
+      const hit = cached && !SV.pending.has(cached);
+      if (!batch.lookup || (batch.retry && !batch.done && !hit)) {
+        batch.retry = false;
+        const lookup = batch.lookup = SV.have(r.texts, r);
+        lookup.then(() => {
+          if (batch.lookup === lookup) batch.done = true;
+          else if (batch.checkHit) batch.checkHit();
+        });
+      }
+      if (batch.done || hit) { this.sentence(tok); return; }
+      if (r.state !== 'waiting') { r.state = 'waiting'; r.note = ''; this.emit(); }
+      let settled = false;
+      const ready = timeout => {
+        if (settled || this.r !== r || r.tok !== tok || r.state === 'paused' || r.i !== i) return;
+        settled = true;
+        clearTimeout(r.timer);
+        if (!batch.valid()) { this.stop(); return; }
+        if (!timeout) { this.sentence(tok); return; }
+        batch.retry = true;
+        this.held();
+        r.note = zhEn('朗读准备超时，点「继续」重试。', 'Audio preparation timed out. Tap Resume to retry.');
+        this.emit();
+      };
+      // A timed-out query may fill the cache while its retry is still waiting.
+      // Only the current attempt can consume that hit, through its own token checks.
+      batch.checkHit = () => {
+        const current = SV.urls.get(SV.key(r.texts[i], r));
+        if (current && !SV.pending.has(current)) ready(false);
+      };
+      r.timer = setTimeout(() => ready(true), 5000);
+      batch.lookup.then(() => ready(false));
+      // A shared single-sentence request may finish before the batch.
+      if (cached) cached.then(u => {
+        if (u && SV.urls.get(SV.key(r.texts[i], r)) === cached) ready(false);
+      }, () => {});
     },
     label() { const r = this.r; return r.state === 'waiting' ? `准备第 ${r.i + 1} 句…` : (r.label ? r.label(r.i) : `第 ${r.i + 1} / ${r.texts.length} 句`); },
     emit() { const r = this.r; if (!r) return; MINI.update(this.label()); if (r.onState) r.onState(r.state, r.i, r.note); },
@@ -1283,7 +1350,7 @@
         this.own(() => NAR.play(s.s, s.e, t => { const [si, wc] = NAR.locate(t); if (si === r.i && r.onWord) r.onWord(si, wc); }, () => { if (this.r === r && r.tok === tok) this.after(); }));
         return;
       }
-      this.sentence(tok);
+      if (r.batch) this.prepare(r, tok); else this.sentence(tok);
     },
     tick(t) {  // a recording straight through: which sentence, which word
       const r = this.r; if (!r) return;
@@ -1297,14 +1364,15 @@
     },
     async sentence(tok) {
       const r = this.r, i = r.i, text = r.texts[i];
-      if (SV.on()) PRELOAD.ahead(r, tok);
+      if (SV.on() && (!r.batch || r.batch.done)) PRELOAD.ahead(r, tok);
       let u = null, err = null;
       if (SV.on()) {
-        const epoch = SV.epoch;
+        const epoch = SV.epoch, owner = snapOwner();
         const late = setTimeout(() => { if (this.r === r && r.tok === tok && epoch === SV.epoch) { r.state = 'waiting'; r.note = `正在准备朗读第 ${i + 1} 句…`; this.emit(); } }, 400);
         try { u = await SV.slow(SV.url(text, r)); } catch (e) { err = e; }
         clearTimeout(late);
         if (this.r !== r || r.tok !== tok || epoch !== SV.epoch) return;  // paused, stopped or moved on while it was being made
+        if (SV.sharedOwnerChanged(epoch, owner, r.pack) || (r.batch && !r.batch.valid())) { this.stop(); return; }
       }
       const next = () => { if (this.r === r && r.tok === tok) this.after(); };
       // A late media failure still belongs to this sentence, not a separate sound that pauses LONG.

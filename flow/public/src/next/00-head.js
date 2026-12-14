@@ -255,7 +255,14 @@
   const TABLET_WIDE = matchMedia('(pointer: coarse) and (min-width: 960px) and (min-height: 600px)');
   const isTyping = e => !!(e && e.target && e.target.closest && e.target.closest('input:not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable]'));
   const srEl = document.getElementById('sr');
-  function announce(t) { if (!srEl || !t) return; srEl.textContent = ''; setTimeout(() => { srEl.textContent = t; }, 40); }
+  let announceTimer;
+  function announce(t) {
+    if (!srEl || !t) return;
+    // A superseded title must not reappear after an account change.
+    clearTimeout(announceTimer);
+    srEl.textContent = '';
+    announceTimer = setTimeout(() => { srEl.textContent = t; }, 40);
+  }
   // Scroll so an element sits just below the sticky header (and the study step bar when there is one).
   function bringIntoView(el, smooth) {
     if (!el) return;

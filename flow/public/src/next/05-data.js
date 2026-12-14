@@ -17,17 +17,24 @@
       if (typeof NATIVE !== 'undefined') NATIVE.session();
     };
   });
+  // Day-specific plans and queues roll over at midnight in the server's UTC+8 day.
+  const planDay = ms => Math.floor((ms + 8 * 3600e3) / 864e5);
   const KEEP_MS = [[/^\/api\/next\/meta$/, 864e5], [/./, 12e4]];
   const parseJSON = t => { try { return t ? JSON.parse(t) : {}; } catch (e) { return {}; } };
   function dataGet(path, quiet) {
     const now = Date.now(), e = DATA.mem.get(path), owner = snapOwner();
+    const daily = /^\/api\/next\/(home|review)(?:\?|$)/.test(path);
     const read = t => {
       if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
+      // POSTs can clear the cache before an older response lands. Use the learning day itself.
+      if (daily && planDay(Date.now()) !== planDay(now)) {
+        throw new Error(zhEn('今日计划已更新', 'Today’s plan changed'));
+      }
       return parseJSON(t);
     };
     // A new offline save must not replay this tab's earlier material over another tab's copy.
     if (path.includes('&offline=1')) return request(path, undefined, quiet).then(x => read(x.t));
-    if (e && e.owner === owner && now - e.at < KEEP_MS.find(([re]) => re.test(path))[1]) return e.p.then(read);
+    if (e && e.owner === owner && (!daily || planDay(e.at) === planDay(now)) && now - e.at < KEEP_MS.find(([re]) => re.test(path))[1]) return e.p.then(read);
     const p = request(path, undefined, quiet).then(x => x.t);
     DATA.mem.set(path, { at: now, p, owner });
     p.catch(() => { const x = DATA.mem.get(path); if (x && x.p === p) DATA.mem.delete(path); });
@@ -112,6 +119,7 @@
     const epoch = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     save(SNAP_EPOCH, epoch);
     pageEpoch = load(SNAP_EPOCH);
+    DATA.rolloverOwner = null;
     DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
     // Pending actions survive a failed flush in their owner's partition. Account deletion removes it too.
     save('flow-next-review-cache', null); save('flow-next-review-other', null);

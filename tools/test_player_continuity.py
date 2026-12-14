@@ -270,6 +270,18 @@ def shadow(browser):
     return p, stop
 
 
+def switch_during_recording(browser):
+    p, _ = shadow(browser)
+    # Measure in the same task, before the detached-button polling fallback can run.
+    assert p.evaluate("""() => {
+        localStorage.setItem('flow-snap-epoch', JSON.stringify('other-session'));
+        dispatchEvent(new StorageEvent('storage', {key: 'flow-snap-epoch'}));
+        return !!document.querySelector('#reloadStudy') && lastRecorder.state === 'inactive'
+            && openedTracks === 1 && closedTracks === 1;
+    }""")
+    p.close()
+
+
 def turns(browser):
     p, stop = shadow(browser)
     check_stop(p, stop, 740, 320)
@@ -554,7 +566,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (voice_fallback, immediate_scroll, quiet_period, turns, leave, failures, interruptions, consent, modes, recording_boundaries, playback, browsing):
+        for scenario in (voice_fallback, immediate_scroll, quiet_period, turns, switch_during_recording, leave, failures, interruptions, consent, modes, recording_boundaries, playback, browsing):
             scenario(browser)
             assert not errors, errors
         browser.close()

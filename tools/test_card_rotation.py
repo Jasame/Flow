@@ -25,7 +25,7 @@ SIZES = [(320, 568), (568, 320), (320, 320), (390, 390), (480, 320), (520, 320),
          (600, 600), (720, 720), (1024, 768), (320, 568)]
 
 
-def exercise(browser, lang, defs, pic, word, batch=2):
+def exercise(browser, lang, defs, pic, word, batch=2, remaining=0):
     ctx = browser.new_context(viewport=dict(width=320, height=568), has_touch=True, is_mobile=True,
                               reduced_motion='reduce', service_workers='block', offline=True)
     errors, grades = [], []
@@ -53,10 +53,10 @@ def exercise(browser, lang, defs, pic, word, batch=2):
             return route.fulfill(json=dict(card=card, due=1, new=0))
         if path.startswith('/api/'):
             return route.fulfill(json={
-                '/api/next/home': dict(session=session, profile=dict(level='B1', **prefs), stats=dict(new=0, due=batch)),
+                '/api/next/home': dict(session=session, profile=dict(level='B1', **prefs), stats=dict(new=0, due=batch + remaining)),
                 '/api/next/tips': dict(seen=['beta-note', 'review-zones', 'review-zones-back', 'review-zones-tablet', 'swipe-tip']),
                 '/api/session': session, '/api/next/prefs': dict(prefs=prefs),
-                '/api/next/review': dict(items=items, due=batch, new=0),
+                '/api/next/review': dict(items=items, due=batch + remaining, new=0),
             }.get(path, {}))
         route.abort()
 
@@ -94,7 +94,10 @@ def exercise(browser, lang, defs, pic, word, batch=2):
     if word is READING and pic:
         shallow_checks(pg)
     if word is LONG_READING:
-        feedback_checks(pg, lang, batch)
+        if pic:
+            feedback_checks(pg, lang, batch, remaining)
+        else:
+            speaker_checks(pg, lang)
         failures = []
     else:
         failures = continuity(pg, pic) if word is READING else layout_checks(pg, lang, defs, pic)
@@ -133,24 +136,81 @@ MEASURE = """() => {""" + HIT + """
     r.left >= 0 && r.right <= say.left + 1 && r.bottom <= rail.top &&
     (r.left >= letters.right - 1 || r.top >= letters.bottom - 1));
   const grades = [...document.querySelectorAll('[data-rate]')];
+  const rect = r => [r.left, r.top, r.right, r.bottom].map(n => Math.round(n * 100) / 100);
+  const startHits = grades.map(hit);
+  const speakerHit = hit(q('#sayW'));
+  const headerBottom = box(q('.rhead')).bottom;
   const result = {
     font: getComputedStyle(word).fontSize,
     overflow: Math.max(word.scrollWidth-word.clientWidth, document.documentElement.scrollWidth-innerWidth),
     imageGap: pic ? rail.top-box(pic).bottom : 0,
     senseGap: rail.top-first.bottom,
     stable: originalPic === q('.wpic-hi') && (!originalPic || originalPic.naturalWidth > 0),
-    controls: separate && first.height > 0 && first.top >= box(q('.rhead')).bottom && hit(q('#sayW')) &&
-      grades.length === 3 && grades.every(hit)
+    controls: separate && first.height > 0 && first.top >= headerBottom && speakerHit &&
+      grades.length === 3 && startHits.every(Boolean)
   };
   scrollTo(0,document.documentElement.scrollHeight);
   result.endGap = box(q('.ractions')).top-box(q('.def-en')).bottom;
-  result.controls &&= grades.every(hit);
+  const endHits = grades.map(hit);
+  result.controls &&= endHits.every(Boolean);
+  if (!result.controls || result.senseGap < -1) {
+    result.geometry = {headerBottom, railTop:rail.top, word:rect(letters), ipa:pronunciation.map(rect),
+      separate:!!separate, sense:rect(first), speaker:rect(say), speakerHit, startHits, endHits};
+  }
   scrollTo(0,0);
   return result;
 }"""
 
 
-def feedback_checks(pg, lang, batch):
+def speaker_edges(pg):
+    # Tap at viewport coordinates, before any locator can scroll the answer.
+    button = pg.locator('#sayW').bounding_box()
+    rail = pg.locator('.ractions').bounding_box()
+    header = pg.locator('.rhead').bounding_box()
+    geometry = (pg.viewport_size, button, rail, header)
+    assert header['y'] >= 32 and button['height'] >= 44 and button['width'] >= 44, geometry
+    assert button['y'] + button['height'] <= rail['y'], geometry
+    pg.evaluate("""() => {
+      window.edgeClicks = 0;
+      document.querySelector('#sayW').addEventListener('click', e => {
+        if (e.isTrusted) edgeClicks++;
+      });
+    }""")
+    for count, inset in enumerate((5, 1), 1):
+        pg.touchscreen.tap(button['x'] + button['width']/2, button['y'] + button['height'] - inset)
+        pg.wait_for_function('n => edgeClicks === n', arg=count)
+
+
+def speaker_checks(pg, lang):
+    assert '9999' in pg.inner_text('.rfoot')
+    pg.add_style_tag(content=':root{--sat:32px;--sab:20px}')
+    pg.evaluate("""() => {
+      window.speakerClicks = 0;
+      document.querySelector('#sayW').addEventListener('click', e => {
+        if (e.isTrusted) speakerClicks++;
+      });
+    }""")
+    for count, (w, h) in enumerate([(480, 220), (320, 280), (320, 301)], 1):
+        pg.set_viewport_size(dict(width=w, height=h))
+        pg.wait_for_timeout(250)
+        pg.evaluate('scrollTo(0,0)')
+        assert pg.evaluate("""() => {""" + HIT + """
+          const rates = [...document.querySelectorAll('[data-rate]')];
+          return rates.length === 3 && rates.every(hit) && hit(document.querySelector('#sayW'))
+            && document.documentElement.scrollWidth <= innerWidth + 1;
+        }""")
+        button = pg.locator('#sayW').bounding_box()
+        gap = pg.locator('.ractions').bounding_box()['y'] - button['y'] - button['height']
+        print('speaker', lang, w, h, gap, flush=True)
+        assert gap >= 0
+        pg.touchscreen.tap(button['x'] + button['width']/2, button['y'] + button['height']/2)
+        pg.wait_for_function("n => speakerClicks === n", arg=count)
+        if (w, h) == (320, 301):
+            pg.wait_for_timeout(250)  # measure the resting 44px box after the center tap
+            speaker_edges(pg)
+
+
+def feedback_checks(pg, lang, batch, remaining):
     pg.add_style_tag(content=':root{--sat:32px;--sab:20px}')
     pg.evaluate("""() => {
       window.feedbackClicks = 0;
@@ -162,14 +222,26 @@ def feedback_checks(pg, lang, batch):
     if batch == 40:
         assert '40' in pg.inner_text('.rfoot')
         sizes = [(480, 361), (568, 375), (480, 390), (740, 414), (480, 430), (640, 430), (568, 460), (568, 461)]
+    if remaining:
+        assert str(remaining) in pg.inner_text('.rfoot')
+        sizes = [(280, 320), (320, 280), (320, 320), (320, 361), (480, 220),
+                 (320, 461), (480, 461), (568, 461)]
     for count, (w, h) in enumerate(sizes, 1):
         pg.set_viewport_size(dict(width=w, height=h))
         pg.wait_for_timeout(250)
         result = pg.evaluate(MEASURE)
         print('feedback', lang, w, h, result, flush=True)
-        assert result['controls'] and result['stable'] and result['overflow'] <= 1
-        assert result['imageGap'] >= 0 and result['senseGap'] >= 0
-        assert float(result['font'][:-2]) >= (26 if w == 480 else 30)
+        assert result['stable'] and result['overflow'] <= 1
+        if remaining:
+            # The sense or IPA can continue below the fold. Keep every action reachable.
+            assert pg.evaluate('''() => {''' + HIT + '''
+              const rates = [...document.querySelectorAll('[data-rate]')];
+              return rates.length === 3 && rates.every(hit) && hit(document.querySelector('#sayW'))
+                  && hit(document.querySelector('.wpic-bad'));
+            }''')
+        else:
+            assert result['controls'] and result['imageGap'] >= 0 and result['senseGap'] >= 0
+            assert float(result['font'][:-2]) >= (26 if w == 480 else 30)
         assert pg.locator('.rhead').bounding_box()['y'] >= 0
         button = pg.locator('.wpic-bad').bounding_box()
         assert button['y'] + button['height'] <= pg.locator('.ractions').bounding_box()['y']
@@ -181,24 +253,36 @@ def feedback_checks(pg, lang, batch):
         assert pg.locator('.wordbig').first.inner_text() == LONG['text']
 
 
+TALL_IPA = """
+      @font-face{font-family:CardTall;src:local("DejaVu Serif"),local("Liberation Serif"),
+        local("Times New Roman"),local("Georgia"),local("Noto Serif CJK SC");
+        ascent-override:116%;descent-override:29%}
+      .review .review-term .ph{font-family:CardTall,serif}
+    """
+
 def shallow_checks(pg):
     # A clipped picture or speaker can send its intended tap to a grade instead.
-    for top, bottom in [(0, 0), (32, 20)]:
-        style = pg.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px}}')
+    # Exercise tall fallback metrics without requiring a particular Linux font package.
+    for top, bottom, font in [(0, 0, ''), (32, 20, ''), (0, 0, TALL_IPA)]:
+        style = pg.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px}}' + font)
         for w, h in [(480, 220), (320, 320)]:
             pg.set_viewport_size(dict(width=w, height=h))
+            pg.evaluate('document.fonts.ready')
             pg.wait_for_timeout(225)
             result = pg.evaluate(MEASURE)
-            print('short', w, h, top, bottom, result, flush=True)
-            assert result['imageGap'] >= -1 and result['stable'] and result['overflow'] <= 1
+            case = (w, h, top, bottom, 'tall' if font else 'default', result)
+            print('short', *case, flush=True)
+            assert result['imageGap'] >= -1 and result['stable'] and result['overflow'] <= 1, case
             if not top:
-                assert result['senseGap'] >= -1 and result['controls']
+                assert result['senseGap'] >= -1 and result['controls'], case
             assert pg.evaluate("""() => {""" + HIT + """
               const el = s => document.querySelector(s);
               return ['.wpic-box', '.wpic-bad', '#sayW'].every(s => hit(el(s))) &&
                 [...document.querySelectorAll('[data-rate]')].every(hit) &&
                 el('.wpic-bad').getBoundingClientRect().bottom <= el('.ractions').getBoundingClientRect().top + 1;
-            }""")
+            }"""), case
+            if top and w == 480:
+                speaker_edges(pg)
         style.evaluate('el => el.remove()')
     pg.set_viewport_size(dict(width=320, height=568))
     pg.wait_for_timeout(225)
@@ -209,11 +293,14 @@ def layout_checks(pg, lang, defs, pic):
     # A split iPad window reserves the status bar even at phone widths.
     splits = [(480, 280), (320, 320)] if not pic and defs == 'both' else []
     sizes = SIZES + ([(320, 361), (480, 220)] if pic else [])
-    for i, (w, h) in enumerate(sizes + splits):
+    for i, (w, h) in enumerate(sizes + splits + splits[:1]):
         if i == len(sizes):
             pg.add_style_tag(content=':root{--sat:32px}')
             assert pg.evaluate("getComputedStyle(document.body).paddingTop === '32px'")
         pg.set_viewport_size(dict(width=w, height=h))
+        if i == len(sizes) + len(splits):
+            pg.add_style_tag(content=TALL_IPA)
+            pg.evaluate('document.fonts.ready')
         # fitWords runs 120 ms after resize. Test first-screen clearance separately from scroll reach.
         pg.wait_for_timeout(225)
         result = pg.evaluate(MEASURE)
@@ -364,6 +451,10 @@ if __name__ == '__main__':
         for lang in ('en', 'zh'):
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING))
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING, batch=40))
+            failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True,
+                                     LONG_READING, batch=40, remaining=9999))
+            failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', False,
+                                     LONG_READING, batch=40, remaining=9999))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 10} layout checks, 25 reading checks, two scroll overrides, 28 feedback taps and ten grades passed')
+        print(f'{4 * len(SIZES) + 13} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, twelve speaker taps and fourteen grades passed')

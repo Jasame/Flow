@@ -300,7 +300,14 @@
   // The home data: who is signed in, today's plan and counts. Kept on the phone for the next visit (05-data.js).
   // Says whether anything changed since the copy the page was drawn from.
   async function refreshHome() {
-    return applyHome(await api('/api/next/home' + guestQuery(true, true)));
+    const home = await api('/api/next/home' + guestQuery(true, true));
+    // Stop the old owner's playback before a background refresh changes the session.
+    // Explicit sign-in applies its own verified home and finishes the handoff first.
+    if (checkOpenStudy && home.session) {
+      const user = home.session.user;
+      checkOpenStudy(user ? 'u' + user.id : 'guest');
+    }
+    return applyHome(home);
   }
   function applyHome(home) {
     const before = S.home ? JSON.stringify(S.home) : '', previousOwner = snapOwner();
@@ -362,10 +369,19 @@
   const AWAY = { at: 0, long: 5 * 60000 };
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { AWAY.at = Date.now(); return; }
-    if (!AWAY.at || Date.now() - AWAY.at < AWAY.long || !S.home) return;
+    if (checkOpenStudy && !checkOpenStudy()) return;
+    if (!AWAY.at || !S.home) return;
+    const now = Date.now();
+    const rollover = planDay(now) !== planDay(AWAY.at);
+    if (!rollover && now - AWAY.at < AWAY.long) return;
     AWAY.at = 0;
-    const drawnFor = location.hash, name = parts()[0];
-    refreshHome().then(changed => { if (changed && (name === '' || name === 'practice')) redrawQuietly(drawnFor); }).catch(() => { /* offline: the page stays */ });
+    const drawnFor = location.hash, name = parts()[0], owner = snapOwner();
+    if (rollover) DATA.rolloverOwner = owner;
+    refreshHome().then(changed => {
+      if (owner !== snapOwner() || snapInvalidated()) return;
+      if (DATA.rolloverOwner === owner) DATA.rolloverOwner = null;
+      if (changed && (name === '' || name === 'practice')) redrawQuietly(drawnFor);
+    }).catch(() => { /* keep a failed rollover pending until reconnect */ });
   });
   function needLogin(reason) { openLogin(reason); return false; }
   /* ---------- sign in, sign up, a forgotten password ---------- */
@@ -871,13 +887,24 @@
   // A page laid out in two columns from 1200 wide (今日, 我的, 单词; 99-wide.css) says so on body (wide-<page>); the next
   // page starts without it
   function clearWide() { [...document.body.classList].filter(c => c.indexOf('wide-') === 0).forEach(c => document.body.classList.remove(c)); }
+  function stopPageMedia() {
+    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide();
+  }
+  // Keep the same owner check alive after study() has rendered, including a BFCache return.
+  let checkOpenStudy = null;
+  addEventListener('storage', e => {
+    if (checkOpenStudy && (e.key === SNAP || e.key === SNAP_EPOCH || e.key === null)) checkOpenStudy();
+  });
+  addEventListener('pageshow', () => { if (checkOpenStudy) checkOpenStudy(); });
+
   async function route(keepScroll, quiet) {
     if (DATA.opening) return;  // boot draws the latest hash after checking the session
     if (/^#reset=/.test(location.hash)) {  // email or admin reset link
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
-    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    checkOpenStudy = null;
+    stopPageMedia(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');
@@ -927,17 +954,32 @@
       else if (name === 'm' && a) {
         setNav('today');
         const owner = snapOwner();
-        const activeStudy = () => {
+        const activeStudy = (nextOwner = owner) => {
           if (!activeRoute()) return false;
           // A different tab can switch accounts without changing this page's user or hash.
           const snap = snapGet();
-          if (owner === snapOwner() && !snapInvalidated() && (!snap || !snap.owner || snap.owner === owner)) return true;
+          if (nextOwner === owner && owner === snapOwner() && !snapInvalidated() && (!snap || !snap.owner || snap.owner === owner)) return true;
+          checkOpenStudy = null;
+          routeTurn++;  // neither an outstanding response nor its error handler may replace the notice
+          view.removeAttribute('data-busy');
+          stopPageMedia();
+          // Manual shadow recording owns a separate stream. Cancel before the tab can be frozen.
+          view.dispatchEvent(new Event('studyinvalidated'));
+          NATIVE.reset();  // discard pending native state before it can restore the player
+          hideSelbar(); swipeOff();
+          document.onselectionchange = null; document.onkeydown = null;
+          document.body.classList.remove('side-aside', 'focus');
+          bar.classList.remove('hide');
+          if (!sheetEl.hidden) closeSheet();
+          document.querySelectorAll('.sheet-ghost').forEach(g => g.remove());
           view.innerHTML = `<div class="empty"><p role="alert">${zhEn('账号已切换，请刷新页面确认当前账号。', 'Account changed. Reload to confirm the current account.')}</p>
             <button class="btn" id="reloadStudy">${zhEn('刷新页面', 'Reload page')}</button></div>`;
+          announce(view.querySelector('[role=alert]').textContent);
           view.querySelector('#reloadStudy').onclick = () => location.reload();
           return false;
         };
         if (!activeStudy()) return;
+        checkOpenStudy = activeStudy;
         await study(decodeURIComponent(a), b || 'listen', sameMaterial, activeStudy);
       }
       else if (name === 'graph') { setNav('practice'); await (a ? nodeView(decodeURIComponent(a)) : graphView()); }
@@ -978,6 +1020,8 @@
       if (!quiet) tourMaybe();  // 新手引导: 今日 (or 我的班级) the first time a new account opens it (08-tour.js)
     } catch (e) {
       if (!activeRoute()) return;
+      if (checkOpenStudy && !checkOpenStudy()) return;
+      checkOpenStudy = null;
       if (again) window.scrollTo(0, 0);
       const kept = e.network ? OFF.list() : [];  // offline: what can still be studied
       view.innerHTML = `<div class="empty"><div class="big">⚠︎</div><p>${esc(e.message)}</p><button class="btn" id="retry">重试</button>

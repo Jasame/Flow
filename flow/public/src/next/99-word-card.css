@@ -259,3 +259,76 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   }
   body.wreview .review.open-card.illustrated .picture-pair figcaption{justify-content:center}
 }
+
+/* On narrow illustrated backs a long batch count takes a second line.
+   Keep feedback alongside the pronunciation, above the sticky ratings. */
+@media (max-width:479px) and (max-height:400px){
+  body.wreview .rhead.illustrated{box-shadow:none}
+  body.wreview .review.open-card.illustrated:not(.q):not(.vtest){
+    grid-template-rows:max-content max-content 1fr;row-gap:0;padding-top:2px
+  }
+  body.wreview .review.open-card.illustrated .review-term{display:contents}
+  body.wreview .review.open-card.illustrated .wordbig{
+    grid-column:1/-1;justify-self:center;min-height:0!important
+  }
+  body.wreview .review.open-card.illustrated .ph{
+    grid-area:2/1;align-self:start;align-items:flex-start;word-break:break-all;
+    /* Tall fallback glyphs can extend above the IPA line box. Keep the
+       speaker at its original height so it stays clear of sticky grades. */
+    padding-top:6px
+  }
+  body.wreview .review.open-card.illustrated .ph .say-btn{margin-top:-6px}
+  body.wreview .review.open-card.illustrated>.review-term:first-child+.wpic{align-self:start}
+  body.wreview .review.open-card.illustrated>.review-term:first-child+.wpic+.mean-a{
+    grid-column:1/-1;grid-row:auto
+  }
+}
+/* Reclaim spacing, not button height, when the count wraps below the grades. */
+@media (max-width:479px) and (max-height:300px){
+  html.bar-off body.wreview .rhead.illustrated{margin-top:-6px}
+  body.wreview .review.open-card.illustrated:not(.q):not(.vtest){padding-top:0}
+  body.wreview .review.open-card.illustrated:not(.q):not(.vtest)>.ractions{
+    row-gap:0;padding-top:0;bottom:var(--sab);background:var(--bg)
+  }
+}
+/* The hidden app bar already reserves --sat on body. In a very shallow
+   landscape split count that inset towards the extra 6px of page spacing. */
+@media (min-width:480px) and (max-width:639px) and (max-height:279px){
+  html.bar-off body.wreview main{padding-top:max(0px,calc(6px - var(--sat)))}
+}
+@media (min-width:480px) and (max-height:279px){
+  body.wreview .review.open-card.illustrated:not(.q):not(.vtest){padding-top:0}
+  body.wreview .review.open-card.illustrated:not(.q):not(.vtest)>.ractions{
+    padding-top:0;bottom:var(--sab);background:var(--bg)
+  }
+  body.wreview .review.open-card.illustrated>.ractions .choice{flex:1 0 61%}
+  body.wreview .review.open-card.illustrated>.ractions .rfoot{max-width:36%;overflow-wrap:anywhere}
+}
+
+/* Text-only answers in shallow splits need the speaker above the grades even
+   with a two-line count. Release fitWords' spare height, not the font size. */
+@media (max-width:639px) and (max-height:300px),(max-width:479px) and (max-height:320px){
+  body.wreview .review.open-card:not(.illustrated):not(.vtest):not(.q) .review-term .wordbig{min-height:0!important}
+}
+@media (max-width:639px) and (max-height:300px){
+  body.wreview .review.open-card:not(.illustrated) .review-term .ph{
+    align-items:flex-start;line-height:1.2;padding-top:6px
+  }
+  body.wreview .review.open-card:not(.illustrated) .review-term .ph .say-btn{margin-top:-6px}
+  html.bar-off body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions{
+    display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding-top:0;bottom:var(--sab);background:var(--bg)
+  }
+  body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions .choice{flex:1 0 61%}
+  body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions .rfoot{margin-inline:auto;line-height:1.2}
+}
+@media (min-width:480px) and (max-width:639px) and (max-height:300px){
+  body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions .rfoot{max-width:36%;overflow-wrap:anywhere}
+}
+
+/* Bridge the gap to the compact text-only layout. Allow for a taller
+   fallback font without moving the speaker or reducing any tap target. */
+@media (max-width:479px) and (min-height:301px) and (max-height:320px){
+  html.bar-off body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions{
+    padding-top:2px;bottom:var(--sab);background:linear-gradient(transparent,var(--bg) 2px)
+  }
+}

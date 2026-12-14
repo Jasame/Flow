@@ -8,13 +8,17 @@
   // by ear: what each step is called and what it says (the player makes the lesson of the words due and today's text)
   const ONE_EAR = { review: ['听着复习', '个到期的词，听了再想意思'], read: ['听今天这篇', '第一遍，只听'], listen: ['再听一遍', '一句英文，一句中文'], speak: ['开口说两句', '回到桌前再做'] };
   function oneOn(h) { return !!(phase1On() && S.user && h.path && h.path.line && h.path.line.steps && h.path.line.steps.length); }
+  // Older plans link reading to the bare material, which the router opens in Listen.
+  function oneStepHref(s) {
+    return s.key === 'read' && /^#\/m\/[^/?#]+$/.test(s.href) ? s.href + '/read' : s.href;
+  }
   function oneRow(s, k, ear, first) {
     const desk = ear && s.key === 'speak', heard = s.state === 'heard', done = s.state === 'done' || heard;
     // by ear the words are new ones when nothing is due (the player has both, listen_words.py): said as they are
     const fresh = s.key === 'review' && /新词/.test(s.sub || '');
     const t = ear ? (fresh ? '听着认新词' : ONE_EAR[s.key][0]) : s.title, sub = heard && !ear ? '读的时候听过了' : ear ? (s.key === 'review' ? `${(s.sub || '').split(' ')[0]} ${fresh ? '个新词，听了再想意思' : ONE_EAR.review[1]}` : ONE_EAR[s.key][1]) : s.sub;
     const right = done ? '做完了' : desk ? '桌前' : heard ? '听过' : s.minutes ? `约 ${s.minutes} 分钟` : '';
-    return `<li><a class="one-step${done ? ' done' : ''}${first ? ' next' : ''}${desk ? ' desk' : ''}" href="${esc(ear && !desk && s.key !== 'speak' ? '#/walk' : s.href)}" data-tap="one-step-${s.key}">`
+    return `<li><a class="one-step${done ? ' done' : ''}${first ? ' next' : ''}${desk ? ' desk' : ''}" href="${esc(ear && !desk && s.key !== 'speak' ? '#/walk' : oneStepHref(s))}" data-tap="one-step-${s.key}">`
       + `<span class="n" aria-hidden="true">${done ? '✓' : k + 1}</span><span class="t"><b>${esc(t)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span>`
       + `<span class="m">${esc(right)}</span><span class="chev" aria-hidden="true">›</span></a></li>`;
   }
@@ -23,17 +27,18 @@
     const open = L.steps.filter(s => s.state !== 'done'), next = L.steps.find(s => s.state !== 'done') || null, doneN = L.steps.length - open.length;
     const total = L.steps.reduce((n, s) => n + (s.minutes || 0), 0), left = L.minutes_left, name = S.user.username || '';
     let top = '', foot = '';  // foot: the button, its line and the route line, at the bottom of a phone above the tabs (the user, 12-09)
-    const spent = L.steps.reduce((n, s) => n + (s.minutes || 0), 0);
+    const summary = zhEn(`计划完成 ${L.steps.length} 步`, `${L.steps.length} plan ${L.steps.length === 1 ? 'step' : 'steps'} complete`)
+      + (Number.isFinite(p.studied) && p.studied > 0 ? zhEn(` · 今天学了约 ${p.studied} 分钟`, ` · About ${p.studied} min studied today`) : '');
     if (L.done) {
       // 学完了 (A0 12-09, a learner on 语流: 「学完再点学习的时候会重复上次的」): where the button was, the day is said done
       // (nothing to tap into the same things again); 再学一点 offers what is new, 再练一遍今天的 what was done
-      foot = `<div class="one-go one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div><p class="one-line">${zhEn(`今天做了 ${L.steps.length} 步，约 ${spent} 分钟`, `${L.steps.length} steps today, about ${spent} min`)}</p>`;
+      foot = `<div class="one-go one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div><p class="one-line">${summary}</p>`;
     } else if (ear) {
       const m = sceneMinutes(p);
       foot = `<a class="one-go" href="#/walk" data-walk-min="${m}" data-tap="one-go-listen">开始听</a><p class="one-line">${zhEn(`约 ${m} 分钟 · 不用看屏幕`, `About ${m} min · no need to look`)}</p>`;
     } else {
       const label = doneN ? `继续：${ONE_STEP_NAME[next.key]}` : '开始今天';
-      foot = `<a class="one-go" href="${esc(next.href)}" data-tap="one-go">${label}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
+      foot = `<a class="one-go" href="${esc(oneStepHref(next))}" data-tap="one-go">${label}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
     }
     // 路径 (第一期 2d): where the learner is on their route, at the foot of the steps' card, said so a learner can read it
     // (A0 12-09: 「分项突破 · 这一段 0 / 3」 told nothing); opens 能力
@@ -62,9 +67,9 @@
     const kick = pk ? [zhEn('今天这篇', "Today's text"), pk.level, pk.theme_label].filter(Boolean).join(' · ') : '';
     const prev = pk ? `<section class="one-prev" aria-label="${zhEn('今天这篇', "Today's text")}"><span class="k">${esc(kick)}</span><b>${esc(pk.title)}</b>`
       + `${pk.title_en && pk.title_en !== pk.title ? `<i class="en" lang="en">${esc(pk.title_en)}</i>` : ''}${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}<div class="one-prev-more" id="onePrevMore"></div></section>` : '';
-    const dur = L.done ? zhEn(`今天做了 ${L.steps.length} 步，约 ${spent} 分钟`, `${L.steps.length} steps today, about ${spent} min`) : ear ? zhEn(`约 ${sceneMinutes(p)} 分钟 · 不用看屏幕`, `About ${sceneMinutes(p)} min · no need to look`) : doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`;
+    const dur = L.done ? summary : ear ? zhEn(`约 ${sceneMinutes(p)} 分钟 · 不用看屏幕`, `About ${sceneMinutes(p)} min · no need to look`) : doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`;
     const head = `<div class="one-head"><h1>${zhEn('今天这一件', 'Today')}</h1>${dur ? `<span>${dur}</span>` : ''}</div>`;  // a tablet's (the phone says it under its button)
-    const start = L.done ? `<div class="one-start one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div>` : next ? `<a class="one-start" href="${esc(ear && next.key !== 'speak' ? '#/walk' : next.href)}" data-tap="one-start">${ear ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
+    const start = L.done ? `<div class="one-start one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div>` : next ? `<a class="one-start" href="${esc(ear && next.key !== 'speak' ? '#/walk' : oneStepHref(next))}" data-tap="one-start">${ear ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
     const moreDay = L.done ? oneMoreDayHTML(h, L, nextText, readOne) : '';
     view.innerHTML = `<div class="one-cols${foot ? ' has-foot' : ''}"><div class="one-side"><div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
       + `${head}${top}<section class="one-card${ear ? ' ear' : ''}" aria-label="${zhEn('今天这一件', 'Today')}">${how}${earNote}<ol class="one-steps">${stepsHTML}</ol>${routeRow}</section>${rest}</div>`
@@ -82,7 +87,10 @@
     placeNote(); if (mm.addEventListener) mm.addEventListener('change', placeNote);
     fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time
     if (!first) { recallFill(); bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey(); bindScene(); }
-    view.querySelectorAll('a.one-go,a.one-start').forEach(go => go.addEventListener('click', () => save('flow-line', { day: sceneDay(), from: next ? next.key : '' })));
+    view.querySelectorAll('a.one-go,a.one-start,a.one-step').forEach(go => go.addEventListener('click', () => {
+      const from = go.classList.contains('one-step') ? go.dataset.tap.slice('one-step-'.length) : next ? next.key : '';
+      save('flow-line', { day: sceneDay(), from });
+    }));
     const mw = document.getElementById('oneMoreWords');
     if (mw) mw.onclick = async () => {  // the same as 单词's 再学 10 个 (50-words.js): one extra batch now
       mw.disabled = true;
@@ -110,7 +118,7 @@
     ].join('');
     const again = [
       L.again ? row('#/review', 'one-again-words', zhEn(`今天的词再过一遍（${L.again} 个）`, `Today's words once more (${L.again})`), zhEn('刚学过，还不太熟的', 'Just learnt, not quite there yet')) : '',
-      readOne ? row(readOne.href, 'one-again-read', zhEn(`再读一遍《${readOne.sub || ''}》`, `Read “${readOne.sub || ''}” again`), zhEn('今天读过的这篇', "Today's text")) : '',
+      readOne ? row(oneStepHref(readOne), 'one-again-read', zhEn(`再读一遍《${readOne.sub || ''}》`, `Read “${readOne.sub || ''}” again`), zhEn('今天读过的这篇', "Today's text")) : '',
     ].join('');
     return `<section class="one-moreday" aria-label="${zhEn('再学一点', 'A little more')}"><h2>${zhEn('再学一点', 'A little more')}</h2>${fresh}`
       + `${again ? `<span class="k">${zhEn('再练一遍今天的', "Go over today's again")}</span>${again}` : ''}</section>`;
