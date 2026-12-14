@@ -99,7 +99,7 @@
         if (k >= items.length) return finish();
         const it = items[k];
         box.innerHTML = `<h2 class="h2" id="sheetTitle" lang="en" translate="no">${esc(it.text)}</h2><p class="tiny muted">${k + 1} / ${items.length}</p>
-          <div class="stack-s" role="group" aria-label="${zhEn('选意思', 'Pick the meaning')}">${it.options.map((o, i) => `<button class="btn block rc-opt" type="button" data-i="${i}">${esc(o)}</button>`).join('')}</div>
+          <div class="stack-s" role="group" aria-label="${zhEn('选意思', 'Pick the meaning')}">${it.options.map((o, i) => `<button class="btn block rc-opt" type="button" data-i="${i}" data-zh>${esc(o)}</button>`).join('')}</div>
           <button class="link small hit44" type="button" id="rcSkip">${zhEn('跳过', 'Skip')}</button>`;
         box.querySelector('#rcSkip').onclick = async () => { await send(it, null); k++; ask(); };
         box.querySelectorAll('.rc-opt').forEach(b => b.onclick = async () => {
@@ -107,7 +107,7 @@
           const res = await send(it, Number(b.dataset.i)), ok = !!(res && res.correct);
           if (ok) right++;
           b.classList.add(ok ? 'primary' : 'ghost');
-          box.insertAdjacentHTML('beforeend', `<p class="rc-answer" role="status">${ok ? zhEn('对了', 'Right') : zhEn('正确的是：', 'The answer: ') + esc((res && res.answer) || '')}</p><button class="btn primary" type="button" id="rcNext">${k + 1 < items.length ? zhEn('下一道', 'Next') : zhEn('完成', 'Finish')}</button>`);
+          box.insertAdjacentHTML('beforeend', `<p class="rc-answer" role="status">${ok ? zhEn('对了', 'Right') : zhEn('正确的是：', 'The answer: ') + '<span data-zh>' + esc((res && res.answer) || '') + '</span>'}</p><button class="btn primary" type="button" id="rcNext">${k + 1 < items.length ? zhEn('下一道', 'Next') : zhEn('完成', 'Finish')}</button>`);
           box.querySelector('#rcNext').onclick = () => { k++; ask(); };
         });
       };

@@ -36,7 +36,7 @@
           if (asked !== v || inp.value.trim() !== v) return;
           if (!r.words.length) return hide();
           const on = keep && keep.word;
-          box.innerHTML = r.words.map(x => `<a class="lk-opt" role="option" href="${lookupHref(x.word)}"${on === x.word ? ' aria-selected="true"' : ''}><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`).join('');
+          box.innerHTML = r.words.map(x => `<a class="lk-opt" role="option" href="${lookupHref(x.word)}"${on === x.word ? ' aria-selected="true"' : ''}><b lang="en">${esc(x.word)}</b>${lookupBrief(x)}</a>`).join('');
           // what was typed stays in the box on the word opened (not when it is the word already open: no page is drawn)
           if (keep) box.querySelectorAll('.lk-opt').forEach(a => { a.onclick = () => { if (a.getAttribute('href') !== location.hash) lookupView.typed = inp.value.trim(); }; });
           box.hidden = false;
@@ -99,7 +99,14 @@
     if (o.entry) { lookupRemember(o.entry.lemma); if (sideRecent) lookupRecentHTML(sideRecent, true); lookupEntry(out, o); return; }
     lookupMissing(out, o);
   }
-  function lookupRow(x) { return `<a class="lk-row" href="${lookupHref(x.word)}"><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`; }
+  // a word's line in a list follows 单词释义, as the word list's preview does (Chinese where there is no English entry)
+  function lookupBrief(x) {
+    const lang = definitionLang();
+    if (lang === 'zh' || !x.meaning_en) return `<span class="muted small" data-zh>${esc(x.brief)}</span>`;
+    const en = (x.meaning_en_ai ? aiTag() : '') + `<span lang="en" translate="no">${esc(x.meaning_en)}</span>`;
+    return `<span class="muted small">${lang === 'both' && x.brief ? `<span data-zh>${esc(x.brief.split('；')[0])}</span> · ` : ''}${en}</span>`;
+  }
+  function lookupRow(x) { return `<a class="lk-row" href="${lookupHref(x.word)}"><b lang="en">${esc(x.word)}</b>${lookupBrief(x)}</a>`; }
   function lookupRecentHTML(out, rows) {
     const r = lookupRecent();
     if (rows) {  // the tablet's left column: one word a row

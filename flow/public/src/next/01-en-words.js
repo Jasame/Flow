@@ -321,4 +321,6 @@
     '先测词汇量（约 {n} 分钟）›': 'Take the vocab test first (about {1} min) ›', '开始复习 ›': 'Start review ›', '‹ 练习': '‹ Practice',
     '共 {n} 道 · 做错的题都在这里': '{1} total · every question you got wrong', '到期了会在「错题和句型复习」里再考你': 'They come back in “Review mistakes and patterns” when due',
     '到期要复习的': 'Due for review',
+    '跳过 {n} 个常用词': '{1} common {1|word|words} skipped',
+    '搜单词、意思（按 / 跳到这里）': 'Search words or meanings (press / to jump here)',
   });

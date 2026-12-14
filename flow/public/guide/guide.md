@@ -597,7 +597,7 @@ This page shows your local result. For each question in this round, the first an
   - 听熟：看着原文听，点「播放这一段」（AI 朗读），放完两遍「我听了两遍」才能点。
   - 跟读：一句一句来，先点 ▶ 听，再点录音键跟着说，语流听一下这一句（每句用一次 AI 次数；不到一秒的录音不算，不会交出去）；每句都说完点「这一段跟读完了」。没过的话点「再来一遍」，已经过了的句子不用再说。
   - 首字母、关键词、提纲：只看每个词的首字母、每句的关键词、这一段的小标题，把它说出来，说完点「说对了」或「卡住了」。想对一下可以点「看原文」。连着两次「说对了」升一级。
-  - 脱稿：录一遍让语流听，这一步马上开放；在这之前，推荐整篇脱稿或到了脱稿级的段，先看提纲说一遍。
+  - 脱稿：不看稿子录一遍（整篇或一段；太长的请分段），语流听一下。看着都背出来了，还要你点「这几句我都是背出来的」才算过；有漏的、卡的地方当场告诉你。每一句一个色块：绿色越深说得越好，灰色是卡了或读错，虚线空格是漏了；点一块看听到的是什么，转写错了点「我说的是对的」。每遍用一次 AI 次数，每天最多 20 遍。稿子页下面能看最近几遍的色块对比。
   - 练完只写「过了」或「还差一点」，不打分。
 - **整理提纲**：点「整理提纲」，AI 给每段起个小标题、找出每句的关键词（用一次 AI 次数）。已经有提纲时按钮是「重新整理提纲」，会先提醒一次：重新整理会换掉现在的提纲，包括你改过的地方。「改提纲」可以自己改小标题、和上一段怎么接、每句的关键词。
 - **设置**：要背到什么程度、每天练几分钟、哪天要用，在稿子页下面随时能改。那天过了稿子会归档，改一个新的日子就能接着练。
@@ -618,6 +618,8 @@ This page shows your local result. For each question in this round, the first an
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
 - 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。
 - If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
+- 还有记录没上传时，「我的」入口旁会显示一个灰色数字，「我的」页顶部会出现「还有 N 条没上传」。点开能看到是哪几类记录，联网时可以点「现在重试」；上传前，别的设备上看不到这些记录。
+- **Not synced yet** — While some of your work is still waiting to send, a grey number shows by 我的 (Me), and the top of that page says “N not synced yet”. Tap it to see what is waiting and, when online, tap “Try again now”. Your other devices see this work only after it is sent.
 - 断网时页面会提示「现在没网：已存到本机的 N 篇还能学」；页面打不开时，下面也会列出存好的材料，点一篇就能学。
 
 ## 把学会的一句做成卡片
