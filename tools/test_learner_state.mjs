@@ -260,6 +260,29 @@ function todayLine(readHref = '#/m/demo') {
   return { env, steps, line, home, go: () => env.document.getElementById('oneFlowGo') };
 }
 
+test('fixed plan completion uses estimated activity, never the step budget', () => {
+  for (const english of [false, true]) {
+    const { env, home, line, steps } = todayLine();
+    env.zhEn = (zh, en) => english ? en : zh;
+    steps.forEach((s, i) => { s.state = 'done'; s.minutes = [0, 10, 2, 3][i]; });
+    line.done = true;
+    for (const n of [7, 27, 0, undefined, -1, '15']) {
+      home.path.studied = n;
+      env.renderOne(home);
+      const summary = english ? '4 plan steps complete' : '计划完成 4 步';
+      const time = [7, 27].includes(n) ? (english ? ' · About ' + n + ' min studied today' : ' · 今天学了约 ' + n + ' 分钟') : '';
+      assert.equal(env.view.innerHTML.split('>' + summary + time + '<').length, 3);
+      assert.doesNotMatch(env.view.innerHTML, /15 min|15 分钟/);
+    }
+    line.done = false;
+    steps[1].state = 'todo';
+    home.path.studied = 27;
+    env.renderOne(home);
+    assert.match(env.view.innerHTML, /还要约 3 分钟/);
+    assert.doesNotMatch(env.view.innerHTML, /27 min|27 分钟/);
+  }
+});
+
 for (const href of ['#/m/demo', '#/m/demo/read']) {
   test('fixed plan renders reading links and keeps exact step boundaries for ' + href, () => {
     const { env, line, steps, home } = todayLine(href);

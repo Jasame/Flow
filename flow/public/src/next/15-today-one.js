@@ -27,11 +27,12 @@
     const open = L.steps.filter(s => s.state !== 'done'), next = L.steps.find(s => s.state !== 'done') || null, doneN = L.steps.length - open.length;
     const total = L.steps.reduce((n, s) => n + (s.minutes || 0), 0), left = L.minutes_left, name = S.user.username || '';
     let top = '', foot = '';  // foot: the button, its line and the route line, at the bottom of a phone above the tabs (the user, 12-09)
-    const spent = L.steps.reduce((n, s) => n + (s.minutes || 0), 0);
+    const summary = zhEn(`计划完成 ${L.steps.length} 步`, `${L.steps.length} plan ${L.steps.length === 1 ? 'step' : 'steps'} complete`)
+      + (Number.isFinite(p.studied) && p.studied > 0 ? zhEn(` · 今天学了约 ${p.studied} 分钟`, ` · About ${p.studied} min studied today`) : '');
     if (L.done) {
       // 学完了 (A0 12-09, a learner on 语流: 「学完再点学习的时候会重复上次的」): where the button was, the day is said done
       // (nothing to tap into the same things again); 再学一点 offers what is new, 再练一遍今天的 what was done
-      foot = `<div class="one-go one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div><p class="one-line">${zhEn(`今天做了 ${L.steps.length} 步，约 ${spent} 分钟`, `${L.steps.length} steps today, about ${spent} min`)}</p>`;
+      foot = `<div class="one-go one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div><p class="one-line">${summary}</p>`;
     } else if (ear) {
       const m = sceneMinutes(p);
       foot = `<a class="one-go" href="#/walk" data-walk-min="${m}" data-tap="one-go-listen">开始听</a><p class="one-line">${zhEn(`约 ${m} 分钟 · 不用看屏幕`, `About ${m} min · no need to look`)}</p>`;
@@ -66,7 +67,7 @@
     const kick = pk ? [zhEn('今天这篇', "Today's text"), pk.level, pk.theme_label].filter(Boolean).join(' · ') : '';
     const prev = pk ? `<section class="one-prev" aria-label="${zhEn('今天这篇', "Today's text")}"><span class="k">${esc(kick)}</span><b>${esc(pk.title)}</b>`
       + `${pk.title_en && pk.title_en !== pk.title ? `<i class="en" lang="en">${esc(pk.title_en)}</i>` : ''}${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}<div class="one-prev-more" id="onePrevMore"></div></section>` : '';
-    const dur = L.done ? zhEn(`今天做了 ${L.steps.length} 步，约 ${spent} 分钟`, `${L.steps.length} steps today, about ${spent} min`) : ear ? zhEn(`约 ${sceneMinutes(p)} 分钟 · 不用看屏幕`, `About ${sceneMinutes(p)} min · no need to look`) : doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`;
+    const dur = L.done ? summary : ear ? zhEn(`约 ${sceneMinutes(p)} 分钟 · 不用看屏幕`, `About ${sceneMinutes(p)} min · no need to look`) : doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`;
     const head = `<div class="one-head"><h1>${zhEn('今天这一件', 'Today')}</h1>${dur ? `<span>${dur}</span>` : ''}</div>`;  // a tablet's (the phone says it under its button)
     const start = L.done ? `<div class="one-start one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div>` : next ? `<a class="one-start" href="${esc(ear && next.key !== 'speak' ? '#/walk' : oneStepHref(next))}" data-tap="one-start">${ear ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
     const moreDay = L.done ? oneMoreDayHTML(h, L, nextText, readOne) : '';
