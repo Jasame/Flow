@@ -291,7 +291,7 @@
         const current = () => err.isConnected && owner === snapOwner() && ta.value === mine;
         btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在看你写的…';
         try {
-          const q = sameRid('nr', [id, text]), r = await api('/api/next/rewrite', { pack: id, text, request_id: q });
+          const q = sameRid('nr', [id, text, level()]), r = await api('/api/next/rewrite', { pack: id, text, request_id: q });
           if (!current()) return;
           markStep('output'); S.tryNode = null;
           renderResult(r.result, text, r.remaining);

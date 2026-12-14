@@ -41,9 +41,11 @@
   function load(k) { k = localKey(k); try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { k = localKey(k); try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   function rid(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
-  // The same request sent again keeps its request_id: when a reply is lost on the way back and the learner taps again,
-  // the server returns the finished job instead of asking the AI and counting a use a second time (A2 2026-12-15).
-  // Any change in what is sent (text, history, recording) is a new request. Keyed by a hash, so recordings stay small.
+  // A request whose reply never came keeps its request_id: when the reply is lost on the way back and the learner taps
+  // again, the server returns the finished job instead of asking the AI and counting a use a second time (A2 2026-12-15).
+  // Once a reply has come (answered), the id is let go: tapping again, even with the very same words (再练一次), is a new
+  // practice, counted and recorded as one (A0/Q1 12-15). Any change in what is sent (text, history, recording, the
+  // learner's level where the server uses it) is a new request too. Keyed by a hash, so recordings stay small.
   const SAME_RID = new Map();
   function sameRid(prefix, body) {
     const s = uiLang() + JSON.stringify(body);  // an English page's request is another request on the server (ai_lang)
@@ -54,6 +56,9 @@
     if (!id) { id = rid(prefix); SAME_RID.set(k, id); if (SAME_RID.size > 40) SAME_RID.delete(SAME_RID.keys().next().value); }
     return id;
   }
+  function dropRid(id) { for (const [k, v] of SAME_RID) if (v === id) SAME_RID.delete(k); }
+  // a reply came for this request (an answer or a replay of one): its id is not reused
+  function answered(body) { if (body && typeof body.request_id === 'string') dropRid(body.request_id); }
   // .up: the review card's first-time guide is on screen; its text is where a toast would be, so the toast goes to the top
   function toast(msg, source = '') {
     toast.source = source;
@@ -162,7 +167,8 @@
   // answers with plain JSON (switch off or an old server), a stream breaks before its result, or the first answer is an error:
   // the same request goes again as an ordinary one (same request_id: the server gives a kept answer again, no second charge).
   const CAN_STREAM = typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined' && typeof fetch === 'function';
-  async function requestStream(path, body, on) {
+  async function requestStream(path, body, on) { const j = await streamOnce(path, body, on); answered(body); return j; }
+  async function streamOnce(path, body, on) {
     if (!CAN_STREAM) return (await request(path, body)).j;
     await DATA.ready;
     const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'flow', Accept: 'text/event-stream' };
@@ -227,6 +233,7 @@
       throw e;
     }
     const { j } = reply;
+    answered(body);
     dataForget();
     return j;
   }
