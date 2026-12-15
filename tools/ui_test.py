@@ -696,6 +696,20 @@ def run_device(pw, dev, opts):
     shown = pg.evaluate("() => [...document.querySelectorAll('#gains [data-gp]')].filter(p => !p.hidden).map(p => p.dataset.gp)")
     check(dev, 'read: a tab of 这篇的收获 shows only its own part', shown == ['words'], shown)
     pg.evaluate("document.getElementById('gains').open = false")
+    # a move of 2 px or less (a finger resting on the glass, a rubber-band settling) leaves the bar as it is; more than that
+    # hides it on the way down and shows it on the way up (handoff 5.16: it flickered). Each move is followed by its own
+    # scroll event, so nothing depends on how long the machine takes. The page is made taller for it:
+    # on the upright tablet, where this bar is drawn, the text alone scrolls less than the 140 px the bar stays for.
+    bar_seq = pg.evaluate("""async () => {
+        const bar = document.querySelector('.bar'), out = [], page = document.getElementById('view'), was = page.style.paddingBottom;
+        page.style.paddingBottom = '1200px'; scrollTo(0, 0); await new Promise(r => setTimeout(r, 100));
+        for (const y of [200, 201, 203, 202, 200, 190, 191, 189, 220, 218, 219, 100]) {
+          const done = new Promise((yes, no) => { addEventListener('scroll', () => yes(), { once: true }); setTimeout(() => no(new Error('no scroll event at ' + y)), 5000); });
+          scrollTo(0, y); await done; out.push([Math.round(scrollY), bar.classList.contains('hide')]);
+        }
+        page.style.paddingBottom = was; return out; }""")
+    check(dev, 'read: the bar hides on the way down, shows on the way up, and a move of 1–2 px changes nothing',
+          bar_seq == [[200, True], [201, True], [203, True], [202, True], [200, True], [190, False], [191, False], [189, False], [220, True], [218, True], [219, True], [100, False]], bar_seq)
     # step switch from far down the page: the first question is visible right under the step bar
     pg.evaluate("scrollTo(0, document.scrollingElement.scrollHeight)")
     pg.wait_for_timeout(200)
