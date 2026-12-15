@@ -27,7 +27,7 @@ run on main, which finds the MSI gone and uses GitHub's machines.
 Only the run's own token is used (actions: read and write, in jobs on GitHub's machines). No secret is involved, and
 nothing reaches the MSI but the code under test.
 """
-import datetime, json, os, sys, time, urllib.error, urllib.request
+import datetime, http.client, json, os, sys, time, urllib.error, urllib.request
 
 HOSTED = 'ubuntu-24.04'
 MSI = ['self-hosted', 'msi']  # tests.yml's runs-on for the shares that go there
@@ -167,7 +167,8 @@ def transient(e):
     (401, 403, 404 …) is a mistake in the setup and stays an error."""
     if isinstance(e, urllib.error.HTTPError):
         return e.code >= 500 or e.code == 429
-    return isinstance(e, (urllib.error.URLError, OSError, ValueError))  # URLError, a timeout, a reset, bad JSON
+    # URLError, a timeout, a reset, bad JSON, an answer cut off half way (IncompleteRead) or with a garbled status line
+    return isinstance(e, (urllib.error.URLError, OSError, ValueError, http.client.HTTPException))
 
 
 def ask(api, method, path, body=None, tries=1, sleep=time.sleep):

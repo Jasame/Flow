@@ -392,6 +392,15 @@ class MsiRunnerTests(unittest.TestCase):
         out, calls = self.watch_with([TimeoutError('timed out'), self.http(503), 'queued', 'in_progress'], minutes=5)
         self.assertEqual(out, 'every MSI job has a machine')
 
+    def test_an_answer_cut_off_half_way_or_garbled_is_asked_again(self):
+        import http.client
+        for broken in (http.client.IncompleteRead(b'{"jobs"'), http.client.BadStatusLine('x\x00')):
+            out, calls = self.watch_with([broken, 'in_progress'], minutes=5)
+            self.assertEqual(out, 'every MSI job has a machine')
+            out, calls = self.watch_with([broken], minutes=2)
+            self.assertIn('not asked', out)
+            self.assertEqual([c for c in calls if c[0] == 'POST'], [])
+
     def test_a_502_every_time_ends_the_watch_without_a_verdict_and_cancels_nothing(self):
         out, calls = self.watch_with([self.http(502)], minutes=2)
         self.assertIn('not asked', out)
