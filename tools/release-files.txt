@@ -78,6 +78,7 @@ flow/corpus_data/cmudict.dict
 flow/corpus_data/dictionary-flow.json
 flow/corpus_data/ecdict-flow.json
 flow/corpus_data/graded-packs.json
+flow/corpus_data/grammar-questions.json
 flow/corpus_data/ielts_speaking.json
 flow/corpus_data/ielts_writing.json
 flow/corpus_data/irregular-flow.json
@@ -445,6 +446,7 @@ flow/tests/test_foundation.py
 flow/tests/test_front_layout.py
 flow/tests/test_goal_recommend.py
 flow/tests/test_grammar_fixes.py
+flow/tests/test_grammar_questions.py
 flow/tests/test_growth.py
 flow/tests/test_guardian_sweep.py
 flow/tests/test_guide.py
@@ -588,6 +590,7 @@ tools/flow-pull-rollback.sh
 tools/flow-pull.sh
 tools/gen_audio.py
 tools/gen_word_audio.py
+tools/grammar_guess.py
 tools/guess_check.py
 tools/make_icons.py
 tools/narration_pack.py

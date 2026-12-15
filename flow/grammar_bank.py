@@ -7,6 +7,7 @@ and a point answered correctly comes back on a widening ladder (1, 3, 7, 21, 60 
 first rung. Every question here is original.
 """
 import hashlib, json, random, time
+from pathlib import Path
 
 import ui_lang
 
@@ -436,6 +437,55 @@ def _shuffled(prompt, options, answer):
     return [options[i] for i in order], order.index(answer)
 
 
+MORE = Path(__file__).parent / 'corpus_data/grammar-questions.json'
+
+
+def install_more(c):
+    """The questions written since (B4, 2026-12-15), in corpus_data/grammar-questions.json: each batch once, after the first
+    ten. Ten a point was too few: three rounds left two unseen, and only an unseen question shows that a point holds
+    on another day."""
+    import next_service as nx
+    data = json.loads(MORE.read_text(encoding='utf-8'))
+    added = 'contrast' not in {r[1] for r in c.execute('PRAGMA table_info(questions)')}
+    if added:
+        c.execute('ALTER TABLE questions ADD COLUMN contrast INTEGER')
+    for b in data['batches']:
+        version = f"grammar-more-{b['batch']}"
+        if c.execute('SELECT 1 FROM migrations WHERE version=?', (version,)).fetchone():
+            continue
+        for p in b['points']:
+            node, level = p['node'], nx.node_level(p['node'])
+            topic = c.execute('SELECT topic FROM subskills WHERE id=?', (node,)).fetchone()
+            if not topic:
+                continue
+            for q in p['questions']:
+                if has_question(c, node, q['prompt']):
+                    continue
+                opts, ans = _shuffled(q['prompt'], [q['answer']] + [w['text'] for w in q['wrong']], 0)
+                c.execute("INSERT INTO questions(topic,prompt,options,answer,explanation,node,status,difficulty) VALUES(?,?,?,?,?,?,'published',?)",
+                          (topic[0], q['prompt'], json.dumps(opts, ensure_ascii=False), ans, q['explanation'], node,
+                           'easy' if level == 'A2' else 'hard' if level in ('B2', 'C1') else 'medium'))
+        c.execute('INSERT INTO migrations VALUES(?)', (version,))
+        added = True
+    if added:
+        _mark_contrast(c, data)
+
+
+def _mark_contrast(c, data):
+    """questions.contrast, on the points where choosing one form every time answers nearly all of the first ten: 1 where
+    that form is wrong, 0 on the point's other questions. NULL on every other point: the rule that a point needs a
+    right answer on both sides (G1) is only for points that have both."""
+    marks = data.get('contrast')
+    if not marks:
+        return
+    for node in marks['nodes']:
+        c.execute('UPDATE questions SET contrast=0 WHERE node=?', (node,))
+        ones = marks['first_ten'].get(node, []) + [q['prompt'] for b in data['batches'] for p in b['points'] if p['node'] == node
+                                                  for q in p['questions'] if q.get('contrast')]
+        for prompt in ones:
+            c.execute('UPDATE questions SET contrast=1 WHERE node=? AND prompt=?', (node, prompt))
+
+
 def install(c):
     """Bring every grammar point to ten published questions (migration grammar-2.1)."""
     if c.execute("SELECT 1 FROM migrations WHERE version='grammar-2.1'").fetchone():
@@ -475,6 +525,11 @@ def answered(c, uid, qid, surface, level, now):
     if first is None:  # the 正式版: nothing new is kept
         return {}
     return {'support': level, 'first': first, 'family': family, 'format': 'choice', 'seen_answer': seen}
+
+
+def bank_size(c, node):
+    """How many published questions a point has: ten, or twenty once install_more has added to it."""
+    return c.execute("SELECT COUNT(*) FROM questions WHERE node=? AND status='published'", (node,)).fetchone()[0]
 
 
 def seen(c, uid):

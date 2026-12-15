@@ -243,6 +243,7 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
     GM.install(c)  # the 26 further grammar points: topics, subskills, verification questions, graph nodes (once)
     GB.install(c)  # ten questions on every point (once)
     GB.fix_questions(c)  # the ones of them that had two right answers (once)
+    GB.install_more(c)  # the batches written since: ten more on the points practised most (each batch once)
     GB.schema(c)  # spaced re-checks of grammar points
     __import__('graph_links').install(c)  # prerequisite fixes and confusable edges (once)
     __import__('easy_reading').schema(c)  # easy reading: words read, speed, how hard it felt
@@ -1283,7 +1284,7 @@ def node_level(nid):
 
 
 def practice(c, nid, limit=4, uid=None):
-    """A round of verification questions on a point: drawn at random from its ten, options shuffled, no answers. uid: the
+    """A round of verification questions on a point: drawn at random from its ten or twenty, options shuffled, no answers. uid: the
     内测版 leaves half of them new for the rounds that have no lesson above them."""
     return GB.draw(c, nid, limit, uid=uid, keep=True)
 
@@ -1369,7 +1370,7 @@ def node(c, uid, nid, level=None):
     __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': drill, 'review': GB.review_of(c, uid, nid), **({'state': GB.point_states(c, uid, graph=states_all)[0][nid]} if phase1() else {}),
+            'practice': drill, 'bank': GB.bank_size(c, nid), 'review': GB.review_of(c, uid, nid), **({'state': GB.point_states(c, uid, graph=states_all)[0][nid]} if phase1() else {}),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
