@@ -1,3 +1,3 @@
-7dd7f7fd099119613122320ae8dd5404841fb2d2 098cd5aa2c3d939bb5ce29287415858850b0a19935440d0af63f075d6216ad07 e2e light ref=build-2ed938faff37 tag=b362 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
-# b362 main: Merge pull request #933 from Jasame/b7-same-rid-count = build of 2ed938faff37
+5f134f88f8575178557fa9242e8bcac3e30e286d 5bee0fbcbec4be5a50c4b5c87babd85180098ca91f51742b71b29c279b1741ba e2e light ref=build-abc5bb9bea93 tag=b363 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
+# b363 main: Merge pull request #942 from Jasame/guide-coach-records = build of abc5bb9bea93
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
