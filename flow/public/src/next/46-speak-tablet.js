@@ -112,8 +112,11 @@
     //   not gone to for being theirs: a spoken one is written in when it has been made out, a while after the key, and
     //   by then they may be reading an earlier line. A finger that moved on the key, or the space bar that is the record
     //   key, is no hand on the page: the key ends the moment.
-    // - 「有新回答」 goes by what is written, not by height (a short sentence fits on the last line), and a line taken
-    //   away again (a turn that failed) is nothing new. A window made narrow has no bar stuck and no reading back.
+    // - 「有新回答」 goes by the words of the AI's answers alone (tailN of them, tailLen in the last): not by height (a
+    //   short sentence fits on the last line), not by the last line of the talk, which while waiting is the one that
+    //   counts the seconds (a character longer at 10) or the learner's own, written in when it was made out (A1). A
+    //   line taken away again (a turn that failed) is nothing new. A window made narrow has no bar stuck and no
+    //   reading back.
     let tail = null, tailLen = 0, tailN = 0, due = 0, atEnd = true, news = false, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0, shrunk = null;
     const more = document.createElement('button'); more.type = 'button'; more.className = 'btn small dlg-new'; more.hidden = true;  // shown only while reading back, which a phone's page never is
     more.textContent = zhEn('有新回答', 'New reply') + ' ↓'; more.setAttribute('aria-label', zhEn('有新回答', 'New reply')); box.insertBefore(more, box.firstChild);
@@ -139,8 +142,8 @@
       if (gone()) return;
       const w = where();
       if (!w) { tail = chat.lastElementChild; if (!atEnd) { atEnd = true; mark(); } return; }
-      const fresh = w.m !== tail, len = w.m.textContent.length, n = chat.children.length;
-      if (!atEnd && (fresh ? n >= tailN : len > tailLen) && w.under > 1) news = true;
+      const fresh = w.m !== tail, ai = chat.querySelectorAll('.msg.ai > .b'), n = ai.length, len = n ? ai[n - 1].textContent.length : 0;
+      if (!atEnd && (n > tailN || (n === tailN && len > tailLen)) && w.under > 1) news = true;
       tail = w.m; tailLen = len; tailN = n;
       if (!atEnd) { mark(); return; }  // reading back
       const wait = hold - Date.now();

@@ -4200,6 +4200,8 @@ def speak_bar_check(browser):
     pg.wait_for_timeout(500); y0 = pg.evaluate('scrollY'); tries = 0
     while tries < 5 and pg.evaluate('scrollY') > y0 - 100:
         flick(260); tries += 1
+    # the line that says the answer is on its way counts the seconds, and at 10 is a character longer (A1): no answer yet
+    pg.wait_for_function("() => { const s = document.querySelector('#chat .dlg-wait .secs'); return s && parseInt(s.textContent, 10) >= 10; }", timeout=20000); pg.wait_for_timeout(300)
     y1 = pg.evaluate('scrollY'); m0 = pg.evaluate(MORE)
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]})); pg.wait_for_timeout(700)
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': parts[1]})); pg.wait_for_timeout(700)
@@ -4239,6 +4241,26 @@ def speak_bar_check(browser):
     xa = pg.evaluate(READ); finish(pg)
     check(dev, '口语情景, reading back and a line sent from there: the page goes to that line',
           y1 <= y0 - 100 and xa['bottom'] <= xa['bar'] + 1 and not errors, {'at the end': y0, 'read back to': y1, 'the waiting line': (xa['bottom'], xa['bar']), 'errors': errors[:1]})
+    # A line spoken: what was heard is written in when it has been made out, a while after the record key. The learner
+    # reading back by then is not pulled to it, and their own line is no answer: no 「有新回答」 before the answer (A1).
+    pg.evaluate("""() => { try { localStorage.setItem('flow-mic-explained', '1'); } catch (e) {}
+      navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [] });
+      window.MediaRecorder = class { constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+        start() { this.state = 'recording'; }
+        stop() { this.state = 'inactive'; setTimeout(() => { this.ondataavailable({ data: new Blob([new Uint8Array(2000)], { type: 'audio/webm' }) }); this.onstop(); }, 20); }
+        static isTypeSupported() { return true; } }; }""")
+    pg.evaluate('window.__sse = null'); pg.click('#dlgMic'); pg.wait_for_function("document.getElementById('dlgMic').classList.contains('on')", timeout=8000)
+    pg.click('#dlgMic'); pg.wait_for_function('window.__sse', timeout=8000)
+    pg.wait_for_function("() => { const m = document.getElementById('chat').lastElementChild; return m.classList.contains('dlg-wait') && m.getBoundingClientRect().bottom <= document.getElementById('dlgIn').getBoundingClientRect().top + 1; }", timeout=8000)
+    pg.wait_for_timeout(700); moved = go_back(); y1 = pg.evaluate('scrollY'); mine = pg.evaluate("document.querySelectorAll('#chat .msg.me').length")
+    pg.evaluate('s => window.__sse.push(s)', ev('heard', {'text': 'I want a large latte, please.'}))
+    pg.wait_for_function("n => document.querySelectorAll('#chat .msg.me').length > n", arg=mine, timeout=8000); pg.wait_for_timeout(800)
+    y2 = pg.evaluate('scrollY'); m0 = pg.evaluate(MORE)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]})); pg.wait_for_timeout(700); y3 = pg.evaluate('scrollY'); m1 = pg.evaluate(MORE); finish(pg)
+    check(dev, '口语情景, a line spoken and gone back to read: what was heard being written in does not pull the page down nor show 「有新回答」; the answer shows it',
+          moved and abs(y2 - y1) <= 1 and abs(y3 - y1) <= 1 and m0 and not m0['shown'] and m1 and m1['shown'] and not errors,
+          {'scrolled back': moved, 'after the finger': y1, 'after the line heard': y2, 'after the answer began': y3, 'key before the answer': m0, 'key after': m1, 'errors': errors[:1]})
+    to_end(); pg.wait_for_timeout(1300)
     # A sentence that fits on the answer's last line makes it no taller: 「有新回答」 is shown for it all the same.
     HIGH = "document.getElementById('chat').lastElementChild.offsetHeight"
     begin(pg); moved = go_back(); pg.wait_for_timeout(600); m0 = pg.evaluate(MORE); h0 = pg.evaluate(HIGH)
