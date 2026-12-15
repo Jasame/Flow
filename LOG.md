@@ -3060,3 +3060,10 @@
   - #965 查词加「这句话用英语怎么说」：先问意思，再给说法，存下来每天练一题（内测版）（单词、今日和计划、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 23 个文件（2 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49544636616
+
+### b375 · 2026-12-15 21:17
+- main `614f0e4`，构建 `9adbe39`
+- 新合并的 PR（自 b374 起）：
+  - #980 离线双页测试：一页写、另一页读时先等写入到达（网站其他）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49548737504
