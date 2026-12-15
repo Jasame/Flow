@@ -33,7 +33,7 @@ async function api(path,body) {
   if (!online) throw {network:true};
   return {card:{state:'review'},correct:true,answer:1,label:'ok',known:true};
 }
-const shownMode='recognize';
+const shownMode='recognize', picShown=0, claim='know', detailed=()=>false;
 let peek, left, undo, i=0, spent=0, doneN=0;
 const c={id:1,mode:'recognize',state:'review'}, other=true, doneIds=new Set(), missed=new Map();
 const tally={good:0}, tipSeen=()=>{}, keys=()=>{}, badge=()=>{}, haptic=()=>{}, ask=()=>{}, REDUCED=true;
