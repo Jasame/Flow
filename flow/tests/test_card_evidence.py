@@ -143,6 +143,28 @@ class CardEvidenceTests(unittest.TestCase):
         [r] = self.rows(cid2)
         self.assertEqual((r['created'], __import__('json').loads(r['details'])), (at, {'rating': 'good'}))
 
+    def test_an_answer_another_device_has_overtaken_is_late(self):
+        cid, now = self.card('commute'), time.time()
+        self.rate(cid, 'good', mode='recognize', operation_id='o-1', at=int(now - 60))
+        self.rate(cid, 'good', mode='recognize', operation_id='o-2', at=int(now - 2 * DAY))  # given before it, sent after
+        r = self.rows(cid)[1]
+        self.assertEqual(__import__('json').loads(r['details']), {'rating': 'good', 'late': 1})
+        self.assertGreaterEqual(r['created'], now)
+
+    def test_a_phone_with_a_wrong_clock(self):
+        load, now = __import__('json').loads, time.time()
+        with patch('time.time', lambda: now):
+            for word, clock in (('commute', -2 * DAY), ('gather', 2 * DAY), ('fetch', -40 * DAY)):
+                cid = self.card(word)
+                self.rate(cid, 'good', mode='recognize', operation_id='w-' + word, at=int(now + clock), sent=now + clock + 0.5)
+                [r] = self.rows(cid)  # answered online: just now, and not late
+                self.assertLess(abs(r['created'] - now), 2, word)
+                self.assertEqual((load(r['details']), r['first'], r['seen_answer']), ({'rating': 'good'}, 1, 0), word)
+            cid = self.card('borrow')  # a page that does not say when it sent it, its clock ahead: no telling when, so late
+            self.rate(cid, 'good', mode='recognize', operation_id='w-borrow', at=int(now + 2 * DAY))
+            [r] = self.rows(cid)
+            self.assertEqual((r['created'], load(r['details'])), (now, {'rating': 'good', 'late': 1}))
+
     def test_the_round_given_is_issued(self):
         a, b = self.card('commute'), self.card('make the bus')
         q = vs.queue(self.c, 1)
@@ -223,6 +245,8 @@ class NotOnTheMainSite(CardEvidenceTests):
     test_an_older_page_leaves_what_it_did_not_say_unknown = None
     test_a_replayed_answer_is_one_row_and_undo_takes_it_back = None
     test_after_all_records_are_deleted_an_answered_card_is_still_an_old_one = None
+    test_an_answer_another_device_has_overtaken_is_late = None
+    test_a_phone_with_a_wrong_clock = None
     test_a_card_reviewed_before_these_records_began_is_an_old_one = None
     test_a_late_offline_answer_says_so = None
     test_the_round_given_is_issued = None

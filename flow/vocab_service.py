@@ -1512,11 +1512,14 @@ def _apply_rating(c, uid, data, r):
     # page been online (due already if that time has passed). Its day is the day it was answered (progress_service
     # study days), as a listening report's. Older, ahead of the clock, or older than the card's last review (another
     # device answered it since): booked now — the answer still counts and the card moves on, only its time is not trusted.
-    from relisten_service import AHEAD, LATE_DAYS
-    at = data.get('at')
-    late = isinstance(at, (int, float)) and not isinstance(at, bool)  # an answer from the offline queue ...
-    if late and now - LATE_DAYS * 86400 <= at <= now + AHEAD and at >= (r['last'] or 0):
-        now, late = float(min(at, now)), False  # ... booked at its time; otherwise on arrival (its evidence row says late)
+    # The page says when it sent the rating too (sent, by the same clock), so a phone a day slow or fast books it right
+    # (next_service._answered_at, as 理解题). Not for one without an operation_id (a page from before 2026-12-12): sent
+    # twice, it is known by its time (rate), which must come out the same.
+    when, late = nx._answered_at(data if data.get('operation_id') else {'at': data.get('at')})
+    if when >= (r['last'] or 0):
+        now = when  # late: not its own time, the time it came
+    else:
+        late = when < now - 60
     m = data.get('mode') if data.get('mode') in ('recognize', 'recall', 'spell', 'cloze') else None
     ms = data.get('ms') if isinstance(data.get('ms'), int) and 0 <= data.get('ms') < 3600000 else None
     elapsed = (now - r['last']) / fsrs.DAY if r['last'] else None
@@ -1537,7 +1540,7 @@ def _apply_rating(c, uid, data, r):
     rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability,pic,pic_held,claim,view) '
                     'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                     (uid, r['id'], rating, now, m, ms, elapsed, n['stability'], pic, held, claim, view)).lastrowid
-    __import__('card_evidence').answered(c, uid, r, data, rating, now, rid, mode(r), late=late and at < now - 60)  # G1 batch 3 (内测版)
+    __import__('card_evidence').answered(c, uid, r, data, rating, now, rid, mode(r), late=late)  # G1 batch 3 (内测版)
     after = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (r['id'], uid)).fetchone()
     prior = {k: r[k] for k in UNDO_FIELDS}
     prior['operation_id'] = data.get('operation_id')

@@ -44,6 +44,15 @@ class OldQueueReplayTests(unittest.TestCase):
         self.assertEqual((status, again['replayed']), (200, True))
         self.assertEqual((self.rows(), self.card_row(cid)), (1, booked))
 
+    def test_a_new_page_sending_an_old_queue_says_when_it_sent_it(self):
+        # the page now adds sent to every rating, different each time; the old answer is still known by its own time
+        cid = self.card('serendipity')
+        at = int(self.now - 600)
+        self.assertFalse(self.send(cid, at=at, sent=self.now - 0.3)[0]['replayed'])  # 0.3 s on its way
+        self.now += 120
+        self.assertTrue(self.send(cid, at=at, sent=self.now - 1.2)[0]['replayed'])
+        self.assertEqual((self.rows(), self.card_row(cid)[1]), (1, at))
+
     def test_two_old_answers_at_different_times_are_two_reviews(self):
         cid = self.card('commute')
         self.send(cid, at=int(self.now - 900))

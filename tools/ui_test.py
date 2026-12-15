@@ -6675,6 +6675,7 @@ def review_side_run(pw):
         pg.wait_for_timeout(500); tap_card(pg, 2); pg.wait_for_timeout(500)
         tap_part(pg, 2); z5 = pg.evaluate(ZONE_JS)
         check(dev, '一以贯之: on the back the right third is 没错 — rated good, the next card comes', [b.get('rating') for b in bodies] == ['good'] and z5['front'], [bodies, z5])
+        check(dev, '复习: a rating says when it was tapped and when it was sent, by the same clock', all(0 <= b.get('sent', -1) - b['at'] < 30 for b in bodies), bodies)
         pg.wait_for_timeout(500); tap_card(pg, 0); pg.wait_for_timeout(500)
         lab, df = pg.evaluate(LAB_JS), pg.evaluate(DEF_JS)
         tap_part(pg, 0); z7 = pg.evaluate(ZONE_JS)
