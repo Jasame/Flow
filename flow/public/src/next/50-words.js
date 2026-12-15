@@ -310,8 +310,12 @@
           : '<p class="muted tiny">开始学习后，这里会显示每天大约要复习多少个。</p>'}
         <div class="cal" aria-label="最近 5 周每天复习次数">${o.calendar.map(d => `<i class="l${d.n ? Math.min(4, Math.ceil(d.n / maxC * 4)) : 0}" title="${d.day}：${d.n} 次"></i>`).join('')}</div></div></details>`}`;
     const partE = o.total ? '<p class="tc"><button class="link small wp-link" type="button" id="wbExport" data-tap="words-export">导出单词本：Excel 表格或 Anki ›</button></p>' : '';
+    // the filter in force is always one of the buttons: a window made narrower (or wider) keeps it, though its own three
+    // (or five) do not have it
+    const filts = (tab ? WD_FILT : WD_FILT3).slice();
+    if (WD_ALL[f] && !filts.some(x => x[0] === f)) filts.splice(filts.length - (tab ? 1 : 0), 0, [f, WD_ALL[f]]);
     const partC = `      ${none ? '' : `<div class="wp-search"><form class="searchrow" id="sf" role="search"><input type="search" name="q" aria-label="搜索单词、意思或原句" enterkeyhint="search" placeholder="搜单词、意思${TOUCH ? '' : '（按 / 跳到这里）'}" value="${esc(q)}"></form>
-        <div class="seg wp-filt" role="group" aria-label="筛选">${(tab ? WD_FILT : [['', '全部'], ['word', '单词'], ['phrase', '表达']]).map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
+        <div class="seg wp-filt${filts.length > 3 && !tab ? ' more' : ''}" role="group" aria-label="筛选">${filts.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
       <div id="listSlot">${listHTML(list, q, page, f, false, tab)}</div>`}`;
     // a tablet sideways (B8's 平板 design, 第 3 批): the list on the left, the right side 今天要背 and the tools, or the word
     // tapped (wordPane); upright and on phones one column as before, a word tapped opens over the page (upright) or a sheet
@@ -452,6 +456,8 @@
   // The filters by where a word is: 待学 (not started), 在学, 记得 (held 3 weeks, or marked 熟知); 表达 as before.
   const WD = { st: null, sel: 0, after: null, y: 0 };
   const WD_FILT = [['', '全部'], ['new', '待学'], ['learning', '在学'], ['known', '记得'], ['phrase', '表达']];
+  const WD_FILT3 = [['', '全部'], ['word', '单词'], ['phrase', '表达']];
+  const WD_ALL = { word: '单词', phrase: '表达', new: '待学', learning: '在学', known: '记得' };
   function wordState(c) {
     if (c.source === 'mistake') return '';
     const [k, l] = c.known || c.mastered ? ['ok', '记得'] : c.state === 'new' ? ['new', '待学'] : ['on', '在学'];
