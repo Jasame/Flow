@@ -7,4 +7,4 @@
     return this[n < 0 ? this.length + n : n];
   } });
 });
-importScripts('pdf.worker.min.js');
+importScripts('pdf.worker.min.js' + self.location.search);  // ?again=1 after a download that hung

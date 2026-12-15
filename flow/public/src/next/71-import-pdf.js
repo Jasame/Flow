@@ -6,11 +6,11 @@
      pdf.js 3.11.174 has CVE-2024-4367 (a font in a PDF can run script): isEvalSupported must stay false in every
      getDocument call. Pages are never drawn, only their text is read. */
   const PDFJS = '3.11.174', PDF_MOST = 20000000, PDF_TEXT_MOST = 8000;
-  let pdfLibAsked = null, pdfLibLate = 0;
+  let pdfLibAsked = null, pdfLibLate = 0, pdfOld = false;
   function pdfLib() {
     if (pdfLibAsked) return pdfLibAsked;
-    const old = !Array.prototype.at;  // Safari 15.0–15.3: pdf.js needs .at(), here and in its worker (worker.js there)
-    if (old) [Array, String, Object.getPrototypeOf(Int8Array)].forEach(T => {
+    pdfOld = pdfOld || !Array.prototype.at;  // Safari 15.0–15.3: pdf.js needs .at(), here and in its worker (worker.js there); kept for 重试, when the page has it
+    if (pdfOld) [Array, String, Object.getPrototypeOf(Int8Array)].forEach(T => {
       if (!T.prototype.at) Object.defineProperty(T.prototype, 'at', { configurable: true, writable: true, value: function (n) {
         n = Math.trunc(n) || 0;
         return this[n < 0 ? this.length + n : n];
@@ -20,11 +20,12 @@
       const s = document.createElement('script'), dir = '/pdfjs-' + PDFJS + '/';
       const late = setTimeout(() => { pdfLibLate++; s.remove(); no(new Error('net')); }, 30000);
       // a request that hangs is still open, and a script with the same address would wait for that one: 重试 asks anew
-      s.src = dir + 'pdf.min.js' + (pdfLibLate ? '?again=' + pdfLibLate : '');
+      const again = pdfLibLate ? '?again=' + pdfLibLate : '';
+      s.src = dir + 'pdf.min.js' + again;
       s.onload = () => {
         clearTimeout(late);
         if (!window.pdfjsLib) { no(new Error('old')); return; }  // a browser too old to parse it
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = dir + (old ? 'worker.js' : 'pdf.worker.min.js');
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = dir + (pdfOld ? 'worker.js' : 'pdf.worker.min.js') + again;
         ok(window.pdfjsLib);
       };
       s.onerror = () => { clearTimeout(late); s.remove(); no(new Error('net')); };
@@ -164,7 +165,9 @@
         // the worker is the larger download: 30 seconds for it to start too. Reading a long PDF has no limit.
         worker = new lib.PDFWorker();
         let late = 0;
-        await Promise.race([worker.promise, new Promise((ok, no) => { late = setTimeout(() => no(new Error('net')), 30000); })])
+        await Promise.race([worker.promise, new Promise((ok, no) => {
+          late = setTimeout(() => { pdfLibLate++; no(new Error('net')); }, 30000);
+        })])
           .then(() => clearTimeout(late), x => { clearTimeout(late); throw x; });
         const data = await new Promise((ok, no) => {
           const r = new FileReader();

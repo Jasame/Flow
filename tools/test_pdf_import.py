@@ -286,12 +286,25 @@ class Pdf(journey.Journey):
                 expect(self.page.locator('.pdf-p')).to_have_count(3)  # one page: its heading is not known to repeat
 
     def test_a_reader_that_never_arrives(self):
-        """Either file may hang: pdf.js itself, or its worker, the larger one (B5 on #946)."""
+        """Either file may hang: pdf.js itself, or its worker, the larger one (B5 on #946). 重试 asks at another address:
+        at the same one Chrome waits for the request that hangs (a route here does not show that, so the address is
+        checked)."""
+        self.hang('pdf.min.js', 'pdf.worker.min.js')
+
+    def test_a_worker_that_never_arrives_in_safari_15(self):
+        self.worker_first = SAFARI_15
+        self.page.add_init_script(SAFARI_15)
+        self.hang('pdf.worker.min.js')
+        self.assertEqual(self.asked.count(LIB + 'worker.js'), 2)  # 重试 starts it again, though the page has .at() by now
+
+    def hang(self, *names):
         p = self.page
+        urls = []
+        p.on('request', lambda r: urls.append(r.url))
         p.clock.install()
         held = []
         hold = lambda r: held.append(r)
-        for name in ('pdf.min.js', 'pdf.worker.min.js'):
+        for name in names:
             with self.subTest(name):
                 self.open('import')
                 p.route('**/' + name, hold)
@@ -313,6 +326,9 @@ class Pdf(journey.Journey):
                 p.clock.resume()
                 self.note().locator('button').click()  # 重试
                 expect(p.locator('.pdf-p')).to_have_count(3)
+                asked = [u.rsplit('/', 1)[1] for u in urls if '/' + name in u]
+                self.assertEqual(asked, [name, name + '?again=1'])
+                urls.clear()
                 p.reload()
 
     def test_no_worker_is_left_running(self):
