@@ -1669,7 +1669,7 @@
       var PF = cs.platforms || {}, bl = PF.bailian || {};
       var envBad = cs.server_routes_problem ? '<p class="err small">服务器设置有问题，任务都没按它走：' + esc(cs.server_routes_problem) + '</p>' : '';
       var budPill = bud.level === 'over' ? '<span class="pill danger">超过预算</span>' : bud.level === 'warn' ? '<span class="pill warn">已到 80%</span>' : '';
-      // the learners' hard stop (ai_routes.stop_line, default ¥10): their AI and new AI voice wait for 08:00 Beijing
+      // the learners' hard stop (ai_routes.stop_line, default ¥10): their AI and new AI voice wait for 00:00 Beijing
       var stop = d.stop || {}, stopPill = stop.full ? ' <span class="pill danger">学员 AI 已暂停</span>' : '';
       // tonight's batch ceiling (ai_routes.batch_line, B7's #330, default ¥15): 今日一读, examples and AI voice made ahead,
       // the nightly check; they stop at the day's budget or at this, whichever comes first

@@ -42,6 +42,28 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(a['reset_at'], midnight)
         self.assertIn('北京时间 00:00', a['reset_text'])
 
+    def test_at_one_in_the_morning_every_reader_uses_the_learners_day(self):
+        # 01:00 Beijing is still yesterday in UTC: the daily texts' calls, the console and the gate must share one date
+        import console_data, daily_service, learning_service
+        uid = self.c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
+        real = console_data.datetime.datetime
+        one = 1797350400 + 3600  # 2026-12-16 01:00 Beijing
+
+        class Clock(real):
+            @classmethod
+            def now(cls, tz=None):
+                return real.fromtimestamp(one, tz)
+        with patch('time.time', lambda: one), patch('datetime.datetime', Clock):
+            self.assertEqual(cs.reserve_with_day(self.c, uid), (None, '2026-12-16'))
+            self.c.commit()
+            daily_service.reserve_call(self.c)
+            rows = self.c.execute('SELECT user_id, day, count FROM ai_usage ORDER BY user_id').fetchall()
+            self.assertEqual([tuple(r) for r in rows], [(0, '2026-12-16', 1), (uid, '2026-12-16', 1)])
+            a = console_data.ai(self.c)
+            self.assertEqual((a['today'], a['by_day'][-1]), (2, {'day': '2026-12-16', 'count': 2}))
+            m = learning_service.get(self.c, uid, True, '/api/manage/monitor', {})[0]
+            self.assertEqual((m['day'], m['used']), ('2026-12-16', 2))
+
     def test_daily_voice_is_separate_from_unlimited_calls_and_resets_at_beijing_midnight(self):
         import tts_service as tts
         with patch.dict(os.environ, {'FLOW_TTS_USER_CHARS': '100', 'FLOW_TTS_IMPORT_CHARS': '80',
