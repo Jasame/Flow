@@ -311,6 +311,17 @@ class BackTests(Db):
             self.step(c, 'other-pack', 'listen', 1)
             self.assertIsNone(self.plan(c)['back'])
 
+    def test_days_of_only_listening_on_the_way_are_not_days_away_on_the_beta(self):
+        with app.db() as c:
+            self.step(c, self.PID, 'listen', 6)
+            c.execute('INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,?,?,?,?,?,?,?)',
+                      (self.uid, 'yesterday', 'w:1', 'words', '1', 'quiet', 1, 300, self.now - 86400))
+            c.commit()
+            with patch.object(nx, 'phase1', return_value=True):
+                self.assertIsNone(self.plan(c)['back'])
+            with patch.object(nx, 'phase1', return_value=False):
+                self.assertEqual(self.plan(c)['back']['days'], 5)
+
 
 class FiveMinuteTests(Db):
     """5 分钟的日子 (r29, the user's pick 2026-11-26): words and 听两句、答一句 take turns by study day (B2's rule)."""

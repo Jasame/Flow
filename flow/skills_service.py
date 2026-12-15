@@ -407,7 +407,9 @@ def daily_path(c, uid, home, now=None):
             return None
         d = json.loads(pr['content'])
         return {'id': pid, 'title': d['title'], 'words': len((d.get('body') or '').split())}
-    row = max(today_steps, key=lambda r: (r['step'] in ('check', 'output'), r['created']), default=None)
+    # A text finished today before one only begun: by the same steps that tick it below, or the tick could go away again.
+    finished = FINISHED_STEPS()
+    row = max(today_steps, key=lambda r: (r['step'] in finished, r['created']), default=None)
     if row:
         pick = material(row['pack']) or pick
     done_steps = {r['step'] for r in today_steps if pick and r['pack'] == pick['id']}

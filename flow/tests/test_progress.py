@@ -327,6 +327,21 @@ class WeeksTests(Db):
                 self.assertTrue(read()['done'])
                 self.assertEqual(gr._figures(c, self.uid, now - 3600, now + 1)['materials'], 1)
 
+    def test_a_text_finished_today_stays_todays_when_another_only_gets_an_output(self):
+        # Q1, 2026-12-15: A's questions done and ticked, then only 用出来 on B: the day's text is still A, still done
+        with app.db() as c:
+            nx.save_profile(c, self.uid, {'level': 'B1', 'goal': next(iter(nx.GOALS)), 'themes': [], 'minutes': 30})
+            other = c.execute("SELECT id FROM lab_packs WHERE id!=? AND id LIKE 'v5-%' ORDER BY id", (PID,)).fetchone()[0]
+            now = __import__('time').time()
+            for pid, step, ago in ((PID, 'check', 2), (other, 'output', 1)):
+                c.execute('INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,?,?)', (self.uid, pid, step, now - ago))
+            c.commit()
+            read = lambda: next(x for x in nx.home(c, self.uid)['path']['steps'] if x['key'] == 'read')
+            with patch.object(nx, 'phase1', return_value=True):
+                self.assertEqual((read()['href'], read()['done']), ('#/m/' + PID, True))
+            with patch.object(nx, 'phase1', return_value=False):  # the 正式版 as it was: an output finishes a text too
+                self.assertEqual((read()['href'], read()['done']), ('#/m/' + other, True))
+
 
 class SummaryTests(Db):
     def test_the_three_lines_after_a_text(self):
