@@ -42,9 +42,17 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(a['reset_at'], midnight)
         self.assertIn('北京时间 00:00', a['reset_text'])
 
+    def test_regulars_look_back_seven_beijing_days(self):
+        # at 01:00 Beijing on 12-16 the window is 12-10 to 12-16; by UTC it would still reach back to 12-09
+        for uid, days in ((1, ('2026-12-09', '2026-12-16')), (2, ('2026-12-10', '2026-12-16'))):
+            for d in days:
+                self.c.execute('INSERT INTO ai_usage VALUES(?,?,1)', (uid, d))
+        with patch('time.time', lambda: 1797350400 + 3600):
+            self.assertEqual(cs.regulars(self.c), 1)
+
     def test_at_one_in_the_morning_every_reader_uses_the_learners_day(self):
         # 01:00 Beijing is still yesterday in UTC: the daily texts' calls, the console and the gate must share one date
-        import console_data, daily_service, learning_service
+        import console_data, daily_service, flow_admin, learning_service
         uid = self.c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
         real = console_data.datetime.datetime
         one = 1797350400 + 3600  # 2026-12-16 01:00 Beijing
@@ -62,6 +70,8 @@ class QuotaTests(unittest.TestCase):
             a = console_data.ai(self.c)
             self.assertEqual((a['today'], a['by_day'][-1]), (2, {'day': '2026-12-16', 'count': 2}))
             m = learning_service.get(self.c, uid, True, '/api/manage/monitor', {})[0]
+            o = flow_admin.overview(self.c)['ai']
+            self.assertEqual((o['today'], o['week'][-1]), (2, {'day': '2026-12-16', 'count': 2}))
             self.assertEqual((m['day'], m['used']), ('2026-12-16', 2))
 
     def test_daily_voice_is_separate_from_unlimited_calls_and_resets_at_beijing_midnight(self):
