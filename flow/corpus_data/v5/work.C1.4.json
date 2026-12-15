@@ -21,12 +21,12 @@
     "type": "main",
     "prompt": "What is the writer's main argument?",
     "options": [
-     "Managers should be forbidden from sending any email after office hours",
-     "Flexible working has failed and should be replaced by fixed hours",
+     "Managers who send messages at night are more committed to their teams than those who wait until morning",
+     "Teams should agree on fixed working hours, so that people are not allowed to finish tasks at home",
      "Workers, rather than a habit of constant messaging, should decide when their evenings are given up",
-     "Replying quickly is the best way to show commitment to a team"
+     "Companies should ban evening messages, because flexible hours do more harm than good to families"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "it should be the worker, not the inbox, who decides when an evening is given up"
    },
    {

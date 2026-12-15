@@ -15,12 +15,12 @@
         "type": "main",
         "prompt": "What is the main difference between the two phrases, according to the text?",
         "options": [
-          "\"Excuse me\" is more polite than \"sorry\" in every situation",
-          "\"Excuse me\" is for strangers, while \"sorry\" is for friends",
+          "\"Excuse me\" is the polite phrase, while \"sorry\" can sound a little rude",
+          "\"Excuse me\" is mainly for strangers, while \"sorry\" is mainly for friends",
           "\"Excuse me\" usually comes before an action, while \"sorry\" usually comes after",
-          "\"Sorry\" should only be used for serious mistakes"
+          "\"Excuse me\" is for small problems, while \"sorry\" is for serious mistakes"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "\"Excuse me\" usually comes before you do something that might bother someone."
       },
       {
@@ -35,8 +35,8 @@
         "answer": 3,
         "evidence": "it's more like a quick way of keeping the peace"
       },
-      {"type": "inference", "prompt": "What does the rule \"excuse me opens a door, and sorry closes one\" mean?", "options": ["\"Excuse me\" starts an interaction, and \"sorry\" ends a small problem", "You should say sorry when you leave a room", "You should say excuse me at every door", "Both phrases are only used at doors"], "answer": 0, "evidence": "\"Excuse me\" usually comes before you do something that might bother someone."},
-      {"type": "detail", "prompt": "How can you ask someone to repeat what they said, according to the text?", "options": ["Say \"Sorry?\" with a rising voice", "Wave your hand", "Say \"Pardon me\" slowly", "Say \"Excuse me\" loudly"], "answer": 0, "evidence": "you say \"Sorry?\" with a rising voice"}
+      {"type": "inference", "prompt": "What does the rule \"excuse me opens a door, and sorry closes one\" mean?", "options": ["\"Excuse me\" starts an interaction, and \"sorry\" ends a small problem", "\"Excuse me\" is for entering a room, and \"sorry\" is for leaving it", "\"Excuse me\" begins a long conversation, and \"sorry\" means you don't want to talk", "\"Excuse me\" is a polite question, and \"sorry\" is a rude answer"], "answer": 0, "rev": 2, "evidence": "\"Excuse me\" usually comes before you do something that might bother someone."},
+      {"type": "detail", "prompt": "How can you ask someone to repeat what they said, according to the text?", "options": ["Say \"Sorry?\" with a rising voice", "Say \"Excuse me\" and come closer", "Say \"Pardon?\" very slowly", "Say \"Please repeat\" with a smile"], "answer": 0, "rev": 2, "evidence": "you say \"Sorry?\" with a rising voice"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -164,7 +164,7 @@
         "evidence": "someone whispers \"fish\", and the whole table loses it"
       },
       {"type": "inference", "prompt": "Why were people laughing after the writer explained the joke?", "options": ["They found the writer's effort funny and charming", "They finally understood the Chinese words", "The drawings were very silly", "Diego had told a better joke"], "answer": 0, "evidence": "They were laughing at how hard I was trying."},
-      {"type": "detail", "prompt": "What did the writer use to explain the joke?", "options": ["A short video", "Drawings on a paper napkin", "A translation app", "A Chinese dictionary"], "answer": 1, "evidence": "with drawings on a paper napkin"}
+      {"type": "detail", "prompt": "What did the writer use to explain the joke?", "options": ["A short video of the family", "Drawings on a paper napkin", "A joke from Chile about a fish", "A Chinese dictionary on the table"], "answer": 1, "rev": 2, "evidence": "with drawings on a paper napkin"}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -292,8 +292,8 @@
         "answer": 0,
         "evidence": "it can look a bit greedy, as if the gift matters more than the person"
       },
-      {"type": "inference", "prompt": "What does Hannah mean by \"Just in completely different ways!\"?", "options": ["They both wanted to leave early", "They both forgot about the present", "They both disliked the present", "Both were being polite according to their own family habits"], "answer": 3, "evidence": "So we were both trying to be polite."},
-      {"type": "vocab", "prompt": "What does \"make a big fuss about it\" mean?", "options": ["complain loudly", "hide it away", "forget about it", "show a lot of excitement and attention"], "answer": 3, "evidence": "make a big fuss about it"}
+      {"type": "inference", "prompt": "What does Hannah mean by \"Just in completely different ways!\"?", "options": ["Both were worried, but neither wanted to spoil the party", "Both had forgotten what the other person had said about presents", "Both were pretending to like a present that they did not want", "Both were being polite according to their own family habits"], "answer": 3, "rev": 2, "evidence": "So we were both trying to be polite."},
+      {"type": "vocab", "prompt": "What does \"make a big fuss about it\" mean?", "options": ["complain loudly about how much it cost", "put it away quickly without a word", "ask all the guests to guess what is inside", "show a lot of excitement and attention"], "answer": 3, "rev": 2, "evidence": "make a big fuss about it"}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -415,8 +415,8 @@
         "answer": 0,
         "evidence": "she checks my work through the screen"
       },
-      {"type": "inference", "prompt": "What does \"If your hand is nervous, the scissors know it\" suggest?", "options": ["Paper-cutting is dangerous", "Scissors can feel emotions", "Nervousness shows in your cutting, so you need to stay calm", "You should buy better scissors"], "answer": 2, "evidence": "You can't rush a curve."},
-      {"type": "vocab", "prompt": "What does \"stays behind\" mean in \"always stays behind to cut one more\"?", "options": ["arrives late", "remains after the others have left", "sits at the back", "goes home early"], "answer": 1, "evidence": "always stays behind to cut one more"}
+      {"type": "inference", "prompt": "What does \"If your hand is nervous, the scissors know it\" suggest?", "options": ["Sharp scissors are dangerous, so children need to sit still", "Good scissors do most of the work, so you can trust them more", "Nervousness shows in your cutting, so you need to stay calm", "Your hands get tired quickly, so you need to take breaks"], "answer": 2, "rev": 2, "evidence": "You can't rush a curve."},
+      {"type": "vocab", "prompt": "What does \"stays behind\" mean in \"always stays behind to cut one more\"?", "options": ["comes early, before the class begins", "remains after the others have left", "sits at the back where it is quieter", "asks the teacher for a second chance"], "answer": 1, "rev": 2, "evidence": "always stays behind to cut one more"}
     ],
     "dictation_index": 6,
     "vocabulary": [

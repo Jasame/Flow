@@ -147,9 +147,15 @@ jobs:
       - name: age (for flow/tests/test_backup_age.py)
         run: |
           if command -v age >/dev/null; then exit 0; fi
-          if [ "${{ runner.environment }}" != self-hosted ]; then sudo apt-get update -qq; fi
+          # An update that fails on a source other than Ubuntu's (2026-12-15: packages.microsoft.com answered 403, the
+          # step ended with 100 and the tests never ran) does not end the step: the download below decides, and a
+          # download that fails every time still fails it.
+          if [ "${{ runner.environment }}" != self-hosted ]; then
+            sudo apt-get update -qq || echo "apt-get update failed (a source other than Ubuntu's?); the download decides"
+          fi
           mkdir "$RUNNER_TEMP/age" && cd "$RUNNER_TEMP/age"
-          apt-get download -q age && dpkg -x age_*.deb .
+          for try in 1 2 3; do apt-get download -q age && break; sleep 5; done
+          dpkg -x age_*.deb .
           echo "$RUNNER_TEMP/age/usr/bin" >> "$GITHUB_PATH"
       - name: Playwright (prints the 操作指南 PDF with the installed Chrome)
         run: python -m pip install --quiet playwright==1.49.1

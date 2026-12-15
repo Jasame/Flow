@@ -207,7 +207,8 @@
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
             // help used on this text before the answer (20-study.js HELP): 查词, AI 讲解, 中文
-            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: version, assisted: help.length > 0, support: help };
+            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: version, assisted: help.length > 0, support: help,
+              at: Date.now() / 1000 };  // when: an answer sent later from the queue belongs to its own day (00-head.js adds when it was sent)
             validateAnswer(k);
             // Keep a second attempt behind the first answer during a reconnect.
             const pendingAnswer = () => OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&

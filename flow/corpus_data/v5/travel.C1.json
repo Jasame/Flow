@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "it is often a blur of queues, station platforms and the backs of other tourists' heads"
       },
-      {"type": "inference", "prompt": "What does the writer mean by treating a trip \"more like a conversation to be continued\"?", "options": ["Trips should always be repeated every year", "Travellers should talk more on trains", "Travel should build a connection with a place over time", "Every trip should be planned in detail"], "answer": 2, "evidence": "more like a conversation to be continued"},
+      {"type": "inference", "prompt": "What does the writer mean by treating a trip \"more like a conversation to be continued\"?", "options": ["Travel should be shared with a friend who enjoys a good chat", "Travel should include long talks with other tourists on trains", "Travel should build a connection with a place over time", "Travel should continue for as long as your money will last"], "answer": 2, "rev": 2, "evidence": "more like a conversation to be continued"},
       {"type": "detail", "prompt": "What reason does the writer give for why many of us rush when we travel?", "options": ["A fear of missing out", "Bad weather", "Cheap train tickets", "Short opening hours"], "answer": 0, "evidence": "out of a fear of missing out"}
     ],
     "dictation_index": 2,
@@ -168,8 +168,8 @@
         "answer": 0,
         "evidence": "unlocking a scene that would otherwise fade"
       },
-      {"type": "vocab", "prompt": "What does \"punch above its weight\" mean in \"can punch above its weight\"?", "options": ["be heavier than it looks", "have more effect or value than you would expect", "break easily", "cost more than it should"], "answer": 1, "evidence": "can punch above its weight"},
-      {"type": "detail", "prompt": "According to the writer, what kind of souvenir can travel home \"in your head\"?", "options": ["A snow globe", "A new habit, such as an afternoon rest", "A fridge magnet", "A carved wooden elephant"], "answer": 1, "evidence": "A new habit, such as an afternoon rest or a different way of making coffee, can travel home in your head"}
+      {"type": "vocab", "prompt": "What does \"punch above its weight\" mean in \"can punch above its weight\"?", "options": ["weigh more than you think when you pack it", "have more effect or value than you would expect", "break easily if it is carried in a suitcase", "cost more than it should in a tourist shop"], "answer": 1, "rev": 2, "evidence": "can punch above its weight"},
+      {"type": "detail", "prompt": "According to the writer, what kind of souvenir can travel home \"in your head\"?", "options": ["A few facts learned from a tour guide", "A new habit, such as an afternoon rest", "The language you barely spoke there", "The name of a good hotel"], "answer": 1, "rev": 2, "evidence": "A new habit, such as an afternoon rest or a different way of making coffee, can travel home in your head"}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -281,12 +281,12 @@
         "type": "main",
         "prompt": "What was the real cause of the problem at dinner?",
         "options": [
-          "Astrid believed Olu disliked her cooking",
+          "Astrid believed that students should eat more than they want to",
           "Olu and Astrid followed different unspoken rules about empty plates",
-          "Olu was too shy to speak any English at the table",
-          "Nils played a joke on Olu during dinner"
+          "Olu did not like stew but was too polite to tell his host mother",
+          "Nils had given Olu the wrong advice about how to behave at dinner"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "Each of them was following a rule so familiar that it no longer felt like a rule at all."
       },
       {
@@ -301,8 +301,8 @@
         "answer": 2,
         "evidence": "he began skipping lunch to make room"
       },
-      {"type": "inference", "prompt": "Why did the whole family laugh \"without knowing why\"?", "options": ["They were laughing at Olu's accent", "Astrid had dropped the potatoes", "Nils had told a joke in English", "Olu's laughter spread before anyone understood the joke"], "answer": 3, "evidence": "burst out laughing so hard that the whole family joined in without knowing why"},
-      {"type": "vocab", "prompt": "What does \"instructive\" mean in \"both comic and oddly instructive\"?", "options": ["confusing", "teaching something useful", "embarrassing", "boring"], "answer": 1, "evidence": "both comic and oddly instructive"}
+      {"type": "inference", "prompt": "Why did the whole family laugh \"without knowing why\"?", "options": ["The family wanted to be polite although Olu had spoken badly", "Astrid was hiding the fact that she had cooked too many potatoes", "Nils had whispered the same joke to the others before dinner", "Olu's laughter spread before anyone understood the joke"], "answer": 3, "rev": 2, "evidence": "burst out laughing so hard that the whole family joined in without knowing why"},
+      {"type": "vocab", "prompt": "What does \"instructive\" mean in \"both comic and oddly instructive\"?", "options": ["lasting longer than expected", "teaching something useful", "making a person feel proud", "causing a lot of worry"], "answer": 1, "rev": 2, "evidence": "both comic and oddly instructive"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -434,8 +434,8 @@
         "answer": 1,
         "evidence": "if you stay a while, chat and perhaps buy something, people relax again"
       },
-      {"type": "inference", "prompt": "What does Mariana mean by not making a person \"feel like an exhibit\"?", "options": ["Museums should not display photographs", "People should not be treated as objects to be looked at", "Exhibitions are too expensive to visit", "Portraits belong only in galleries"], "answer": 1, "evidence": "no photograph is worth making a person feel like an exhibit"},
-      {"type": "vocab", "prompt": "What does \"wary\" mean in \"I'm wary of anyone in a vulnerable moment\"?", "options": ["excited", "unaware", "cautious and careful", "jealous"], "answer": 2, "evidence": "I'm wary of anyone in a vulnerable moment"}
+      {"type": "inference", "prompt": "What does Mariana mean by not making a person \"feel like an exhibit\"?", "options": ["People should be paid if their portraits are shown", "People should not be treated as objects to be looked at", "People should be told where the photos will appear", "People should not be asked to hold a pose for too long"], "answer": 1, "rev": 2, "evidence": "no photograph is worth making a person feel like an exhibit"},
+      {"type": "vocab", "prompt": "What does \"wary\" mean in \"I'm wary of anyone in a vulnerable moment\"?", "options": ["critical and impatient", "proud and very protective", "cautious and careful", "jealous and a little annoyed"], "answer": 2, "rev": 2, "evidence": "I'm wary of anyone in a vulnerable moment"}
     ],
     "dictation_index": 6,
     "vocabulary": [

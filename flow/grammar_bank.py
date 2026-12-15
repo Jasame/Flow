@@ -589,6 +589,65 @@ def due(c, uid, now=None):
     return [r['node'] for r in c.execute('SELECT node FROM next_grammar_review WHERE user_id=? AND due<=? ORDER BY due', (uid, now))]
 
 
+# ---------------------------------------------------------------- what each point's answers prove (能力页新版)
+
+def _contrast(c):
+    """{question id} whose answer is the form the point is confused with (questions.contrast, B4); none marked yet: empty."""
+    if not any(r['name'] == 'contrast' for r in c.execute('PRAGMA table_info(questions)')):
+        return set()
+    return {r['id'] for r in c.execute('SELECT id FROM questions WHERE contrast=1')}
+
+
+def point_states(c, uid, now=None, graph=None):
+    """({point: state}, summary) by G1-rules §6.2 and §6.4: evidence_rules.state with proof in it (what the next level
+    takes), and how many points stand where: by adds up to total; old_mastered is what 做题已验证 counted by the old rule,
+    from the answers before the switch (event_service.switched_at; None for a learner with nothing under it).
+    graph: next_service.graph_states(c, uid), when the caller has it. An answer counts as given on one's own only with the
+    contract's columns (first, seen_answer), so the ones from before them, and all of the 正式版's, reach 做对过 at most."""
+    import next_service as nx, event_service as ev, evidence_rules as ER
+    now = now or time.time()
+    graph = graph or nx.graph_states(c, uid)
+    asked, of = {}, {}  # question -> its point and how many options; point -> its published questions
+    for q in c.execute('SELECT id, node, options, status FROM questions WHERE node IS NOT NULL'):
+        asked[str(q['id'])] = (q['node'], len(json.loads(q['options'])))
+        if q['status'] == 'published':
+            of.setdefault(q['node'], []).append(str(q['id']))
+    contrast, switch = _contrast(c), ev.switched_at(c)
+    rows, done, shown, given = {}, set(), {}, set()
+    for r in c.execute("SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' ORDER BY created, id", (uid or -1,)):
+        if r['node'] not in graph:
+            continue
+        question = r['item'] if r['source'].startswith(('next-node:', 'next-exam:', 'next-place:')) else None
+        rows.setdefault(r['node'], []).append({**dict(r), 'options': asked.get(question, (None, 4))[1],
+                                               'contrast': question is not None and question.isdigit() and int(question) in contrast})
+        if question:
+            done.add(question)  # answered, so its answer was shown: no new question, though 删除全部记录 empties the ledger
+    for r in c.execute("SELECT * FROM item_ledger WHERE user_id=? AND family LIKE 'gf:%'", (uid or -1,)):
+        question = r['family'][3:]
+        if r['first_attempt'] or r['first_revealed']:
+            done.add(question)
+        given.add(asked.get(question, (None,))[0])
+    # an answer shown, or the lesson: read it and answer one right after, and that is no later day. Reading a text is not
+    # contact (G1 12-15)
+    for r in c.execute("SELECT item, created FROM item_exposures WHERE user_id=? AND item LIKE 'gq:%' "
+                       "AND (event='revealed' OR event='issued' AND surface IN ('node-page', 'mix-pair'))", (uid or -1,)):
+        shown.setdefault(asked.get(r['item'][3:], (None,))[0], []).append(r['created'])
+    out, old_mastered = {}, 0
+    for n, g in graph.items():
+        mine, reveals = rows.get(n, []), shown.get(n, [])
+        lad = ER.ladder(mine, now, met=bool(g['met'] or g['used'] or n in given), reveals=reveals,
+                        contrast=any(int(q) in contrast for q in of.get(n, ())))
+        old = ev.summarize(n, [r for r in mine if switch is None or r['created'] < switch])
+        old_solid = old['distinct'] >= nx.SOLID_DISTINCT and bool(old['delayed'] or old['transfer']) and old['state'] != '需要巩固'
+        left = sum(1 for q in of.get(n, ()) if q not in done)
+        last = max([r['created'] for r in mine] + reveals, default=None)
+        out[n] = {**ER.state(lad, g['flags'], g['clean'], old_solid, left), 'proof': ER.proof(lad, left, last is None or ER.later_day(last, now))}
+        old_mastered += old_solid
+    of = lambda test: sum(1 for s in out.values() if test(s))
+    return out, {'total': len(out), 'by': {k: of(lambda s: s['key'] == k) for k in ER.STATE}, 'stale': of(lambda s: 'stale' in s['notes']),
+                 **{k: of(lambda s: s[k]) for k in ('mastered', 'watch', 'recheck')}, 'old_mastered': old_mastered or None}
+
+
 # ---------------------------------------------------------------- the starting check
 
 BANDS = ('A2', 'B1', 'B2', 'C1')
@@ -674,21 +733,26 @@ def placement_score(c, uid, data, now=None):
     gaps = [g for g in graded if not g['correct'] and BANDS.index(g['band']) <= upto]
     known = [g for g in graded if g['correct']]
     if uid:
-        day = _today(now)
+        day, support = _today(now), ER.support_level('placement')
+
+        def keep(g):
+            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', g['correct'],
+                      ev.assisted(c, uid, keys(g['id'])[1], 0, support, now), 'rule', {'via': 'placement'}, now,
+                      **answered(c, uid, g['id'], 'placement', support, now))
         for i, g in enumerate(known):
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', True, 0, 'rule', {'via': 'placement'}, now,
-                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
+            keep(g)
             schedule(c, uid, g['node'], True, now, first=1 + i % 7)  # spread the first re-checks over a week
         for g in gaps:
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', False, 0, 'rule', {'via': 'placement'}, now,
-                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
+            keep(g)
             schedule(c, uid, g['node'], False, now)
         for g in graded:  # a miss above the level is no evidence about its point, but the reply shows its answer too
             if not g['correct'] and g not in gaps:
-                answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now)
+                answered(c, uid, g['id'], 'placement', support, now)
         c.commit()
         ar = __import__('ability_radar')  # the starting check is the radar's grammar assessment
-        ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores})
+        ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores,
+                  # 内测版: how many were asked too, as 阅读 and 听力 keep them: the level range needs both (G1-rules §6.3)
+                  **({'levels': {b: {'right': scores[b], 'of': counts[b]} for b in scores}} if nx.phase1() else {})})
     title = lambda n: meta.get(n, {}).get('title', n)
     return {'done': True, 'level': level, 'scores': [{'band': b, 'right': scores[b], 'of': sum(1 for g in graded if g['band'] == b)} for b in BANDS if b in scores],
             'gaps': [{'id': g['node'], 'title': title(g['node']), 'band': g['band']} for g in gaps],

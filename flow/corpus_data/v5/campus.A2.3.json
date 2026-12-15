@@ -20,47 +20,47 @@
     "prompt": "What is the article mainly about?",
     "options": [
      "A garden that students share on the roof of their hall",
-     "How to grow tomatoes",
-     "A cooking class at the university",
-     "A new rule in the student hall"
+     "How to grow tomatoes and beans in boxes at home",
+     "A cooking class where students make food from home",
+     "A new rule about who can use the roof of the hall"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Last spring, students in our hall started a small garden on the roof."
    },
    {
     "type": "inference",
     "prompt": "Why is there a list on the door?",
     "options": [
-     "To show the price of vegetables",
+     "To show which vegetables are ready to be picked this week",
      "So everyone knows which day they water the plants",
-     "To show the names of the flowers",
-     "To ask people to keep out"
+     "To show students which country each plant comes from",
+     "To tell visitors that they can't go onto the roof alone"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "There is a list on the door, so nobody forgets."
    },
    {
     "type": "vocab",
     "prompt": "What are \"herbs\" in \"tomatoes, beans, herbs\"?",
     "options": [
-     "small trees",
-     "kinds of fruit",
+     "small trees that give us fruit",
+     "vegetables that grow underground",
      "plants used to give food flavour",
-     "garden tools"
+     "flowers with bright colours"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "Now there are tomatoes, beans, herbs and lots of flowers."
    },
    {
     "type": "detail",
     "prompt": "What do the students do on Friday evenings?",
     "options": [
-     "Water the flowers",
-     "Buy new boxes",
-     "Clean the roof",
+     "Water the plants and write their names on the list",
+     "Buy soil and new boxes for the garden",
+     "Clean the roof and have a picnic there",
      "Pick vegetables and cook dinner together"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "On Friday evenings, we pick vegetables and cook dinner together in the kitchen downstairs."
    }
   ],

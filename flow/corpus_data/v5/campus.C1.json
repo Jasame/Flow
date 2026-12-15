@@ -27,16 +27,16 @@
         "type": "detail",
         "prompt": "Which students does the writer worry about most?",
         "options": [
-          "Those who hesitate for a long time before choosing",
-          "Those who attend lectures outside their own timetable",
+          "Those who hesitate and read an introductory textbook over a weekend",
+          "Those who pick a serious subject because their parents want them to",
           "Those who chose confidently and are too embarrassed to admit a mistake",
-          "Those who change their major more than once"
+          "Those who change their major because they find it difficult"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "the ones who chose with total confidence and are now too embarrassed to admit they were wrong"
       },
-      {"type": "inference", "prompt": "Why does the writer say passion is \"often the result of competence rather than its cause\"?", "options": ["To claim that talent cannot be learned", "To suggest that people often come to love what they become good at", "To show that economics is a boring subject", "To argue that passion is useless"], "answer": 1, "evidence": "passion is often the result of competence rather than its cause"},
-      {"type": "vocab", "prompt": "What does \"outgrown\" mean in \"A major can be changed, or simply outgrown\"?", "options": ["finished early", "made larger", "failed", "left behind as a person develops"], "answer": 3, "evidence": "A major can be changed, or simply outgrown."}
+      {"type": "inference", "prompt": "Why does the writer say passion is \"often the result of competence rather than its cause\"?", "options": ["To explain why students with a strong passion get better results", "To suggest that people often come to love what they become good at", "To warn that people who are good at a subject soon get bored with it", "To suggest that people should choose the subject they already love"], "answer": 1, "rev": 2, "evidence": "passion is often the result of competence rather than its cause"},
+      {"type": "vocab", "prompt": "What does \"outgrown\" mean in \"A major can be changed, or simply outgrown\"?", "options": ["finished in less time than planned", "given a longer and clearer name", "studied together with another subject", "left behind as a person develops"], "answer": 3, "rev": 2, "evidence": "A major can be changed, or simply outgrown."}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -168,8 +168,8 @@
         "answer": 2,
         "evidence": "she found him apologetic about the brevity and entirely unrepentant about the point"
       },
-      {"type": "inference", "prompt": "Why does Aylin keep the unsent email in her drafts folder?", "options": ["So that she can show it to other students", "Because she still plans to send it", "As a reminder that her first reaction to criticism may be wrong", "Because she forgot to delete it"], "answer": 2, "evidence": "the first reading of criticism is rarely the most reliable one"},
-      {"type": "detail", "prompt": "What did Aylin notice when she reread her essay a week later?", "options": ["Several sources were missing", "The conclusion was far too long", "Every paragraph opened with someone else's name", "The essay had no quotations at all"], "answer": 2, "evidence": "Every paragraph opened with someone else's name."}
+      {"type": "inference", "prompt": "Why does Aylin keep the unsent email in her drafts folder?", "options": ["As an example of good writing that she can show to other students", "As a draft that she still plans to finish and send", "As a reminder that her first reaction to criticism may be wrong", "As proof that the lecturer had been unfair to her in his comment"], "answer": 2, "rev": 2, "evidence": "the first reading of criticism is rarely the most reliable one"},
+      {"type": "detail", "prompt": "What did Aylin notice when she reread her essay a week later?", "options": ["Several sources had the wrong date or page number", "The argument in the middle did not match the ending", "Every paragraph opened with someone else's name", "She had quoted every source in the final paragraph"], "answer": 2, "rev": 2, "evidence": "Every paragraph opened with someone else's name."}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -301,8 +301,8 @@
         "answer": 0,
         "evidence": "For him, a seminar was a place to think out loud, not to present finished thoughts."
       },
-      {"type": "vocab", "prompt": "What does \"baffled\" mean in \"I was genuinely baffled\"?", "options": ["confused and unable to understand", "bored and tired", "angry and offended", "pleased and relieved"], "answer": 0, "evidence": "I was genuinely baffled"},
-      {"type": "detail", "prompt": "What does Yuqi now do in every class?", "options": ["She sits next to Femi", "She asks one half-formed question in the first ten minutes", "She waits for the tutor to call on her", "She reads her notes aloud at the end"], "answer": 1, "evidence": "bring one half-formed question to every class and ask it in the first ten minutes"}
+      {"type": "vocab", "prompt": "What does \"baffled\" mean in \"I was genuinely baffled\"?", "options": ["confused and unable to understand", "bored and tired of the long readings", "angry about being treated unfairly", "pleased that the work was finished"], "answer": 0, "rev": 2, "evidence": "I was genuinely baffled"},
+      {"type": "detail", "prompt": "What does Yuqi now do in every class?", "options": ["She is quiet, as listening carefully is a form of participation", "She asks one half-formed question in the first ten minutes", "She waits until the tutor calls on her", "She reads her notes aloud before the tutor arrives"], "answer": 1, "rev": 2, "evidence": "bring one half-formed question to every class and ask it in the first ten minutes"}
     ],
     "dictation_index": 11,
     "vocabulary": [

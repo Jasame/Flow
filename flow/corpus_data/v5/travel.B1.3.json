@@ -20,12 +20,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How to find a cheap hotel",
+     "How hotels in popular cities set their prices",
      "Why some cities charge visitors a small tax",
-     "Why tourists should stay at home",
-     "How hotels clean their rooms"
+     "Where travellers can avoid paying extra charges",
+     "Why residents pay more tax than tourists"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "It is often called a tourist tax, and it is usually a small amount for each night of your stay."
    },
    {
@@ -179,24 +179,24 @@
     "type": "main",
     "prompt": "What is the main purpose of Lin's email?",
     "options": [
-     "To book an English course",
-     "To complain about the flight",
+     "To find out which English course would be best for her to take",
+     "To explain that she will arrive a week later than she had planned",
      "To introduce herself and ask some questions before she arrives",
-     "To ask the family to pick her up"
+     "To ask the family to collect her from the airport on Saturday"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "I wanted to write before I arrive so that you know a little about me."
    },
    {
     "type": "inference",
     "prompt": "Why does Lin offer to cook a Chinese meal?",
     "options": [
-     "She does not like English food",
+     "She is worried she will not enjoy the family's food",
      "She wants to share something from her home and be friendly",
-     "The family asked her to cook",
-     "She wants to save money"
+     "The family has asked her to teach them about Chinese food",
+     "She cannot drink milk, so she needs to make her own meals"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "I would love to share some food from my home town."
    },
    {
@@ -204,11 +204,11 @@
     "prompt": "What does \"having me\" mean in \"Thank you very much for having me\"?",
     "options": [
      "letting me stay as your guest",
-     "giving me a present",
-     "calling me",
-     "teaching me"
+     "answering my letter so quickly",
+     "meeting me at the airport",
+     "helping me with my English"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Thank you very much for having me"
    },
    {
@@ -335,12 +335,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How films are made",
+     "The work that goes into making a film in a quiet village",
      "The pleasures and problems of visiting film locations",
-     "Why small towns want more visitors",
-     "How to take good travel photos"
+     "The reasons why small towns want their streets to be used in films",
+     "The best ways to take good photos of famous film locations"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "However, film tourism has its problems."
    },
    {
@@ -360,23 +360,23 @@
     "prompt": "What is a \"film set\" in \"the street is not a film set but home\"?",
     "options": [
      "a place where a film is made",
-     "a group of films",
-     "a cinema ticket",
-     "a film poster"
+     "a shop where films are sold",
+     "a road that leads to a cinema",
+     "a place where tourists stay"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "the street is not a film set but home"
    },
    {
     "type": "detail",
     "prompt": "Why can visitors be disappointed?",
     "options": [
-     "The towns are too far away",
-     "The local shops are closed",
+     "The towns are too far from the airport for a short visit",
+     "Local people often refuse to let them take photos of the street",
      "Cameras make places look bigger and brighter than they are",
-     "The actors are not there"
+     "The local shops charge visitors too much for food and souvenirs"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "cameras make places look bigger and brighter than they are"
    }
   ],

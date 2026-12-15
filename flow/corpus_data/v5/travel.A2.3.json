@@ -32,24 +32,24 @@
     "type": "inference",
     "prompt": "Why do many families now take the bus?",
     "options": [
-     "They have no cars",
-     "The beach is closed to cars",
+     "It stops closer to their homes than before",
+     "It travels faster than a car on weekdays",
      "It is cheaper and easier than parking",
-     "The bus is free for children"
+     "It is free for children during the summer"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "It's cheaper than parking, and the children love the view"
    },
    {
     "type": "vocab",
     "prompt": "What does \"narrow\" mean in \"the narrow streets\"?",
     "options": [
-     "long",
+     "very old",
      "not wide",
-     "busy",
-     "old"
+     "too busy",
+     "not flat"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "the bus is too big for the narrow streets"
    },
    {

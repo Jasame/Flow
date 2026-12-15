@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "But I want someone to call me first."
       },
-      {"type": "inference", "prompt": "Why does the caller say \"Finally!\"?", "options": ["His desk has just arrived", "It is the end of the day", "He is happy to hear Ruth again", "He has been trying to get help for a long time"], "answer": 3, "evidence": "I've called three times this week, and nobody has helped me."},
-      {"type": "vocab", "prompt": "What is a \"warehouse\" in \"The desk is still in our warehouse\"?", "options": ["a delivery van", "a furniture shop", "an office", "a large building where goods are kept"], "answer": 3, "evidence": "The desk is still in our warehouse."}
+      {"type": "inference", "prompt": "Why does the caller say \"Finally!\"?", "options": ["He has just heard that his desk is on the way", "He has finished his work and can leave the kitchen", "He is glad that Ruth has remembered his name", "He has been trying to get help for a long time"], "answer": 3, "rev": 2, "evidence": "I've called three times this week, and nobody has helped me."},
+      {"type": "vocab", "prompt": "What is a \"warehouse\" in \"The desk is still in our warehouse\"?", "options": ["a van that brings things to homes", "a shop that sells new furniture", "an office where orders are checked", "a large building where goods are kept"], "answer": 3, "rev": 2, "evidence": "The desk is still in our warehouse."}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -102,7 +102,7 @@
         "evidence": "It has a green cover page, so you can see the difference easily."
       },
       {"type": "inference", "prompt": "Why does Dani tell Maya not to use the numbers in the old file?", "options": ["They are too long", "The manager does not like them", "They are secret", "Some of them are no longer correct"], "answer": 3, "evidence": "Some of the numbers in it are out of date, so please don't use them."},
-      {"type": "vocab", "prompt": "What does \"attached\" mean in \"The correct file is attached to this email\"?", "options": ["printed", "deleted", "added and sent with the email", "saved on a phone"], "answer": 2, "evidence": "The correct file is attached to this email."}
+      {"type": "vocab", "prompt": "What does \"attached\" mean in \"The correct file is attached to this email\"?", "options": ["printed and left on a desk", "deleted after this morning", "added and sent with the email", "saved on Leo's computer"], "answer": 2, "rev": 2, "evidence": "The correct file is attached to this email."}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -234,8 +234,8 @@
         "answer": 1,
         "evidence": "To ask questions early."
       },
-      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A new bakery worker and the mentor who helps her", "How to use a coffee machine", "Tom's first week at work", "How to open a bakery"], "answer": 0, "evidence": "My mentor, Rosa."},
-      {"type": "vocab", "prompt": "What does \"strict\" mean in \"Is she ever strict with you?\"", "options": ["firm about rules", "quiet", "funny", "late"], "answer": 0, "evidence": "Is she ever strict with you?"}
+      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A new bakery worker and the mentor who helps her", "A new cashier and his first week with the coffee machine", "A bakery worker who wants to leave her strict job", "A new bakery and the two old friends who opened it"], "answer": 0, "rev": 2, "evidence": "My mentor, Rosa."},
+      {"type": "vocab", "prompt": "What does \"strict\" mean in \"Is she ever strict with you?\"", "options": ["firm about rules", "shy and very quiet", "friendly and funny", "bored and impatient"], "answer": 0, "rev": 2, "evidence": "Is she ever strict with you?"}
     ],
     "dictation_index": 3,
     "vocabulary": [

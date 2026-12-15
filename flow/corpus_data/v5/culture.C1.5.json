@@ -21,12 +21,12 @@
     "type": "main",
     "prompt": "What is the writer's main argument?",
     "options": [
-     "People who reveal plot twists are usually trying to spoil the fun for others",
-     "Spoilers should be banned from online discussions of new films and series",
+     "Writers should plan their stories more carefully, so that readers cannot guess the ending too early",
+     "People who give away an ending do little harm, because most viewers forget it before they watch",
      "A well-made story rarely depends on surprise, because much of its pleasure lies in how events unfold",
-     "Mysteries are the only kind of story that a spoiler can really damage"
+     "Films that hide a secret until the end are better made than those whose outcome is clear from the start"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "What keeps us coming back is not the question of what happens but the pleasure of how it happens"
    },
    {
@@ -181,12 +181,12 @@
     "type": "main",
     "prompt": "What is the main idea of the interview?",
     "options": [
-     "Subtitlers should translate every word exactly as it is spoken",
+     "Subtitles should give viewers the exact words of the speaker, even when the picture changes",
      "Good subtitling depends on careful choices so that meaning, character and timing all survive",
-     "Most films would be better without any subtitles at all",
-     "Jokes cannot be translated, so subtitlers simply leave them out"
+     "Subtitling is harder than other kinds of translation because the jokes have to be explained",
+     "Subtitlers need more time for each film if viewers are going to understand the speakers fully"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Translation is only the starting point, because a subtitle is also a race against the clock."
    },
    {

@@ -13,7 +13,7 @@ KIND_LABEL = {'next-rewrite': '仿写改写', 'next-explain': '句子讲解', 'n
               'next-ielts': '雅思口语', 'next-writing': '写作和邮件批改', 'context-help': '随堂提示'}
 RATE_LABEL = {'again': '忘了', 'hard': '模糊', 'good': '记得', 'easy': '很熟', 'known': '标为熟知', 'used': '写作用对',
               'misused': '写作用错', 'lookup': '阅读时查词'}
-SOURCE_LABEL = {'book': '词书每日新词', 'saved': '读文章时收藏', 'import': '自己导入', 'mistake': '错题加入'}
+SOURCE_LABEL = {'book': '词书每日新词', 'saved': '读文章时收藏', 'import': '自己导入', 'mistake': '错题加入', 'say': '「怎么说」存的说法'}
 GOAL_LABEL = {'daily': '日常交流', 'work': '工作沟通', 'exam': '考试', 'abroad': '留学和海外生活', 'media': '看懂影视、新闻', 'interest': '兴趣'}
 
 
@@ -38,10 +38,9 @@ def activity(c, uid=None, since=0, until=None):
     The same study days as the learner's own 我的进步 (progress_service.study_day_kinds); on the 内测版 a day with only
     随身听 counts too, and shows as 听过 (the owner 2026-12-15)."""
     import next_service as nx, progress_service as ps
-    # (table, which of the four numbers, extra conditions); a word card's answer is in next_reviews already, its
-    # evidence row (G1 batch 3) would count it twice
-    once = {'learning_events': [__import__('card_evidence').leave_out()]}
-    sources = [(t, {'next_progress': 0, 'next_reviews': 1}.get(t, 2), once.get(t, [])) for t in ps.DAY_TABLES]
+    # (table, which of the four numbers, extra conditions); a word card's answer is in next_reviews already, so its
+    # evidence row is left out (ps.not_own below)
+    sources = [(t, {'next_progress': 0, 'next_reviews': 1}.get(t, 2), []) for t in ps.DAY_TABLES]
     if nx.phase1():  # an answer to 快速回想 is practice, one passed over is nothing, the rest of 随身听 is 听过
         sources += [(ps.HEARD_TABLE, 2, ["kind='recall'", 'count>=0']), (ps.HEARD_TABLE, 3, ["kind!='recall'"])]
     where, args = ['created>=?'], [since]
@@ -111,7 +110,7 @@ def learners(c):
     act = activity(c)
     prof = {r['user_id']: r for r in c.execute('SELECT user_id, level, goal, created FROM next_profiles')}
     plans = {r['user_id']: r for r in c.execute('SELECT user_id, book, daily_new FROM next_vocab_plans')}
-    cards = {u: (n, b) for u, n, b in c.execute("SELECT user_id, COUNT(*), SUM(source='book') FROM next_cards GROUP BY user_id")}
+    cards = {u: (n, b) for u, n, b in c.execute("SELECT user_id, COUNT(*), SUM(source='book') FROM next_cards WHERE kind!='unit' GROUP BY user_id")}
     rev7 = dict(c.execute('SELECT user_id, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY user_id',
                           (now - 7 * DAY,)).fetchall())
     mats = dict(c.execute('SELECT user_id, COUNT(DISTINCT pack) FROM next_progress GROUP BY user_id').fetchall())
@@ -229,15 +228,15 @@ def learner(c, uid):
               'due': o.get('due'), 'new': o.get('new')}
         if vo['plan']:
             vo['plan']['title'] = vs.book_title(vo['plan']['book'])
-    sources = {SOURCE_LABEL.get(k, k): n for k, n in c.execute('SELECT source, COUNT(*) FROM next_cards WHERE user_id=? GROUP BY source', (uid,))}
+    sources = {SOURCE_LABEL.get(k, k): n for k, n in c.execute('SELECT source, COUNT(*) FROM next_cards WHERE user_id=? AND ' + vs.ONE_A_LINE + ' GROUP BY source', (uid,))}
     # words and phrases only: a 改错卡 holds a piece of what the learner wrote (corrected) and a question card a question;
     # the console never shows what a learner wrote (隐私和数据: 看不到作文内容)
     mistakes = [dict(r) for r in c.execute("SELECT text, meaning, lapses, reps FROM next_cards WHERE user_id=? AND lapses>0 AND kind IN ('word','phrase') "
                                            "AND COALESCE(source,'')!='mistake' ORDER BY lapses DESC, last DESC LIMIT 12", (uid,))]
     ratings = {RATE_LABEL.get(k, k): n for k, n in c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND '
                                                                  + __import__('vocab_service').CARD_REVIEW + ' GROUP BY rating', (uid, now - 30 * DAY))}
-    mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE user_id=? AND created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy')",
-                       (uid, now - 30 * DAY)).fetchone()
+    mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE user_id=? AND created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy') AND "
+                       + __import__('vocab_service').NOT_UNIT, (uid, now - 30 * DAY)).fetchone()
     exams = [{'exam': r['exam'], 'title': ex.EXAMS.get(r['exam'], {}).get('title', r['exam']), 'score': r['score'], 'total': r['total'],
               'pct': round(100 * r['score'] / r['total']) if r['total'] else None, 'seconds': r['seconds'], 'created': r['created'],
               'parts': json.loads(r['parts'] or '[]')}

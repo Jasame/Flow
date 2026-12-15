@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "which is perhaps the best evidence that it works"
       },
-      {"type": "vocab", "prompt": "What does \"inherently virtuous\" mean in \"Waking early is not inherently virtuous\"?", "options": ["good in itself, by its very nature", "good for your health", "difficult to achieve", "popular online"], "answer": 0, "evidence": "Waking early is not inherently virtuous"},
-      {"type": "detail", "prompt": "What happened when the writer tried getting up at half past five?", "options": ["The writer finished writing a book", "The writer became far more productive", "The writer felt tired by lunchtime and resentful of others", "The writer started making videos"], "answer": 2, "evidence": "they made me tired by lunchtime and quietly resentful"}
+      {"type": "vocab", "prompt": "What does \"inherently virtuous\" mean in \"Waking early is not inherently virtuous\"?", "options": ["good in itself, by its very nature", "useful for people who work from home", "difficult for people who sleep well", "popular with people on the internet"], "answer": 0, "rev": 2, "evidence": "Waking early is not inherently virtuous"},
+      {"type": "detail", "prompt": "What happened when the writer tried getting up at half past five?", "options": ["The writer did their best work in the early golden hours", "The writer became more productive and finished a long book", "The writer felt tired by lunchtime and resentful of others", "The writer bought a spotless mat and posted videos of the workouts online"], "answer": 2, "rev": 2, "evidence": "they made me tired by lunchtime and quietly resentful"}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -168,7 +168,7 @@
         "answer": 2,
         "evidence": "It was not the obviously sentimental things that defeated her"
       },
-      {"type": "inference", "prompt": "Why did throwing away the ordinary objects feel \"close to editing her own memory\"?", "options": ["She was planning to sell them", "Her parents had asked her to keep them", "The objects were linked to moments and people in her past", "The objects were valuable antiques"], "answer": 2, "evidence": "the things we keep are rarely about the things themselves"},
+      {"type": "inference", "prompt": "Why did throwing away the ordinary objects feel \"close to editing her own memory\"?", "options": ["The objects belonged to her parents rather than to her", "The objects were too useful to be thrown away quickly", "The objects were linked to moments and people in her past", "The objects reminded her of advice in the tidying guides"], "answer": 2, "rev": 2, "evidence": "the things we keep are rarely about the things themselves"},
       {"type": "vocab", "prompt": "What does \"defied explanation\" mean in \"everything that defied explanation\"?", "options": ["had been broken", "belonged to someone else", "was easy to describe", "could not be explained"], "answer": 3, "evidence": "everything that defied explanation"}
     ],
     "dictation_index": 8,
@@ -409,12 +409,12 @@
         "type": "main",
         "prompt": "What is the main purpose of Elif's email?",
         "options": [
-          "To persuade Marcus to give up his smartphone",
-          "To apologise for missing Marcus's party",
+          "To persuade Marcus to throw away his smartphone for a few weeks",
+          "To apologise for missing a party that Marcus had invited her to",
           "To explain her slow reply and describe life with a basic phone",
-          "To ask Marcus for help choosing a new laptop"
+          "To ask Marcus which laptop she should buy for practical things"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "I owe you an apology, or at least an explanation, for taking nine days to answer a message"
       },
       {
@@ -429,8 +429,8 @@
         "answer": 0,
         "evidence": "What has surprised me is not the extra time, although there is some, but the change in its texture."
       },
-      {"type": "inference", "prompt": "What does Elif suggest by saying her attention had been \"auctioned off to whoever shouted loudest\"?", "options": ["Her friends had been shouting at her", "She had sold her old phone at an auction", "Apps competing for attention had been controlling her focus", "She had been working long hours"], "answer": 2, "evidence": "my attention had been quietly auctioned off to whoever shouted loudest"},
-      {"type": "detail", "prompt": "What does Elif advise anyone who wants to try a basic phone?", "options": ["Throw the old phone into a river", "Buy a second smartphone for emergencies", "Tell everyone in advance and keep a laptop for practical things", "Leave every group chat at once"], "answer": 2, "evidence": "I'd suggest telling everyone in advance and keeping a laptop for the practical things"}
+      {"type": "inference", "prompt": "What does Elif suggest by saying her attention had been \"auctioned off to whoever shouted loudest\"?", "options": ["Her friends had been asking her for too much help and advice", "She had been spending more money on her phone than she wanted", "Apps competing for attention had been controlling her focus", "Her work had been taking up most of her evenings"], "answer": 2, "rev": 2, "evidence": "my attention had been quietly auctioned off to whoever shouted loudest"},
+      {"type": "detail", "prompt": "What does Elif advise anyone who wants to try a basic phone?", "options": ["Make calls at bus stops and check directions on the move", "Buy a second smartphone and keep it at home for emergencies", "Tell everyone in advance and keep a laptop for practical things", "Begin with a short trial of one or two days each week"], "answer": 2, "rev": 2, "evidence": "I'd suggest telling everyone in advance and keeping a laptop for the practical things"}
     ],
     "dictation_index": 12,
     "vocabulary": [

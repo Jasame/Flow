@@ -20,12 +20,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "A new cinema in the city",
+     "A new cinema that opened near Grandma's flat last month",
      "The writer's monthly cinema afternoons with Grandma",
-     "How to make hot chocolate",
-     "A dog who can really sing"
+     "A funny film about a dog who wanted to be a singer",
+     "Grandma's life when she was a young singer"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Every month, Grandma and I go to the cinema on a Sunday afternoon."
    },
    {
@@ -33,23 +33,23 @@
     "prompt": "Why was the writer embarrassed?",
     "options": [
      "People looked at them because of Grandma's loud laugh",
-     "The writer fell asleep in the film",
-     "The floor was sticky",
-     "The film was a cartoon"
+     "The writer fell asleep before the film had ended",
+     "Grandma chose a cartoon that was made for children",
+     "Grandma told the people near them to be quiet"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Grandma laughed so loudly that people turned around."
    },
    {
     "type": "vocab",
     "prompt": "What does \"sticky\" mean in \"the floor is a little sticky\"?",
     "options": [
-     "clean and shiny",
-     "made of old wood",
-     "very cold",
+     "old, so it makes a loud noise",
+     "dark, so it is hard to see",
+     "cold, so your feet need warm shoes",
      "a bit wet, so things stay on it"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "the floor is a little sticky"
    },
    {

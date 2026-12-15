@@ -179,6 +179,29 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(dims['vocab']['source'], 'assessment'); self.assertIsNotNone(dims['vocab']['score'])
         self.assertEqual((dims['grammar']['source'], dims['grammar']['level']), ('assessment', 'A2'))  # A2 all right, B1 none: top of A2
 
+    def test_both_tests_keep_how_many_were_asked_and_known_in_each_band(self):
+        # the level ranges are worked out from these (G1-rules §6.3); the 正式版 keeps what it always has
+        words = {w: True for w in [w for _, w in vs.book_words()['core'][:5]] + list(vs.PSEUDO)[:1]}
+        words.update({w: False for w in [w for _, w in vs.book_words()['core'][5:8]] + list(vs.PSEUDO)[1:4]})
+        t = GB.placement_items(self.c, seed=2)['items']
+        right = lambda i: self.c.execute('SELECT answer FROM questions WHERE id=?', (i['id'],)).fetchone()[0]
+        answers = [{'question': i['id'], 'choice': right(i)} for i in t[:5]] + [{'question': i['id'], 'choice': None} for i in t[5:8]]
+        detail = lambda skill: json.loads(self.c.execute('SELECT detail FROM next_assess WHERE skill=? ORDER BY id DESC LIMIT 1', (skill,)).fetchone()[0])
+        for beta in (False, True):
+            with patch.object(nx, 'phase1', return_value=beta):
+                v, code = vs.score_test(self.c, 1, {'answers': words}); self.assertEqual(code, 200, v)
+                g, code = GB.placement_score(self.c, 1, {'answers': answers}); self.assertEqual((code, g['done']), (200, True), g)
+            vocab, grammar = detail('vocab'), detail('grammar')
+            self.assertEqual(vocab['estimate'], v['estimate'])
+            self.assertEqual(grammar['scores'], {'A2': 4, 'B1': 1})
+            if not beta:
+                self.assertEqual((sorted(vocab), sorted(grammar)), (['estimate', 'skip_rank', 'suggest'], ['scores']))
+        self.assertEqual(grammar['levels'], {'A2': {'right': 4, 'of': 4}, 'B1': {'right': 1, 'of': 4}})  # as 阅读 and 听力 keep theirs
+        self.assertEqual((vocab['per']['core'], vocab['per']['beyond'], vocab['fake']), ([5, 8], [0, 0], [1, 4]))
+        self.assertEqual(vocab['sizes']['core'], len(vs.book_words()['core']))
+        self.assertEqual(sorted(vocab['sizes']), sorted(vocab['per']))
+        self.assertFalse([w for w in words if f'"{w}"' in json.dumps(vocab)])  # counts, never which words
+
     def test_writing_and_speaking_are_judged_by_the_ai_and_recorded(self):
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。', 'next': ['多用连接词']}
         q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']

@@ -36,7 +36,7 @@
         "evidence": "checking in so often that their colleague might as well be a pair of extra hands"
       },
       {"type": "inference", "prompt": "Why does the writer say the sacrificed afternoon \"has been repaid many times over\"?", "options": ["The colleague can now do the task alone, saving the leader time", "The colleague worked an extra afternoon in return", "The leader was paid for overtime", "The task was cancelled in the end"], "answer": 0, "evidence": "someone who will be able to do it again without you"},
-      {"type": "detail", "prompt": "According to the writer, what must be clear for genuine delegation?", "options": ["What a good outcome looks like, how much freedom the person has, and when you will check in", "The deadline, the budget and the size of the team", "Who will be blamed, who is paid and who decides", "The method, the tools and the place of work"], "answer": 0, "evidence": "what a good outcome looks like, how much freedom the other person has, and when you will check in"}
+      {"type": "detail", "prompt": "According to the writer, what must be clear for genuine delegation?", "options": ["What a good outcome looks like, how much freedom the person has, and when you will check in", "Which decisions you keep, how often you step in, and when the work is handed over to you", "What the task will cost, how many people are needed, and who will answer questions from clients", "What went wrong last time, who was responsible, and how the same mistake can be avoided"], "answer": 0, "rev": 2, "evidence": "what a good outcome looks like, how much freedom the other person has, and when you will check in"}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -103,7 +103,7 @@
         "evidence": "Learning to interrupt politely is a genuinely useful skill, whatever your temperament."
       },
       {"type": "inference", "prompt": "What does the writer suggest by saying the quiet colleague \"has already spotted it\"?", "options": ["Teams should ignore late objections", "Quiet colleagues should become managers", "Quiet people cause most of a team's problems", "Quiet people often notice flaws that others miss"], "answer": 3, "evidence": "they are the person who has already spotted it"},
-      {"type": "vocab", "prompt": "What does \"tolerated\" mean in \"wanted, not merely tolerated\"?", "options": ["allowed without really being welcomed", "praised loudly", "written down", "paid for"], "answer": 0, "evidence": "contributions are wanted, not merely tolerated"}
+      {"type": "vocab", "prompt": "What does \"tolerated\" mean in \"wanted, not merely tolerated\"?", "options": ["allowed without really being welcomed", "read out in front of the whole department", "praised by the person who runs the meeting", "requested by email the day before the meeting"], "answer": 0, "rev": 2, "evidence": "contributions are wanted, not merely tolerated"}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -161,16 +161,16 @@
         "type": "inference",
         "prompt": "Why does the reviewer compare reading some chapters to hearing a recording of your own voice?",
         "options": [
-          "The chapters are written in a very personal, spoken style",
+          "The chapters are written in such a personal style that they sound like a conversation",
           "The chapters show readers habits they recognise in themselves but would rather not see",
-          "The chapters were first published as an audio programme",
-          "The chapters repeat the same point too many times"
+          "The chapters describe a way of working that sounds strange until readers have tried it",
+          "The chapters repeat the same point so often that readers no longer want to hear it"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "Holloway is at her best when describing the small evasions we all recognise"
       },
-      {"type": "vocab", "prompt": "What does \"evasions\" mean in \"the small evasions we all recognise\"?", "options": ["small mistakes in writing", "ways of saving money", "short breaks for coffee", "ways of avoiding something we should do"], "answer": 3, "evidence": "the small evasions we all recognise"},
-      {"type": "detail", "prompt": "What is the central idea of the book?", "options": ["Wake up an hour earlier", "Answer every email before lunch", "Choose the one task that would make today worthwhile and do it before opening your inbox", "Plan every hour of the week in advance"], "answer": 2, "evidence": "choose the single task that would make today feel worthwhile, and do it before you open your inbox"}
+      {"type": "vocab", "prompt": "What does \"evasions\" mean in \"the small evasions we all recognise\"?", "options": ["mistakes that people make when they write", "rules that an office gives to new workers", "breaks that help us to work better", "ways of avoiding something we should do"], "answer": 3, "rev": 2, "evidence": "the small evasions we all recognise"},
+      {"type": "detail", "prompt": "What is the central idea of the book?", "options": ["Wake up an hour earlier than your family and plan each hour of the day on a sticky note", "Answer the easy messages before lunch and tidy your desk so that you feel in control", "Choose the one task that would make today worthwhile and do it before opening your inbox", "Schedule the most difficult meeting of the day before lunch and finish it in one hour"], "answer": 2, "rev": 2, "evidence": "choose the single task that would make today feel worthwhile, and do it before you open your inbox"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -236,8 +236,8 @@
         "answer": 0,
         "evidence": "It also gives your manager the chance to prepare, which works in your favour"
       },
-      {"type": "inference", "prompt": "Why does asking \"what would need to happen\" turn \"a closed door into a timetable\"?", "options": ["It ends the conversation quickly", "It forces the manager to say yes", "It shows the manager that you are angry", "It changes a refusal into a plan with steps and a date"], "answer": 3, "evidence": "That single question turns a closed door into a timetable."},
-      {"type": "vocab", "prompt": "What does \"ambushed\" mean in \"few people respond well to being ambushed\"?", "options": ["surprised by something without warning", "thanked in public", "promoted", "ignored"], "answer": 0, "evidence": "few people respond well to being ambushed"}
+      {"type": "inference", "prompt": "Why does asking \"what would need to happen\" turn \"a closed door into a timetable\"?", "options": ["It ends the talk quickly, before anybody becomes upset", "It makes the manager feel that a refusal is not allowed", "It shows the manager that you are ready to leave", "It changes a refusal into a plan with steps and a date"], "answer": 3, "rev": 2, "evidence": "That single question turns a closed door into a timetable."},
+      {"type": "vocab", "prompt": "What does \"ambushed\" mean in \"few people respond well to being ambushed\"?", "options": ["surprised by something without warning", "thanked in front of the whole company", "offered a new job with more responsibility", "ignored by someone they respect"], "answer": 0, "rev": 2, "evidence": "few people respond well to being ambushed"}
     ],
     "dictation_index": 2,
     "vocabulary": [

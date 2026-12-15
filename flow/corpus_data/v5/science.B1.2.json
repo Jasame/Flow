@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "The middle of a thick dish heats up more slowly, as heat spreads inwards from the outer layers."
       },
-      {"type": "inference", "prompt": "Why does the writer say cooking \"from the inside out\" is \"not quite what happens\"?", "options": ["The turning plate heats the food", "The metal walls heat the food", "Microwave ovens do not use waves at all", "The waves heat only the outer few centimetres, and the heat then spreads inwards"], "answer": 3, "evidence": "the waves only reach a few centimetres into the food"},
-      {"type": "vocab", "prompt": "What does \"invisible\" mean in \"invisible waves similar to radio waves\"?", "options": ["dangerous", "very small", "very hot", "impossible to see"], "answer": 3, "evidence": "invisible waves similar to radio waves"}
+      {"type": "inference", "prompt": "Why does the writer say cooking \"from the inside out\" is \"not quite what happens\"?", "options": ["The turning plate heats the bottom of the dish first, and the heat then rises to the top", "The metal walls become hot first, and then they cook the food like an ordinary oven", "The waves heat the water in the soup but cannot heat food that is solid", "The waves heat only the outer few centimetres, and the heat then spreads inwards"], "answer": 3, "rev": 2, "evidence": "the waves only reach a few centimetres into the food"},
+      {"type": "vocab", "prompt": "What does \"invisible\" mean in \"invisible waves similar to radio waves\"?", "options": ["dangerous to touch", "easy to hear from far away", "slow to pass through food", "impossible to see"], "answer": 3, "rev": 2, "evidence": "invisible waves similar to radio waves"}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -155,16 +155,16 @@
         "type": "detail",
         "prompt": "What does Rosa say about red leaves?",
         "options": [
-          "They only appear on very old trees",
+          "Red leaves appear mostly on old trees, which have less chlorophyll left",
           "Some trees make red colour in autumn, but the reason is not fully clear",
-          "The red was hidden under the green all summer",
-          "They stay on the tree longer than yellow ones"
+          "Red was in the leaves all summer, but the green covered it until autumn",
+          "Red leaves stay on the tree longer because they make more food from sunlight"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "some trees actually produce red colour in autumn"
       },
-      {"type": "inference", "prompt": "Why does Jake say \"Oh, right\" at the end?", "options": ["He realises he can take a photo with his phone", "He wants to go home", "He finally understands chlorophyll", "He disagrees with Rosa"], "answer": 0, "evidence": "You have a phone, Jake."},
-      {"type": "vocab", "prompt": "What does \"fades\" mean in \"As the green fades\"?", "options": ["grows stronger", "falls off", "slowly becomes weaker and disappears", "turns red"], "answer": 2, "evidence": "As the green fades"}
+      {"type": "inference", "prompt": "Why does Jake say \"Oh, right\" at the end?", "options": ["He realises he can take a photo with his phone", "He remembers that he has a camera in his bag", "He understands at last why the green disappears", "He realises he has left his phone at home"], "answer": 0, "rev": 2, "evidence": "You have a phone, Jake."},
+      {"type": "vocab", "prompt": "What does \"fades\" mean in \"As the green fades\"?", "options": ["suddenly becomes darker and thicker", "moves down into the roots of the tree", "slowly becomes weaker and disappears", "slowly spreads to the other leaves"], "answer": 2, "rev": 2, "evidence": "As the green fades"}
     ],
     "dictation_index": 10,
     "vocabulary": [
@@ -296,7 +296,7 @@
         "answer": 2,
         "evidence": "The longer she waggles, the further away the food is."
       },
-      {"type": "inference", "prompt": "What does Tom mean when he says watching the bees \"feels like spying on a secret meeting\"?", "options": ["The bees meet only at night", "It feels like watching private communication he was not meant to see", "Bees are dangerous to watch", "He watches them through a hidden camera"], "answer": 1, "evidence": "It still feels like spying on a secret meeting."},
+      {"type": "inference", "prompt": "What does Tom mean when he says watching the bees \"feels like spying on a secret meeting\"?", "options": ["It has to be done at night, when the bees are too tired to notice him", "It feels like watching private communication he was not meant to see", "It is dangerous, because the bees may attack if they see him", "It needs a hidden camera, because the hive is too dark to look into"], "answer": 1, "rev": 2, "evidence": "It still feels like spying on a secret meeting."},
       {"type": "vocab", "prompt": "What does \"patch\" mean in \"a good patch of flowers\"?", "options": ["a strong smell", "a type of bee", "a small area", "a garden tool"], "answer": 2, "evidence": "a good patch of flowers"}
     ],
     "dictation_index": 4,
@@ -404,12 +404,12 @@
         "type": "main",
         "prompt": "Why does the needle turn and point roughly north?",
         "options": [
-          "The water in the bowl slowly pulls it north",
+          "It floats on water, which slowly pulls light things to the north",
           "It has become a weak magnet that lines up with the Earth",
-          "The phone next to it works like a magnet",
-          "The leaf always turns towards the light"
+          "It sits near a phone, and the compass app works like a magnet",
+          "It is fixed to a leaf, and leaves slowly turn towards the light"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "The Earth acts like a huge magnet too, so any magnet that can turn freely lines up with it."
       },
       {
@@ -424,7 +424,7 @@
         "answer": 2,
         "evidence": "If the needle were made of plastic, nothing would happen, because plastic cannot become magnetic."
       },
-      {"type": "inference", "prompt": "Why does the guide suggest checking the needle against a compass app?", "options": ["To make the needle magnetic", "To keep the bowl still", "To see whether your compass is pointing the right way", "To charge the phone"], "answer": 2, "evidence": "one end should point roughly north"},
+      {"type": "inference", "prompt": "Why does the guide suggest checking the needle against a compass app?", "options": ["To make the needle more magnetic before it is used", "To keep the bowl still while the needle is turning", "To see whether your compass is pointing the right way", "To find out how far the phone is from the magnet"], "answer": 2, "rev": 2, "evidence": "one end should point roughly north"},
       {"type": "vocab", "prompt": "What does \"settle\" mean in \"turn and then settle in one direction\"?", "options": ["break", "become still", "spin faster", "sink"], "answer": 1, "evidence": "it will slowly turn and then settle in one direction"}
     ],
     "dictation_index": 10,

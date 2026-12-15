@@ -35,7 +35,7 @@
         "answer": 2,
         "evidence": "Next to every hair, there is a tiny muscle that can pull it up."
       },
-      {"type": "main", "prompt": "What does the text mainly explain?", "options": ["How geese lose their feathers", "Why cats are often scared", "What goosebumps are and why we get them", "How to stay warm in winter"], "answer": 2, "evidence": "We call them goosebumps, because your skin looks like the skin of a goose without its feathers."},
+      {"type": "main", "prompt": "What does the text mainly explain?", "options": ["How muscles help us to keep warm in winter", "How animals use thick fur to stay warm", "What goosebumps are and why we get them", "Why scary films are so popular"], "answer": 2, "rev": 2, "evidence": "We call them goosebumps, because your skin looks like the skin of a goose without its feathers."},
       {"type": "vocab", "prompt": "What does \"scared\" mean in \"A cat that is scared\"?", "options": ["tired", "afraid", "happy", "hungry"], "answer": 1, "evidence": "A cat that is scared looks bigger with its fur up."}
     ],
     "dictation_index": 4,
@@ -158,8 +158,8 @@
         "answer": 1,
         "evidence": "Your hairs all get the same charge, so they push each other away."
       },
-      {"type": "main", "prompt": "What is the main purpose of the text?", "options": ["To explain how to cut paper", "To warn people about electricity at home", "To sell balloons", "To show a simple experiment with static electricity and explain it"], "answer": 3, "evidence": "Here is a small experiment that you can do at home."},
-      {"type": "vocab", "prompt": "What does \"rub\" mean in \"rub it quickly on your hair\"?", "options": ["throw it", "cut it", "wash it", "move it backwards and forwards while pressing"], "answer": 3, "evidence": "Next, rub it quickly on your hair for a few seconds."}
+      {"type": "main", "prompt": "What is the main purpose of the text?", "options": ["To teach children how to make pictures from tiny bits of paper", "To warn parents that balloons can be dangerous for young children", "To explain why hair stands up and gets dry on windy days", "To show a simple experiment with static electricity and explain it"], "answer": 3, "rev": 2, "evidence": "Here is a small experiment that you can do at home."},
+      {"type": "vocab", "prompt": "What does \"rub\" mean in \"rub it quickly on your hair\"?", "options": ["hit it lightly again and again with your hand", "bounce it up and down again and again", "roll it in a circle without pressing", "move it backwards and forwards while pressing"], "answer": 3, "rev": 2, "evidence": "Next, rub it quickly on your hair for a few seconds."}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -291,7 +291,7 @@
         "answer": 2,
         "evidence": "Many people think so, but it isn't true."
       },
-      {"type": "inference", "prompt": "Why does Zoe ask if someone has eaten the Moon?", "options": ["It has gone completely dark", "It looks much thinner than it did last week", "Her friend told her so", "She saw a bird near it"], "answer": 1, "evidence": "Now it looks like a banana."},
+      {"type": "inference", "prompt": "Why does Zoe ask if someone has eaten the Moon?", "options": ["It has dark marks on it that look like small bites", "It looks much thinner than it did last week", "It has a yellow colour that she has not seen before", "It has moved much lower in the sky since last week"], "answer": 1, "rev": 2, "evidence": "Now it looks like a banana."},
       {"type": "vocab", "prompt": "What does \"faces\" mean in \"the half that faces the Sun\"?", "options": ["goes around", "hides from", "moves away from", "points towards"], "answer": 3, "evidence": "the half that faces the Sun is always bright"}
     ],
     "dictation_index": 9,
@@ -419,8 +419,8 @@
         "answer": 3,
         "evidence": "Never stop asking simple questions."
       },
-      {"type": "inference", "prompt": "Why does a bubble from a square wand still come out round?", "options": ["Its skin still pulls into the shape that holds the most air", "The students blow too hard", "Soap only works when it is cold", "Square wands are too small"], "answer": 0, "evidence": "A ball is the shape that holds the most air with the smallest skin."},
-      {"type": "vocab", "prompt": "What is a \"wand\" in \"a square wand\"?", "options": ["a small box", "a stick with a shape at the end for blowing bubbles", "a glass of soapy water", "a kind of soap"], "answer": 1, "evidence": "What if you use a square wand?"}
+      {"type": "inference", "prompt": "Why does a bubble from a square wand still come out round?", "options": ["Its skin still pulls into the shape that holds the most air", "The students turn the wand round while they are blowing the bubble", "The air in the classroom pushes on it from above and from below", "The square wand is too small to make a bubble with four sides"], "answer": 0, "rev": 2, "evidence": "A ball is the shape that holds the most air with the smallest skin."},
+      {"type": "vocab", "prompt": "What is a \"wand\" in \"a square wand\"?", "options": ["a box that keeps soap dry in a classroom", "a stick with a shape at the end for blowing bubbles", "a deep glass that is filled with soapy water and a little sugar", "a piece of cloth for cleaning a table"], "answer": 1, "rev": 2, "evidence": "What if you use a square wand?"}
     ],
     "dictation_index": 8,
     "vocabulary": [

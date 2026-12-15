@@ -500,6 +500,7 @@ def reading_set(c, uid, exam, tid, want=None):
         return {'error': '没有这一组'}, 404
     qs = p['questions'][:2 if tid.endswith('-2') else 4]
     level = ES.EXAMS[exam]['reading']
+    __import__('event_service').issue(c, uid, 'exam', __import__('practice_service').items(p, len(qs)))
     return {'exam': exam, 'exam_title': ES.EXAMS[exam]['title'], 'type': tid, 'title': '阅读一篇',
             'how': L(f'读一篇 {level} 难度的原创短文，回答 {len(qs)} 道题。每题的依据都在文章里。',
                      f'Read a short original {level} text and answer {len(qs)} questions. Every answer is in the text.'), 'note': TYPES_NOTE,
@@ -526,6 +527,7 @@ def reading_submit(c, uid, data):
                   (uid, exam, READING, p['id'], right, len(items), time.time()))
         sk = __import__('skills_service')
         for i, (x, q) in enumerate(zip(items, qs)):
+            __import__('practice_service').shown(c, uid, p, i, 'exam', x['choice'] is not None, time.time())
             if not x['correct'] and x['choice'] is not None:  # the same card as a miss in 学一篇's questions (nx.check)
                 sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
                                extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)

@@ -19,12 +19,12 @@
     "type": "main",
     "prompt": "What is the main purpose of the text?",
     "options": [
-     "To argue that weather forecasts are usually wrong",
+     "To argue that forecasts are so often wrong that people should stop relying on them",
      "To explain what a rain percentage means and why forecasts are given as probabilities",
-     "To compare the weather services of different countries",
-     "To give advice on choosing a good umbrella"
+     "To describe how computer models have improved and why forecasters are no longer needed",
+     "To explain how long the rain will last and how heavy it will be on an ordinary day"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "In many weather services, the figure describes the likelihood that measurable rain will fall at any particular spot in the forecast area during the period in question."
    },
    {
@@ -56,11 +56,11 @@
     "prompt": "Why are computer models run many times with slightly different starting conditions?",
     "options": [
      "Because small uncertainties in today's measurements can grow into large differences",
-     "Because the computers often stop working halfway",
-     "Because each run predicts how heavy the rain will be",
-     "Because forecasters need to know how long the rain will last"
+     "Because one computer is too slow to finish the work before the forecast is needed",
+     "Because each run reflects how heavy the rain will be in a particular spot by tomorrow",
+     "Because the forecasters want to choose the result that most people will like"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "tiny uncertainties in today's measurements can grow into large differences by tomorrow afternoon"
    }
   ],

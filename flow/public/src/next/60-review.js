@@ -323,6 +323,7 @@
     ['recognising', 'recognizing'], ['analyse', 'analyze'], ['analysed', 'analyzed'],
     ['analysing', 'analyzing'], ['jewellery', 'jewelry'], ['pyjamas', 'pajamas'],
     ['cosy', 'cozy'], ['catalogue', 'catalog'], ['catalogues', 'catalogs'],
+    ['realise', 'realize'], ['realises', 'realizes'], ['realised', 'realized'], ['realising', 'realizing'], ['realisation', 'realization'],
   ];
   const spellingKeys = new Map(SPELLING_PAIRS);
   const spellingAlternates = new Map(SPELLING_PAIRS);
