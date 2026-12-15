@@ -4320,6 +4320,50 @@ def speak_bar_check(browser):
     check(dev, '口语情景 in English: the 4th answer and the 「看中文」 key over it are above the bar, and both can be touched',
           clear(x) and bool(x['zh']) and x['zh'][0] <= x['bar'] and x['zh'][1] and not errors, (x, errors[:1]))
     pg.screenshot(path=str(OUT / 'tablet-speak-1024-en.png')); ctx.close()
+    # A finger that has just moved, and a new line: the finger moves on the talk as the answer's first sentence makes its line (B8: a line sent
+    # and the page drawn back at once, 2 of 5 stopped dead). Every way the page has of scrolling is timed.
+    ctx, pg, seen, errors = talk(1180, 820, True, lines=2, motion='no-preference'); pg.evaluate(STREAM)
+    pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000); pg.wait_for_timeout(1500)
+    pg.evaluate("""s => { const by = window.scrollBy.bind(window), into = Element.prototype.scrollIntoView, t0 = performance.now(); window.__by = [];
+      window.scrollBy = function (o) { window.__by.push(['scrollBy', Math.round(performance.now() - t0)]); by(o); };
+      Element.prototype.scrollIntoView = function (o) { window.__by.push([this.className || this.id, Math.round(performance.now() - t0)]); into.call(this, o); };
+      window.dispatchEvent(new Event('touchmove')); window.__sse.push(s); }""", ev('sentence', {'i': 0, 'text': ' '.join(parts[:2])}))
+    pg.wait_for_timeout(1700); by = pg.evaluate('window.__by'); x = pg.evaluate(READ)
+    check(dev, '口语情景, the finger has just moved and a new line comes: the page waits (0.4 s) before it goes to it, then follows',
+          len(by) >= 1 and by[0][1] >= 380 and x['stuck'] and clear(x) and not errors, {'asked to scroll (by what, ms after the finger)': by, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
+    finish(pg); ctx.close()
+    # English, the answers written out: with each correction 「看中文」 leaves the line before for the new one. What is taken
+    # away above the screen the browser takes off the place too (scroll anchoring): the number is smaller, nothing on the
+    # screen has moved, and nobody is reading back (B8, an iPad: 3 answers of 12 stayed under the bar). No hand touches
+    # the page here; answers of one to five sentences, so that the line before is at times above the screen.
+    off = []; less = 0; n = 0
+    for w, h in ((1180, 820), (820, 1180)):
+        ctx, pg, seen, errors = talk(w, h, True, lines=1, en=True, motion='no-preference'); pg.evaluate(STREAM)
+        pg.evaluate("() => { let y = scrollY; window.__less = 0; addEventListener('scroll', () => { if (scrollY < y - 1) window.__less++; y = scrollY; }, { passive: true }); window.__taken = 0; const c = document.getElementById('chat'); new MutationObserver(() => { if (c.dataset.back) window.__taken++; }).observe(c, { attributes: true, attributeFilter: ['data-back'] }); }")
+        for k in (3, 5, 2, 4, 5, 3):
+            pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000)
+            for i in range(k):
+                pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': i, 'text': parts[i]})); pg.wait_for_timeout(350)
+            pg.wait_for_timeout(900)
+            pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('result', {'result': {'heard': 'I want a large latte, please.', 'reply': ' '.join(parts[:k]), 'pace': 'same', 'hint': 'Say what size you would like.', 'say': 'A large one, please.',
+                        'corrections': [{'original': 'I want', 'better': "I'd like", 'why': 'Softer and more polite when you order.'}]}, 'remaining': 9, 'request_id': pg.evaluate('window.__sse.asked').get('request_id')}))
+            pg.wait_for_function("!document.getElementById('dlgEnd').disabled", timeout=8000); pg.wait_for_timeout(1200)
+            x = pg.evaluate(READ); n += 1
+            taken = pg.evaluate('() => { const t = window.__taken; window.__taken = 0; return t; }')
+            if not (x['stuck'] and clear(x)) or taken:  # taken for reading back, if only for a moment: Chrome's own scrolling then puts it right, an iPad's does not
+                off.append({'screen': w, 'sentences': k, 'last': x['bottom'], 'bar': x['bar'], 'taken for reading back': taken})
+        less += pg.evaluate('window.__less')
+        if w == 820:  # reading back, a key of the bar that is not for going on (the speaker by 「可以说」): the page stays
+            cdp = ctx.new_cdp_session(pg); moved = go_back(); pg.wait_for_timeout(1300); y1 = pg.evaluate('scrollY')
+            at = pg.evaluate("() => { const b = document.querySelector('#dlgIn #dlgSay'), r = b && b.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; }")
+            if at:
+                pg.touchscreen.tap(*at)
+            pg.wait_for_timeout(1200); y2 = pg.evaluate('scrollY')
+            check(dev, '口语情景, reading back and the speaker by 「可以说」 in the bar touched: the page stays where it is',
+                  moved and bool(at) and abs(y2 - y1) <= 1 and not errors, {'scrolled back': moved, 'the key': at, 'before': y1, 'after': y2, 'errors': errors[:1]})
+        ctx.close()
+    check(dev, '口语情景 in English, nobody touching the page: every answer written out, with a correction, is above the bar once it is whole (「看中文」 taken from an earlier line is not the learner reading back)',
+          not off and less > 0 and n == 12 and not errors, {'under the bar or taken for reading back': off, 'of': n, 'times the page\'s number got smaller by itself': less, 'errors': errors[:1]})
     # a phone: the box is in the page, not stuck, and the end of the talk is on the screen as before
     ctx, pg, seen, errors = talk(390, 844, True)
     x = seen[-1]

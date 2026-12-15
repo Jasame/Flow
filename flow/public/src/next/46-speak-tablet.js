@@ -102,10 +102,10 @@
     //   page as the screen turns or a keyboard goes (jump; when the scroll came first, sized puts it right).
     // - A finger drawn slowly moves the page a pixel or less at a time: the steps are added up, not each one looked at
     //   by itself and found too small.
-    // - Reading back holds until the learner is at the end again, by scrolling there or by a key of the bar (send, the
-    //   record key, 「有新回答」). A new line does not end it: the answer come while they read an earlier line stays
+    // - Reading back holds until the learner is at the end again, by scrolling there or by a key of the bar that goes on
+    //   with the talk (send, the record key, 「有新回答」; not the speaker, 看中文 or 打字). A new line does not end it: the answer come while they read an earlier line stays
     //   under the bar, and 「有新回答」 over the bar says so and goes there (news: something came or grew under the bar
-    //   since they left). 46-speak.js asks chat.dataset.back before its own scrolling to a new line or to the box.
+    //   since they left). 46-speak.js asks chat.paused() before its own scrolling to a new line or to the box.
     // - A line sent is gone to: a key of the bar puts the learner at the end. Sending also folds the hint in the bar: the
     //   page is shorter, an iPad steps it back some 40 px, and that is not them reading back (B8): no scroll back with
     //   no hand seen counts for 0.6 s after a key of the bar, nor just after the page got shorter. Their own line is
@@ -117,12 +117,15 @@
     //   counts the seconds (a character longer at 10) or the learner's own, written in when it was made out (A1). A
     //   line taken away again (a turn that failed) is nothing new. A window made narrow has no bar stuck and no
     //   reading back.
-    let tail = null, tailLen = 0, tailN = 0, due = 0, atEnd = true, news = false, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0, shrunk = null;
+    let tail = null, tailLen = 0, tailN = 0, due = 0, atEnd = true, news = false, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0, shrunk = null, lastLine = null, lastTop = 0;
     const more = document.createElement('button'); more.type = 'button'; more.className = 'btn small dlg-new'; more.hidden = true;  // shown only while reading back, which a phone's page never is
     more.textContent = zhEn('有新回答', 'New reply') + ' ↓'; more.setAttribute('aria-label', zhEn('有新回答', 'New reply')); box.insertBefore(more, box.firstChild);
     const mark = () => { if (atEnd) { news = false; delete chat.dataset.back; } else chat.dataset.back = '1'; more.hidden = atEnd || !news; };
     const HAND = ['touchmove', 'wheel', 'keydown', 'mousedown'];
     const vv = window.visualViewport;
+    // where the page is now, for the next scroll to be measured from: how far down, and where the learner's last line is seen
+    const mine = () => { const a = chat.querySelectorAll('.msg.me'); return a[a.length - 1] || null; };
+    const seen = () => { lastY = vv ? vv.pageTop : scrollY; lastLine = mine(); lastTop = lastLine ? lastLine.getBoundingClientRect().top + scrollY - lastY : 0; };
     const where = () => {
       const m = chat.lastElementChild;
       if (!m || box.hidden || getComputedStyle(box).position !== 'sticky') return null;
@@ -130,6 +133,8 @@
       const foot = Math.min(box.getBoundingClientRect().top + shift, vv ? vv.height : innerHeight) - 8, r = m.getBoundingClientRect();
       return { m, under: r.bottom + shift - foot, over: r.top + shift - 12 };
     };
+    // 46-speak.js scrolls to a new line and to the box by itself: not while the learner reads back or their hand is on the page
+    chat.paused = () => !!where() && (!atEnd || hold > Date.now());
     const gone = () => {
       if (chat.isConnected) return false;
       removeEventListener('scroll', scrolled); removeEventListener('resize', sized); HAND.forEach(n => removeEventListener(n, hand));
@@ -142,14 +147,15 @@
       if (gone()) return;
       const w = where();
       if (!w) { tail = chat.lastElementChild; if (!atEnd) { atEnd = true; mark(); } return; }
+      const wait = hold - Date.now();
+      if (atEnd && wait > 0) { clearTimeout(later); later = setTimeout(soon, wait + 20); return; }  // a new line too: the page moved under a finger stops it dead
       const fresh = w.m !== tail, ai = chat.querySelectorAll('.msg.ai > .b'), n = ai.length, len = n ? ai[n - 1].textContent.length : 0;
       if (!atEnd && (n > tailN || (n === tailN && len > tailLen)) && w.under > 1) news = true;
       tail = w.m; tailLen = len; tailN = n;
       if (!atEnd) { mark(); return; }  // reading back
-      const wait = hold - Date.now();
-      if (!fresh && wait > 0) { clearTimeout(later); later = setTimeout(soon, wait + 20); return; }
       if (w.under <= 1) return;  // clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
+      seen();  // the page's own move starts from here: a keyboard that went late may have moved the page with no scroll told of
       if (fresh && by < -1) own = Date.now() + 700;  // the step back it is about to make
       if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED || Date.now() < jump ? 'auto' : 'smooth' });
     };
@@ -157,8 +163,12 @@
     function sized() { const now = Date.now(); if (now - left < 500) { atEnd = true; mark(); } left = 0; jump = now + 1300; soon(); setTimeout(soon, 400); setTimeout(soon, 1000); }
     // where the learner's own scrolling has left the page
     function scrolled() {
-      const now = Date.now(), y = vv ? vv.pageTop : scrollY, back = y < lastY - 1;
-      if (back || y > lastY) lastY = y;
+      const now = Date.now(), y = vv ? vv.pageTop : scrollY, m = mine();
+      // Something taken away above what is seen (看中文 of an earlier line goes when the next result comes): the browser
+      // takes as much off the place, and what is seen has not moved. Going back, the learner's last line goes down. (The
+      // AI's line is no measure: what is put right is written in over it.)
+      const less = y < lastY - 1, back = less && !(m && m === lastLine && m.getBoundingClientRect().top + scrollY - y < lastTop + .5);
+      if (less || y > lastY) seen();
       if (gone()) return;
       const handed = now <= byHand;
       if (handed) { byHand = now + 400; hold = Math.max(hold, now + 200); }
@@ -171,8 +181,14 @@
     function hand(e) { if (e.type === 'keydown' && e.defaultPrevented) return; if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target) || (e.type === 'keydown' && /^Page/.test(e.key || ''))) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
-    lastY = vv ? vv.pageTop : scrollY;
-    box.addEventListener('click', e => { if (!e.target.closest('button')) return; byHand = 0; own = Math.max(own, Date.now() + 600); if (atEnd) return; atEnd = true; hold = 0; mark(); soon(); }, true);
+    seen();
+    box.addEventListener('click', e => {
+      const k = e.target.closest('button'); if (!k) return;
+      byHand = 0; own = Math.max(own, Date.now() + 600);
+      if (!k.matches('#dlgSend,#dlgMic,.dlg-new')) return;  // the speaker, 看中文, 打字: no going on with the talk
+      hold = 0; if (atEnd) return;
+      atEnd = true; mark(); soon();
+    }, true);
     if (window.ResizeObserver) { let docH = 0; shrunk = new ResizeObserver(es => { const h = es[0].contentRect.height; if (h < docH - 1) own = Math.max(own, Date.now() + 300); docH = h; }); shrunk.observe(document.documentElement); }
     addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', sized);
     HAND.forEach(n => addEventListener(n, hand, { passive: true }));
