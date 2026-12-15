@@ -1307,6 +1307,19 @@ def run_device(pw, dev, opts):
     gp.click('#lg'); gp.wait_for_selector('#authForm [name=password]', timeout=4000)
     tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
     check(dev, 'sign-in: a device signed in before opens on 登录 (titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
+    # a device signed out before the mark existed: a trace signing out keeps opens it on 登录 at once; with only accounts
+    # remembered on the server it opens on 注册, does not jump, and opens on 登录 the next time
+    old, known = [], {}
+    gp.route('**/api/account/list', lambda r: r.fulfill(json=known))
+    for trace, items in (({'flow-progress:u7': '{}'}, []), ({'flow-goal-lower': '"2026-11-02"'}, []), ({}, [{'id': 7, 'username': 'Old', 'current': False, 'teacher': False}])):
+        known = {'items': items, 'staff': False}
+        gp.evaluate("t => { document.querySelector('#sheet [data-close]').click(); ['flow-signed-in', 'flow-progress:u7', 'flow-goal-lower'].forEach(k => localStorage.removeItem(k)); Object.keys(t).forEach(k => localStorage.setItem(k, t[k])); }", trace); gp.wait_for_timeout(300)
+        for again in range(2):
+            gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000); gp.wait_for_timeout(400)
+            old.append(gp.evaluate("() => document.querySelector('#sheet [role=tab][aria-selected=true]').textContent.trim() + ' ' + localStorage.getItem('flow-signed-in')"))
+            if not again: gp.evaluate("() => document.querySelector('#sheet [data-close]').click()"); gp.wait_for_timeout(300)
+    gp.unroute('**/api/account/list')
+    check(dev, 'sign-in: a device signed out before the mark existed opens on 登录 from what its account left; with only remembered accounts, from the next time', old == ['登录 1'] * 4 + ['注册 1', '登录 1'], old)
     gp.click('#authForm [data-tab=code]'); gp.wait_for_selector('#authForm [name=email]', timeout=4000)
     way = gp.evaluate("() => ({title: document.getElementById('sheetTitle').textContent, on: (document.querySelector('#sheet [role=tab][aria-selected=true]') || {}).textContent, back: !!document.querySelector('#authForm [data-tab=pw]')})")
     check(dev, 'sign-in: 用邮箱验证码登录 is a choice inside 登录 (登录 still the open tab), with 用密码登录 to go back', way == {'title': '登录语流', 'on': '登录', 'back': True}, way)
