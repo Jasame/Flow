@@ -945,6 +945,10 @@ def tick(c, now=None):
         except Exception as exc:  # noqa: BLE001
             print('lookup prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
+            __import__('experiments').prune(c, now)  # 效果对比的分组行：对比结束 90 天后
+        except Exception as exc:  # noqa: BLE001
+            print('experiments prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
             __import__('relisten_service').heard_prune(c, now)  # 随身听「听过」180 天
         except Exception as exc:
             print('heard prune:', type(exc).__name__, str(exc)[:120], flush=True)
