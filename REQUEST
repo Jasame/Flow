@@ -1,3 +1,3 @@
-9adbe39194d5d307f6affcabdbc8e5e96319a0c2 9b0e7778347fa153d5fc132cc12a98f854a6fe672cc21f24463678fea56bd2d1 e2e light ref=build-614f0e429e42 tag=b375 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
-# b375 main: Merge pull request #980 from Jasame/ci-offline-tabs-wait = build of 614f0e429e42
+b3763894e6c35062396f03c18d318d93521372e8 5b14f86fd42b5e61476fc785553c7a116ad5251ace6bfe74634a4951d5367ce3 e2e light ref=build-a26a8dfb8888 tag=b376 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
+# b376 main: Merge pull request #966 from Jasame/b1-evidence-switch = build of a26a8dfb8888
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
