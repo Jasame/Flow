@@ -302,6 +302,7 @@ def weakest(c, uid, now=None):
 
 MIN_HALF = 5        # a range is at least this much each way: all right or all wrong is not certainty
 OLD_HALF = 10       # each way, for a test kept without its counts
+GOAL_RIGHT = .75    # 已到: this much right at the goal itself (what 15 points into a level was on the first radar)
 FAKE_MAX = 0.2      # more made-up words 「认识」 than this and a vocabulary test does not count (the results page's line too)
 TEST_ORDER = ('vocab', 'grammar', 'reading', 'listening', 'speaking', 'writing')  # what to test first: marked by rule, then the short ones
 
@@ -399,13 +400,25 @@ def skill_range(skill, tests, now, practice=None):
     return {**out, **b}
 
 
+def _goal_shown(dim, goal):
+    """A range says which level they are in, not that they can answer it: all of B1 and half of B2 right is B2 already. 已到
+    also takes GOAL_RIGHT at the goal or at one level above it; a test that starts above the goal, half at its lowest level.
+    What was kept before the counts cannot show it; 词汇 goes by its size alone."""
+    if dim['basis'] == 'ai':
+        return dim['n'] > 1  # one judgement alone does not settle it
+    if not dim.get('by_band'):
+        return dim['basis'] == 'test'
+    up = [(r['band'], r['right'] / r['n']) for r in dim['by_band'] if BANDS.index(r['band']) >= BANDS.index(goal)]
+    return any(p >= GOAL_RIGHT for _, p in up) or bool(up) and up[0][0] != goal and up[0][1] >= .5
+
+
 def goal_status(dim, goal):
-    """已到 (the whole range is at the goal or over), 可能已到 (it reaches into it), 还没到; None without a range."""
+    """已到 (the whole range is at the goal or over, and _goal_shown), 可能已到 (it reaches into it), 还没到; None without a range."""
     if not dim['range']:
         return None
     lo, hi = (BANDS.index(b) for b in dim['range'])
     if lo >= BANDS.index(goal):
-        return 'maybe' if dim['basis'] == 'ai' and dim['n'] < 2 else 'reached'  # one AI judgement alone does not settle it
+        return 'reached' if _goal_shown(dim, goal) else 'maybe'
     return 'maybe' if hi >= BANDS.index(goal) else 'not_yet'
 
 
