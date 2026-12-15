@@ -62,6 +62,9 @@
      is always there to tap. The white edge hides the list in the column's padding. */
   .study-side.chk-side .chk1 .chk-res{position:sticky;bottom:0;margin-top:auto;box-shadow:0 0 0 8px var(--paper),0 8px 0 8px var(--paper);background:var(--sunk)}
   .study-side.chk-side .chk-h{flex-wrap:wrap;row-gap:2px}  /* English: the line beside it goes under it, not the answer into three lines */
+  /* a long quote: whole lines only, as many as the options leave room for (fitQuote, 23-study-check.js). The space under
+     the last line is a border, not padding: the next line would show in padding. */
+  .study-side.chk-side .chk-res .evidence.cut{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--n);overflow:hidden;padding-bottom:0;border-bottom:8px solid transparent}
   .study-side.chk-side .chk-end #score{margin-top:auto}
   .chk-nav{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-top:10px;padding-top:10px}
   .chk-nav .chk-it{min-width:0;min-height:44px;padding:4px 10px;border-radius:12px}
