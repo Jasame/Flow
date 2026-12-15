@@ -633,6 +633,9 @@ class ReadingWrites(Db):
             self.c.execute('DELETE FROM learning_events'); self.c.execute('DELETE FROM next_check_answers')
             self.assertEqual(self.answer(NOW + 3 * DAY)['assisted'], 0)
             self.assertIsNone(self.answer(NOW + 3 * DAY + 60, 'graded-quiet-room-b1', support=None, assisted=None)['assisted'])  # help not known
+            ev.expose(self.c, self.uid, 'revealed', 'listen', [('lq:x', self.fam(1))], NOW + 9 * DAY + 7200)  # after it was answered offline
+            late = self.answer(NOW + 9 * DAY + 10800, i=1, at=NOW + 9 * DAY + 3600, sent=NOW + 9 * DAY + 10800)
+            self.assertEqual((late['created'], late['assisted']), (NOW + 9 * DAY + 3600, 0))
 
     def test_the_days_exam_text_and_the_starting_check(self):
         import exam_sprint as sp, ability_radar as ar
