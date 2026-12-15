@@ -243,6 +243,23 @@ class PointTests(Db):
             self.answer(n, False, at=NOW - 4 * DAY + n)
         self.assertEqual(old(), (None, []))
 
+    def test_what_came_after_the_switch_is_no_old_pass_and_no_old_radar(self):
+        switch = lambda at: self.c.execute("INSERT OR REPLACE INTO next_switches(name,at) VALUES('evidence',?)", (at,))
+        self.beta.return_value = False  # answers from before the contract: 做题已验证 by the old rule, 做对过 by the new one
+        for n, at in ((0, NOW - 9 * DAY), (1, NOW - 9 * DAY), (2, NOW - 5 * DAY)):
+            self.answer(n, at=at)
+        self.beta.return_value = True
+        self.c.execute("INSERT INTO next_radar(user_id,scores,source,created) VALUES(?,'{}','day',?)", (self.uid, NOW - 7 * DAY))
+        self.clock.return_value = NOW
+        old = lambda: (self.radar()['grammar']['old_mastered'], self.radar()['had_scores'], self.state()['notes'])
+        self.assertEqual(old(), (1, True, ['old_solid']))
+        switch(NOW - DAY)
+        self.assertEqual(old(), (1, True, ['old_solid']))
+        switch(NOW - 6 * DAY)  # the third answer, a later day's, came after it
+        self.assertEqual(old(), (None, True, []))
+        switch(NOW - 8 * DAY)
+        self.assertEqual(old(), (None, False, []))
+
     def test_questions_done_stay_done_after_the_records_are_deleted(self):
         for n in range(10):
             self.answer(n, right=n % 2 == 0, at=NOW + n)

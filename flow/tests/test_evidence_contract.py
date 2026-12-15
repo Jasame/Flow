@@ -220,6 +220,59 @@ class GrammarWrites(Db):
         other = self.c.execute("SELECT id FROM questions WHERE status='published' AND node IS NOT NULL AND node!=?", (self.nid,)).fetchone()[0]
         self.assertEqual(self.answer(other, NOW + 200, **{'from': 'mix'})['support'], 0)  # nothing on record: an older page's word
 
+    def test_only_a_page_it_was_given_on_within_a_day_is_taken_at_its_word(self):
+        q = self.c.execute("SELECT id FROM questions WHERE node=? AND status='published'", (self.nid,)).fetchone()[0]
+        item = GB.keys(q)[0]
+        for at, surface in ((NOW - 3 * DAY, 'node-page'), (NOW - 2 * DAY, 'mix')):
+            ev.expose(self.c, self.uid, 'issued', surface, [GB.keys(q)], at)
+        with patch('time.time', return_value=NOW):
+            said = lambda x: ev.surface_of(self.c, self.uid, item, x)
+            self.assertEqual([said(x) for x in ('node-page', 'mix', 'review')], ['mix'] * 3)  # none today: the last one
+            ev.expose(self.c, self.uid, 'issued', 'node-page', [GB.keys(q)], NOW - 3600)
+            self.assertEqual([said(x) for x in ('node-page', 'mix')], ['node-page'] * 2)  # mix was two days ago
+            ev.expose(self.c, self.uid, 'issued', 'exam', [GB.keys(q)], NOW - 60)
+            self.assertEqual([said(x) for x in ('node-page', 'mix', 'exam')], ['node-page', 'exam', 'exam'])
+
+    def test_an_answer_seen_within_a_day_is_help_wherever_it_is_answered(self):
+        import exam_service as es
+        switched = lambda: patch.object(ER, 'ASSISTED_FROM_SUPPORT', True)
+        ids = [r[0] for r in self.c.execute("SELECT id FROM questions WHERE node=? AND status='published' ORDER BY id", (self.nid,))]
+        show = lambda qs, at: ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in qs], at)
+        show(ids[:2], NOW - 3600); show(ids[2:3], NOW - DAY - 60)
+        self.assertEqual(self.answer(ids[0], **{'from': 'mix'})['assisted'], 0)  # as the page says, until the switch
+        with switched():
+            self.assertEqual([self.answer(q, **{'from': 'mix'})['assisted'] for q in ids[1:4]], [1, 0, 0])  # an hour ago, over a day ago, never
+            self.assertEqual(self.answer(ids[4])['assisted'], 1)  # the point's page has the lesson on it
+        with patch('time.time', return_value=NOW):  # the exam's page and the starting check say nothing about it: the server looks
+            paper = es.paper(self.c, self.uid, next(k for k in es.EXAMS if es.EXAMS[k]['book'] in vs.book_words()))[0]
+            grammar = [x['id'] for x in next(p for p in paper['parts'] if p['key'] == 'grammar')['items']]
+            items = [x['id'] for x in nx.get(self.c, self.uid, '/api/next/placement', {})[0]['items']]
+            placed = next(i for i in items if i not in grammar)  # both are drawn at random; one in both would be answered twice at one instant
+            show([grammar[0], placed], NOW - 60)
+            with switched():
+                es.submit(self.c, self.uid, {'paper': paper['paper'], 'answers': {'grammar': [self.right(i) for i in grammar]}, 'seconds': 60})
+                GB.placement_score(self.c, self.uid, {'answers': [{'question': i, 'choice': self.right(i)} for i in items], 'final': True}, NOW)
+        for src, first in (('next-exam', grammar[0]), ('next-place', placed)):
+            rows = {r['item']: r['assisted'] for r in self.c.execute('SELECT item, assisted FROM learning_events WHERE source LIKE ?', (src + ':%',))}
+            self.assertGreater(len(rows), 1)
+            self.assertEqual(rows.pop(str(first)), 1, src)
+            self.assertIn(0, rows.values(), src)
+
+    def test_the_production_site_keeps_the_old_meaning_after_the_switch(self):
+        self.beta.return_value = False
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', True), patch('time.time', return_value=NOW):
+            q = nx.node(self.c, self.uid, self.nid)[0]['practice'][0]['id']
+            ev.schema(self.c)
+            self.assertEqual((self.answer(q)['assisted'], ev.switched_at(self.c)), (0, None))
+
+    def test_the_first_start_after_the_switch_is_kept(self):
+        ev.schema(self.c)
+        self.assertIsNone(ev.switched_at(self.c))  # not switched yet
+        for t in (NOW, NOW + DAY):  # every later start leaves it
+            with patch.object(nx, 'phase1', return_value=True), patch.object(ER, 'ASSISTED_FROM_SUPPORT', True), patch('time.time', return_value=t):
+                ev.schema(self.c)
+        self.assertEqual(ev.switched_at(self.c), NOW)
+
     def test_rounds_the_starting_check_and_the_exam_are_on_record(self):
         items = nx.GB.mix(self.c, self.uid, topic=nx.nodes_meta(self.c)[self.nid]['topic'])[0]['items']
         self.assertEqual(self.given(), [(f"gq:{x['id']}", 'mix') for x in items])
@@ -571,6 +624,19 @@ class ReadingWrites(Db):
         self.assertEqual([v for q, _, _, v in self.rows('issued') if q == f'rq:{pid}:1'], ['1', '2'])
         d = json.loads(self.answer(NOW + 180, pid, 1)['details'])
         self.assertEqual((d['rev'], d.get('flawed')), (2, None))
+
+    def test_an_answer_seen_within_a_day_is_help_in_any_version_of_the_text(self):
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', True):
+            self.assertEqual(self.answer()['assisted'], 0)
+            self.assertEqual(self.answer(NOW + 3600, 'graded-quiet-room-b1')['assisted'], 1)  # the same question, an hour later
+            self.c.execute('DELETE FROM learning_events'); self.c.execute('DELETE FROM next_check_answers')
+            self.assertEqual(self.answer(NOW + 7200)['assisted'], 1)  # this reply shows the answer too: not the one that counts
+            self.c.execute('DELETE FROM learning_events'); self.c.execute('DELETE FROM next_check_answers')
+            self.assertEqual(self.answer(NOW + 3 * DAY)['assisted'], 0)
+            self.assertIsNone(self.answer(NOW + 3 * DAY + 60, 'graded-quiet-room-b1', support=None, assisted=None)['assisted'])  # help not known
+            ev.expose(self.c, self.uid, 'revealed', 'listen', [('lq:x', self.fam(1))], NOW + 9 * DAY + 7200)  # after it was answered offline
+            late = self.answer(NOW + 9 * DAY + 10800, i=1, at=NOW + 9 * DAY + 3600, sent=NOW + 9 * DAY + 10800)
+            self.assertEqual((late['created'], late['assisted']), (NOW + 9 * DAY + 3600, 0))
 
     def test_the_days_exam_text_and_the_starting_check(self):
         import exam_sprint as sp, ability_radar as ar

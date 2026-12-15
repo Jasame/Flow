@@ -39,6 +39,10 @@ def rev_given(c,uid,p,i,now):
  r=c.execute("SELECT version FROM item_exposures WHERE user_id=? AND item=? AND event='issued' AND created<=? ORDER BY created DESC,id DESC LIMIT 1",
  (uid,items(p)[i][0],now)).fetchone()
  return int(r[0]) if r and str(r[0] or '').isdigit() else rev(p['questions'][i])
+def wording(c,uid,p,i,now):
+ """What an answer keeps of the wording it had: rev, and flawed where the options' lengths gave it away (G1-rules LAD-21)."""
+ v=rev_given(c,uid,p,i,now)
+ return {'rev':v,**({'flawed':1} if flawed(p['id'],i,v) else {})}
 def items(p,n=None):
  """[(item, family, version)] of a text's first n questions (all of them without n), for event_service.expose and issue."""
  return [(f"rq:{p['id']}:{i}",asked(p,i),str(rev(q))) for i,q in enumerate((p.get('questions') or [])[:n])]
