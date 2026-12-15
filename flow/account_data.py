@@ -71,7 +71,7 @@ GUIDE = {
     'next_exam_results': '考试练习的成绩', 'next_exam_type_results': '题型专练每一组的成绩', 'next_easy_reads': '轻松读：读了什么、多快', 'next_word_practice': '单词练习的每一题',
     'next_node_notes': '语法点笔记', 'next_grammar_review': '语法复习', 'next_vocab_plans': '词书计划', 'next_reminders': '每天提醒',
     'feedback': '你发过的问题反馈（截图不在文件里）', 'lab_packs': '你导入的文章',
-    'next_goal_weeks': '每周目标改过几次：每个目标从哪一周开始算', 'next_weekly': '每周进度邮件：收不收、上次什么时候发的',
+    'next_goal_weeks': '每周目标改过几次：每个目标从哪一周开始算', 'next_weeks_reached': '达成每周目标的是哪几周', 'next_weekly': '每周进度邮件：收不收、上次什么时候发的',
     'class_members': '加入过的班级：什么时候加入、什么时候退出（班级名在最上面的「班级」里）；内测版还有老师看到的称呼（alias），和「让老师看到我练没练」同意、关掉的时间（show_ok、show_off，不满 14 岁的家长同意时间 show_guardian）',
     'beta_invite_uses': '内测版注册时用的邀请码和使用时间（只在内测版）',
     'lexicon_versions': '你生成的参考词条以前的版本', 'lexicon_audit': '你生成的参考词条的修改记录',

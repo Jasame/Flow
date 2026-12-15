@@ -343,6 +343,127 @@ class WeeksTests(Db):
                 self.assertEqual((read()['href'], read()['done']), ('#/m/' + other, True))
 
 
+class KeptWeeksTests(Db):
+    """已达成 N 周 never goes down (内测版): a finished week that reached its goal is kept by its Monday, so it stays when
+    the 随身听 or 背诵 records its days rest on go after 180 days or are deleted (A0 and B6, 2026-12-15)."""
+
+    GOAL, DAY = 3, 86400
+
+    def setUp(self):
+        super().setUp()
+        p = patch.object(nx, 'phase1', return_value=True); self.beta = p.start(); self.addCleanup(p.stop)
+        self.c = app.db().__enter__(); self.addCleanup(self.c.close)
+        self.c.execute('UPDATE next_profiles SET weekly_goal=? WHERE user_id=?', (self.GOAL, self.uid)); self.c.commit()
+
+    def heard(self, *times, uid=None):
+        for t in times:
+            day = datetime.datetime.fromtimestamp(t, CN).date().isoformat()
+            self.c.execute('INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,?,?,?,?,?,?,?)',
+                           (uid or self.uid, day, 'l', 'listen', PID, None, 1, 600, t))
+        self.c.commit()
+
+    def weeks(self, now=NOW):
+        return nx.habit(self.c, self.uid, self.GOAL, now)['weeks']
+
+    def kept(self, uid=None):
+        return [r[0] for r in self.c.execute('SELECT monday FROM next_weeks_reached WHERE user_id=? ORDER BY monday', (uid or self.uid,))]
+
+    def test_a_finished_week_is_kept_once_and_this_week_is_not_yet(self):
+        self.heard(*(at(2026, 11, d, 9) for d in (16, 17, 18)), *(at(2026, 11, d, 9) for d in (23, 24, 25)))
+        self.heard(at(2026, 11, 9, 9))  # one day only: that week did not reach it
+        self.assertEqual((self.weeks(), self.kept()), (2, ['2026-11-16']))  # this week counts, and is kept once it is over
+        self.assertFalse(self.c.in_transaction)  # saved, though the page was only being read
+        self.assertEqual((self.weeks(), self.kept()), (2, ['2026-11-16']))
+        self.assertEqual((self.weeks(NOW + 7 * self.DAY), self.kept()), (2, ['2026-11-16', '2026-11-23']))
+
+    def test_the_count_stays_when_the_listening_records_expire(self):
+        import relisten_service as rl
+        self.heard(*(at(2026, 11, d, 9) for d in (16, 17, 18)))  # never opened the page since: nothing kept yet
+        later = at(2026, 11, 18, 9) + (rl.HEARD_DAYS + 1) * self.DAY
+        self.assertEqual(rl.heard_prune(self.c, later), 3)
+        self.assertEqual((self.weeks(later), self.kept()), (1, ['2026-11-16']))
+
+    def test_the_count_stays_when_the_learner_clears_them(self):
+        import relisten_service as rl
+        self.heard(*(at(2026, 11, d, 9) for d in (16, 17, 18)))
+        with patch('time.time', return_value=NOW):
+            self.assertEqual(rl.heard_clear(self.c, self.uid)[0]['removed'], 3)
+        self.assertEqual((self.weeks(), self.kept()), (1, ['2026-11-16']))
+        self.heard(*(at(2026, 11, d, 9) for d in (23, 24, 25)))  # this week, reached and not over: its records are what says so
+        self.assertEqual(self.weeks(), 2)
+        with patch('time.time', return_value=NOW):
+            rl.heard_clear(self.c, self.uid)
+        self.assertEqual((self.weeks(), self.kept()), (1, ['2026-11-16']))
+        with patch('time.time', return_value=NOW):  # 删除全部记录 (练习记录) is about the feedback: the count stays too (B6)
+            self.assertEqual(__import__('history_service').delete_all(self.c, self.uid, {'mistakes': True})[1], 200)
+        self.assertEqual(self.weeks(), 1)
+
+    def test_reciting_counts_the_same_way(self):
+        import recite as rc
+        def tries(pack=PID):
+            rid = self.c.execute("INSERT INTO next_recite(user_id,pack,purpose,strict,created) VALUES(?,?,'speech','word',?)", (self.uid, pack, NOW)).lastrowid
+            for d in (16, 17, 18):
+                self.c.execute("INSERT INTO next_recite_tries(user_id,recite,para,method,ok,created) VALUES(?,?,0,'self',1,?)", (self.uid, rid, at(2026, 11, d, 9)))
+            self.c.commit()
+            return rid
+        rid = tries()
+        with patch('time.time', return_value=NOW):
+            rc.delete(self.c, self.uid, {'id': rid})
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0], 0)
+        self.assertEqual((self.weeks(), self.kept()), (1, ['2026-11-16']))
+        self.c.execute('DELETE FROM next_weeks_reached')
+        tries()
+        later = at(2026, 11, 18, 9) + (rc.KEEP_DAYS + 1) * self.DAY
+        rc.prune(self.c, later); self.c.commit()
+        self.assertEqual((self.weeks(later), self.kept()), (1, ['2026-11-16']))
+        self.c.execute('DELETE FROM next_weeks_reached')  # an article of their own, deleted with the 背诵稿 made from it
+        self.c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) SELECT 'own-1',?,'import',content,created FROM lab_packs WHERE id=?",
+                       (self.uid, PID))
+        tries('own-1')
+        with patch('time.time', return_value=NOW):
+            __import__('import_service').delete(self.c, self.uid, {'id': 'own-1'})
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0], 0)
+        self.assertEqual((self.weeks(), self.kept()), (1, ['2026-11-16']))
+
+    def test_the_goal_each_week_had_decides(self):
+        self.heard(*(at(2026, 11, d, 9) for d in (16, 17, 18)))
+        ps.goal_changed(self.c, self.uid, self.GOAL, 5, NOW); self.c.commit()  # from this week on
+        self.c.execute('UPDATE next_profiles SET weekly_goal=5 WHERE user_id=?', (self.uid,)); self.c.commit()
+        ps.keep_weeks(self.c, self.uid, NOW)
+        self.assertEqual(self.kept(), ['2026-11-16'])
+
+    def test_one_learners_weeks_are_not_anothers(self):
+        import relisten_service as rl
+        self.c.execute("INSERT INTO users(username,password) VALUES('wei','x')")
+        wei = self.c.execute("SELECT id FROM users WHERE username='wei'").fetchone()[0]
+        self.heard(*(at(2026, 11, d, 9) for d in (16, 17, 18, 19)), uid=wei)
+        self.heard(at(2026, 11, 16, 9))
+        rl.heard_prune(self.c, at(2026, 11, 19, 9) + (rl.HEARD_DAYS + 1) * self.DAY)
+        self.assertEqual((self.kept(), self.kept(wei)), ([], ['2026-11-16']))
+
+    def test_a_busy_database_does_not_cost_the_page(self):
+        self.heard(*(at(2026, 11, d, 9) for d in (16, 17, 18)))
+        other = __import__('sqlite3').connect(app.DB); self.addCleanup(other.close)
+        other.execute('BEGIN IMMEDIATE')
+        self.c.execute('PRAGMA busy_timeout=50')
+        self.assertEqual((self.weeks(), self.kept()), (1, []))
+        other.rollback()
+        self.assertEqual((self.weeks(), self.kept()), (1, ['2026-11-16']))
+
+    def test_the_production_site_keeps_nothing_new(self):
+        import relisten_service as rl
+        self.studied(self.c, *(at(2026, 11, d, 9) for d in (16, 17, 18)))
+        self.heard(at(2026, 11, 16, 9))
+        self.weeks()
+        self.assertEqual(self.kept(), ['2026-11-16'])
+        self.c.execute('DELETE FROM next_weeks_reached'); self.c.commit()
+        self.c.execute("INSERT INTO next_weeks_reached VALUES(?,'2026-11-02')", (self.uid,)); self.c.commit()
+        self.beta.return_value = False
+        self.assertEqual(self.weeks(), 1)  # what it always counted; a row there is not read
+        rl.heard_clear(self.c, self.uid); rl.heard_prune(self.c, NOW)
+        self.assertEqual(self.kept(), ['2026-11-02'])
+
+
 class SummaryTests(Db):
     def test_the_three_lines_after_a_text(self):
         with app.db() as c:

@@ -899,6 +899,7 @@ def delete(c, uid, data):
     row = _row(c, uid, data.get('id'))
     if not row:
         return {'error': '稿子不存在'}, 404
+    __import__('progress_service').keep_weeks(c, uid)  # a day of reciting is a study day: 已达成 N 周 does not go down
     for t in ('next_recite_tries', 'next_recite_paras'):
         c.execute(f'DELETE FROM {t} WHERE recite=?', (row['id'],))
     c.execute('DELETE FROM next_recite WHERE id=?', (row['id'],))
@@ -1011,6 +1012,7 @@ def prune(c, now=None):
     if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_recite_tries'").fetchone():
         return 0
     now = now or time.time()
+    __import__('progress_service').keep_weeks_before(c, 'next_recite_tries', now - KEEP_DAYS * 86400, now)
     n = c.execute('DELETE FROM next_recite_tries WHERE created<?', (now - KEEP_DAYS * 86400,)).rowcount
     if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_recite_daily'").fetchone():
         n += c.execute('DELETE FROM next_recite_daily WHERE day<?', (day(now - DAILY_KEEP * 86400),)).rowcount

@@ -263,6 +263,7 @@ def heard_cards(c, uid, since):
 def heard_clear(c, uid, data=None):
     """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's (and the scripts written for them,
     listen_texts.clear). Returns how many 听过 rows went."""
+    __import__('progress_service').keep_weeks(c, uid)  # 已达成 N 周 does not go down with them
     n = c.execute('DELETE FROM next_heard WHERE user_id=?', (uid,)).rowcount
     if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_meets'").fetchone():  # 单词一根线: the texts' notes
         c.execute('DELETE FROM next_meets WHERE user_id=? AND lesson IS NOT NULL', (uid,))
@@ -273,6 +274,8 @@ def heard_clear(c, uid, data=None):
 
 def heard_prune(c, now=None):
     """Once a day (ai_routes.tick): rows older than HEARD_DAYS go. Returns how many."""
-    n = c.execute('DELETE FROM next_heard WHERE created<?', ((now or time.time()) - HEARD_DAYS * 86400,)).rowcount
+    cutoff = (now or time.time()) - HEARD_DAYS * 86400
+    __import__('progress_service').keep_weeks_before(c, 'next_heard', cutoff, now)  # 已达成 N 周 does not go down with them
+    n = c.execute('DELETE FROM next_heard WHERE created<?', (cutoff,)).rowcount
     c.commit()
     return n
