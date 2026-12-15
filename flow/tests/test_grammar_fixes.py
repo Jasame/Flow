@@ -54,6 +54,15 @@ class Fixes(unittest.TestCase):
         app.init()
         GB.fix_questions(self.c)
         self.assertEqual(self.rows(), one)
+        # once is once: a question edited later (the console can) is not changed back at the next start
+        self.assertTrue(self.c.execute("SELECT 1 FROM migrations WHERE version='grammar-fix-1'").fetchone())
+        node, prompt, swap, new, _ = next(f for f in GB.FIXES if f[2])
+        self.c.execute('UPDATE questions SET options=? WHERE node=? AND prompt=?', (json.dumps(list(swap) + ['x', 'y', 'z']), node, new or prompt))
+        self.c.commit()
+        edited = self.rows()
+        self.assertNotEqual(edited, one)
+        GB.fix_questions(self.c)
+        self.assertEqual(self.rows(), edited)
 
     def test_installers_that_run_again_change_nothing(self):
         """Without its list of finished migrations a database gets every installer again (test_migration)."""
