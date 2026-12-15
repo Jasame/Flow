@@ -430,6 +430,11 @@ class KeptWeeksTests(Db):
         ps.keep_weeks(self.c, self.uid, NOW)
         self.assertEqual(self.kept(), ['2026-11-16'])
 
+    def test_this_week_counts_only_once_it_is_reached(self):
+        self.heard(at(2026, 11, 23, 9))  # one day of three
+        self.c.execute("INSERT INTO next_weeks_reached VALUES(?,'2026-11-16'),(?,'2026-11-23')", (self.uid, self.uid)); self.c.commit()
+        self.assertEqual(self.weeks(), 1)  # a row of this week, however it came there, is not a finished one
+
     def test_one_learners_weeks_are_not_anothers(self):
         import relisten_service as rl
         self.c.execute("INSERT INTO users(username,password) VALUES('wei','x')")
