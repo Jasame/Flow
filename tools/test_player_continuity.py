@@ -250,8 +250,12 @@ def check_stop(p, stop, w, h):
     assert stop.get_attribute('aria-label') == '停止录音'
     assert stop.evaluate(HIT)
     assert stop.evaluate("""e => {
-        const r=e.getBoundingClientRect(), nav=document.querySelector('.tabs').getBoundingClientRect();
-        return r.top >= document.querySelector('.steps').getBoundingClientRect().bottom - 1 && r.bottom <= nav.top + 1;
+        // 325 high or less and wider than tall (99-zz-study-short.css): no bottom tabs on a material's steps, the screen's
+        // own edge is the limit; everywhere else the button stays above the tabs
+        const r=e.getBoundingClientRect(), nav=document.querySelector('.tabs'), shown=getComputedStyle(nav).display !== 'none';
+        const short = innerHeight <= 325 && innerWidth > innerHeight;
+        const end = shown ? nav.getBoundingClientRect().top : innerHeight;
+        return shown === !short && r.top >= document.querySelector('.steps').getBoundingClientRect().bottom - 1 && r.bottom <= end + 1;
     }""")
 
 
