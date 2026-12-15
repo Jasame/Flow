@@ -7,6 +7,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, next_service as nx, scenarios as SC, output_service as out, skills_service as sk, ielts_speaking as IE, ui_lang
 
 DAY = 86400
+
+def every_table(c):
+    """Every row of every table, to compare before and after a request sent again."""
+    out = {}
+    for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+        out[t] = [tuple(r) for r in c.execute('SELECT * FROM "%s"' % t).fetchall()]
+    return out
+
 AI_ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
           'FLOW_AI_DAILY_LIMIT': '0', 'FLOW_AI_USER_DAILY_LIMIT': '0'}
 
@@ -164,6 +172,28 @@ class RoundTests(unittest.TestCase):
             self.assertEqual((r['result']['challenge'], r['result']['challenge_met']), (SC.CHALLENGE['flat-viewing'], True))
             self.assertIn('challenge_met', calls[3][1]['content'])
         self.assertEqual(SC.mode_for(self.c, 1, 'flat-viewing'), 'swap')  # round 2 finished today: the next one swaps the roles
+
+    def test_the_same_end_sent_again_gets_the_first_summary_and_costs_nothing(self):
+        # Q1 2026-12-15: 结束 saved the round, the next round's mode came out different, the same number was refused (409) and
+        # the page's new number cost another call and booked another round
+        hist = [{'role': 'ai', 'text': 'Hi! Come in.'}, {'role': 'me', 'text': 'Hello, I like it.'}, {'role': 'ai', 'text': 'Great.'}]
+        summary = {'summary': '开口了。', 'good': ['Hello, I like it.'], 'fixes': [], 'expressions': [], 'score': 0.7}
+        data = {'scenario': 'flat-viewing', 'history': hist, 'end': True, 'request_id': 'end-again-0001'}
+        with patch('chat_service.request_model', return_value=(json.dumps(summary, ensure_ascii=False), 'stop')) as m:
+            first, code = out.dialog(self.c, 1, dict(data))
+            self.assertEqual((code, first['result']['mode']), (200, 'first'))
+            self.assertEqual(SC.mode_for(self.c, 1, 'flat-viewing'), 'challenge')  # the round is booked: the next is another mode
+            before = every_table(self.c)
+            again, code = out.dialog(self.c, 1, dict(data))
+            self.assertEqual(code, 200); self.assertEqual(again['result'], first['result'])
+            self.assertEqual(m.call_count, 1)
+            self.assertEqual(every_table(self.c), before)  # no table changed: not charged, no second round
+            self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='dialog'").fetchone()[0], 1)
+            # the same number with other content is still refused
+            other = dict(data, history=hist[:2] + [{'role': 'ai', 'text': 'Other.'}])
+            r, code = out.dialog(self.c, 1, other)
+            self.assertEqual((code, r.get('code')), (409, 'request_reused'))
+            self.assertEqual(every_table(self.c), before)
 
     def test_a_full_round_of_eight_lines_still_ends_with_its_feedback(self):
         # the owner, 2026-11-26: after 8 lines 「对话太长了，先结束这一轮吧」, and 结束并看反馈 was refused by the same limit

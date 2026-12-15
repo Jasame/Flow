@@ -1581,6 +1581,18 @@ def undo(c, uid, data):
                 return {'cancelled': True}, 200
         u = c.execute('SELECT * FROM next_undo WHERE user_id=?', (uid,)).fetchone()
         now = time.time()
+        if not pending and _valid_review_id(op):
+            # The same undo sent again after a lost reply: it was done under this number, and nothing is written now (the
+            # first answer's card and review are gone, the evidence taken back, the showing counted back once). The card is
+            # as it is: a card rated again since (another number) keeps its new rating. A page that sends the rating too
+            # (the queued undo does) must send the one this number was given; the page's plain undo carries the card only.
+            # 2026-12-15, Q1: the second try said it could no longer be undone.
+            done = c.execute("SELECT fingerprint FROM next_review_operations WHERE user_id=? AND operation_id=? AND outcome='cancelled'",
+                             (uid, op)).fetchone()
+            again = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+            if done and again and (data.get('rating') is None or done['fingerprint'] == _rating_fingerprint(card, data)) \
+                    and (not u or u['card'] != card or json.loads(u['prior']).get('operation_id') != op):
+                return {'card': card_out(again, now, c=c), **counts_for(c, uid, again, now)}, 200
         if not u or u['card'] != card or now - u['created'] > UNDO_SECONDS:
             return stale
         prior = json.loads(u['prior'])
@@ -2160,8 +2172,20 @@ def ai_examples(c, uid, data):
     from chat_service import request_model
     words = [w for w in (data.get('words') or []) if isinstance(w, str) and re.fullmatch(r'[a-z]+(?:-[a-z]+)*', w)][:8]
     d = nx.dictionary()
-    words = [w for w in dict.fromkeys(words) if w in d and needs_example(c, w)]
+    # The same request sent again after a lost reply: its examples are saved now, so no word "needs one" any more. The
+    # words it was asked for are those that still need one plus those this job wrote; its stored result comes back
+    # (run_job: same number and same words, no second call; other words, 409). 2026-12-15, Q1: the second try was empty.
+    row = c.execute("SELECT result FROM lab_jobs WHERE user_id=? AND request_id=? AND kind='next-examples' AND status='complete'",
+                    (uid, str(data.get('request_id', '')))).fetchone()
+    try:
+        wrote = json.loads(row['result']) if row and row['result'] else {}
+    except ValueError:
+        wrote = {}
+    wrote = wrote if isinstance(wrote, dict) else {}
+    words = [w for w in dict.fromkeys(words) if w in d and (needs_example(c, w) or w in wrote)]
     if not words:
+        if row:  # a finished request under this number, asked for other words
+            return {'error': '请求标识已用于其他内容', 'code': 'request_reused'}, 409
         return {'examples': {}}, 200
 
     def convert(raw):
