@@ -65,7 +65,7 @@
     sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
     document.body.classList.toggle('side-sheet', side);
     sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
-    if (sheetFree) { sheetFree(); sheetFree = null; }  // a side panel turned into a sheet, or the other way: as it is now
+    if (sheetFree) { sheetFree(); sheetFree = null; }  // a side column turned into a sheet, or the other way: as it is now
     sheetIsolate();
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
