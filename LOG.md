@@ -3027,3 +3027,10 @@
   - #955 单词复习页：数据库忙时不再等 15 秒后打不开（内测版）（测试）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49512562791
+
+### b371 · 2026-12-15 18:25
+- main `24ca7ed`，构建 `4d3b54c`
+- 新合并的 PR（自 b370 起）：
+  - #972 正式版更新记录：r49（12 月 15 日晚上）（内容）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49518093451
