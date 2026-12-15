@@ -283,6 +283,20 @@ class HeardTests(Db):
                     self.assertEqual(nx.post(c, self.uid, '/api/next/listen/heard/clear', {})[1], status, channel)
             nx.phase1_use('')
 
+    def test_the_recall_answers_kept_as_evidence_go_after_180_days_too(self):
+        import event_service as ev
+        with app.db() as c:
+            for node, at in (('u:heard:7', self.now), ('u:heard:8', self.now + 2 * DAY), ('u:listen:x', self.now), ('skill:reading', self.now)):
+                ev.record(c, self.uid, node, 's', 'recall', 'lr:7:1', correct=1)
+                c.execute('UPDATE learning_events SET created=? WHERE node=?', (at, node))
+            c.execute("INSERT INTO item_ledger(user_id,family,first_attempt) VALUES(?,'lf:7',?)", (self.uid, self.now))
+            left = lambda: [r[0] for r in c.execute('SELECT node FROM learning_events ORDER BY id')]
+            rl.heard_prune(c, self.now + 179 * DAY)
+            self.assertEqual(len(left()), 4)
+            rl.heard_prune(c, self.now + 181 * DAY)
+            self.assertEqual(left(), ['u:heard:8', 'u:listen:x', 'skill:reading'])  # the rest is no 随身听 record
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM item_ledger').fetchone()[0], 1)  # still an old question
+
     def test_kept_180_days_exported_and_gone_with_the_account(self):
         import account_data
         with app.db() as c:
