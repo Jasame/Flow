@@ -49,7 +49,7 @@ class CoachTests(unittest.TestCase):
   self.assess();self.send();ctx=coach.prompt_context(self.c,1,'旅行');self.assertIn('希望练习旅行英语',ctx[0]['content']);self.assertLess(sum(len(m['content']) for m in ctx),8000)
   self.assertEqual(coach.retrieved(self.c,2,'旅行'),[])
  def test_no_individual_twenty_call_limit(self):
-  self.assess();day=time.strftime('%Y-%m-%d',time.gmtime());self.c.execute('INSERT INTO ai_usage VALUES(?,?,200)',(1,day));self.c.commit()
+  self.assess();day=time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600));self.c.execute('INSERT INTO ai_usage VALUES(?,?,200)',(1,day));self.c.commit()
   with patch.dict(os.environ,{'FLOW_AI_DAILY_LIMIT':'0'}):self.assertEqual(self.send()[0][1],200)
   self.assertIsNone(chat.remaining(self.c,1))
  def test_text_only_speaking_draft_does_not_complete_a_voice_mission(self):

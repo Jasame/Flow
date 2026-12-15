@@ -54,7 +54,7 @@ class LabTests(unittest.TestCase):
   with self.assertRaises(ValueError):self.get('/pack',{'id':[pid]},uid=2)
   self.assertNotIn('answer',self.get('/history')[0]['jobs'][0]['result']['questions'][0])
  def test_shared_quota_pending_failure_and_retry(self):
-  d=self.feedback();day=time.strftime('%Y-%m-%d',time.gmtime());self.c.execute('INSERT INTO ai_usage VALUES(?,?,100)',(1,day));self.c.commit()
+  d=self.feedback();day=time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600));self.c.execute('INSERT INTO ai_usage VALUES(?,?,100)',(1,day));self.c.commit()
   with patch.object(lab,'request_model') as model:self.assertEqual(self.post('feedback',d)[1],429);model.assert_not_called()
   self.c.execute('UPDATE ai_usage SET count=0');self.c.commit()
   with patch.object(lab,'request_model',return_value=('not-json','stop')):self.assertEqual(self.post('feedback',d)[1],502)

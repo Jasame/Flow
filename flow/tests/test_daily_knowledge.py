@@ -81,7 +81,7 @@ class DailyKnowledgeTests(unittest.TestCase):
   raw=self.raw();raw['knowledge'][0]['quote']='This never appeared.'
   self.assertEqual(self.run_mock(raw)[0]['status'],'failed')
  def test_global_quota_blocks_and_running_lease_prevents_duplicate(self):
-  self.c.execute('INSERT INTO ai_usage VALUES(0,?,100)',(time.strftime('%Y-%m-%d',time.gmtime()),));self.c.commit()
+  self.c.execute('INSERT INTO ai_usage VALUES(0,?,100)',(time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600)),));self.c.commit()
   with patch.object(daily,'request_model') as m:self.assertEqual(daily.run(self.c)['status'],'failed');m.assert_not_called()
   self.c.execute("UPDATE daily_runs SET status='running',attempts=1,updated=?",(time.time(),));self.c.commit()
   with patch.object(daily,'request_model') as m:self.assertEqual(daily.run(self.c)['status'],'running');m.assert_not_called()

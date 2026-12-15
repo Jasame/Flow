@@ -149,7 +149,7 @@ class LearnerTests(Console):
         self.study(uid, packs[1], ['listen', 'read'], now - 60)
         with app.db() as c:
             c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,created,due,lapses,source) VALUES(?,?,?,?,?,?,3,'book')", (uid, 'ubiquitous', 'ubiquitous', '无处不在的', now, now))
-            c.execute("INSERT INTO ai_usage VALUES(?,?,7)", (uid, time.strftime('%Y-%m-%d', time.gmtime())))
+            c.execute("INSERT INTO ai_usage VALUES(?,?,7)", (uid, time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600))))
             c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(?,?,?,?,?,?,?,?)",
                       (uid, 'cet4', 'p1', 15, 20, json.dumps([{'key': 'vocab', 'title': '词汇', 'right': 8, 'of': 10}]), 600, now))
             c.commit()
