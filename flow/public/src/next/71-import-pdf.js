@@ -6,7 +6,7 @@
      pdf.js 3.11.174 has CVE-2024-4367 (a font in a PDF can run script): isEvalSupported must stay false in every
      getDocument call. Pages are never drawn, only their text is read. */
   const PDFJS = '3.11.174', PDF_MOST = 20000000, PDF_TEXT_MOST = 8000;
-  let pdfLibAsked = null;
+  let pdfLibAsked = null, pdfLibLate = 0;
   function pdfLib() {
     if (pdfLibAsked) return pdfLibAsked;
     const old = !Array.prototype.at;  // Safari 15.0–15.3: pdf.js needs .at(), here and in its worker (worker.js there)
@@ -18,8 +18,9 @@
     });
     pdfLibAsked = new Promise((ok, no) => {
       const s = document.createElement('script'), dir = '/pdfjs-' + PDFJS + '/';
-      const late = setTimeout(() => { s.remove(); no(new Error('net')); }, 30000);
-      s.src = dir + 'pdf.min.js';
+      const late = setTimeout(() => { pdfLibLate++; s.remove(); no(new Error('net')); }, 30000);
+      // a request that hangs is still open, and a script with the same address would wait for that one: 重试 asks anew
+      s.src = dir + 'pdf.min.js' + (pdfLibLate ? '?again=' + pdfLibLate : '');
       s.onload = () => {
         clearTimeout(late);
         if (!window.pdfjsLib) { no(new Error('old')); return; }  // a browser too old to parse it
@@ -59,16 +60,29 @@
     push();
     return out;
   }
-  /* Page numbers, and a header or footer that a page next to this one has in the same place, are not study text: at most
-     two lines from the top and two from the bottom, stopping at the first that is neither. near: those pages' lines. */
-  function pdfBody(lines, near) {
-    const same = l => l.t.replace(/\d+/g, '#').toLowerCase();
-    const byTop = ls => ls.slice().sort((a, b) => b.y - a.y);
-    const extra = l => /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(l.t) || /^page \d+( of \d+)?$/i.test(l.t) ||
-      near.some(ls => ls.some(o => Math.abs(o.y - l.y) < 3 && same(o) === same(l)));
-    const mine = byTop(lines), drop = [];
-    [mine, mine.slice().reverse()].forEach(ls => { for (let i = 0; i < 2 && i < ls.length && extra(ls[i]); i++) drop.push(ls[i]); });
-    return lines.filter(l => drop.indexOf(l) < 0);
+  /* What stands at the edge of a page and is probably not study text: at most two lines from the top and two from the
+     bottom, stopping at the first that is neither of these. A page number: a number (or Page 3, 3/10) that counts on
+     with the pages around it, so a year that ends a text stays. A header or footer: the very same words in the same place
+     on a page near this one, so Passage 1 and Passage 2 stay; workbooks repeat their instructions too, so these lines are
+     not thrown away but listed under the page, unticked (pdfSheet).
+     n: this page; near: [{n, lines}] of the pages around it. Returns {body, top, foot}, all lines. */
+  function pdfBody(lines, n, near) {
+    const num = t => { const m = /^(?:page\s*)?[-–—\s]*(\d{1,4})[-–—\s]*(?:(?:\/|of)\s*\d{1,4})?$/i.exec(t); return m ? Number(m[1]) : null; };
+    const there = (p, l, ok) => p.lines.some(o => Math.abs(o.y - l.y) < 3 && ok(o.t));
+    const beside = near.filter(p => p.lines.length);
+    const isNumber = l => {
+      const v = num(l.t);
+      return v !== null && (beside.length ? beside.some(p => there(p, l, t => num(t) === v + p.n - n)) : v === n);
+    };
+    const repeated = l => num(l.t) === null && beside.some(p => there(p, l, t => t.toLowerCase() === l.t.toLowerCase()));
+    const down = lines.slice().sort((x, y) => y.y - x.y), gone = [], top = [], foot = [];
+    [[down, top], [down.slice().reverse(), foot]].forEach(([ls, out]) => {
+      for (let i = 0; i < 2 && i < ls.length && gone.indexOf(ls[i]) < 0; i++) {
+        if (repeated(ls[i])) out.push(ls[i]); else if (!isNumber(ls[i])) break;
+        gone.push(ls[i]);
+      }
+    });
+    return { body: lines.filter(l => gone.indexOf(l) < 0), top: top, foot: foot.reverse() };
   }
   /* Lines as paragraphs. A word cut at a line's end keeps its hyphen and the line break (infor-\nmation): the server
      knows which words are one (import_service._block). */
@@ -143,32 +157,43 @@
         return;
       }
       btn.disabled = true; say(zhEn('正在准备读取 PDF…', 'Getting ready to read the PDF…'));
-      let task = null;
+      let task = null, worker = null;
+      const close = () => { if (task) task.destroy(); if (worker) worker.destroy(); };  // a worker we made is ours to end
       try {
         const lib = await pdfLib();
+        // the worker is the larger download: 30 seconds for it to start too. Reading a long PDF has no limit.
+        worker = new lib.PDFWorker();
+        let late = 0;
+        await Promise.race([worker.promise, new Promise((ok, no) => { late = setTimeout(() => no(new Error('net')), 30000); })])
+          .then(() => clearTimeout(late), x => { clearTimeout(late); throw x; });
         const data = await new Promise((ok, no) => {
           const r = new FileReader();
           r.onload = () => ok(new Uint8Array(r.result)); r.onerror = () => no(new Error('file'));
           r.readAsArrayBuffer(file);
         });
-        task = lib.getDocument({ data: data, isEvalSupported: false, isOffscreenCanvasSupported: false, useSystemFonts: false, verbosity: 0 });
+        task = lib.getDocument({ data: data, worker: worker, isEvalSupported: false, isOffscreenCanvasSupported: false, useSystemFonts: false, verbosity: 0 });
         const doc = await task.promise, kept = {};
         const lines = n => {
           if (n < 1 || n > doc.numPages) return Promise.resolve([]);
           if (!kept[n]) kept[n] = doc.getPage(n).then(p => p.getTextContent().then(c => { p.cleanup(); return pdfLines(c.items); }));
           return kept[n];
         };
-        const paras = async n => pdfParas(pdfBody(await lines(n), await Promise.all([n - 2, n - 1, n + 1, n + 2].map(lines))));
+        const paras = async n => {  // {texts: its paragraphs, top and foot: the lines left out}
+          const near = await Promise.all([n - 2, n - 1, n + 1, n + 2].map(async p => ({ n: p, lines: await lines(p) })));
+          const b = pdfBody(await lines(n), n, near);
+          const words = ls => ls.map(l => l.t).filter(t => /[A-Za-z]/.test(t));
+          return { texts: pdfParas(b.body), top: words(b.top), foot: words(b.foot) };
+        };
         let first = 0;
-        for (let n = 1; n <= Math.min(doc.numPages, 10) && !first; n++) if ((await paras(n)).length) first = n;
-        if (!current()) { task.destroy(); return; }
+        for (let n = 1; n <= Math.min(doc.numPages, 10) && !first; n++) if ((await paras(n)).texts.length) first = n;
+        if (!current()) { close(); return; }
         if (!first) {
-          task.destroy();
+          close();
           say(zhEn('这个 PDF 读不出英文文字，可能是扫描版或图片。', 'No English text could be read from this PDF. It may be a scan or pictures.'));
           return;
         }
         say('');
-        pdfSheet({ name: file.name, pages: doc.numPages, first: first, paras: paras, done: () => task.destroy(), use: text => {
+        pdfSheet({ name: file.name, pages: doc.numPages, first: first, paras: paras, done: close, use: text => {
           if (!current()) return;
           if (f.text.value.trim() && f.text.value !== filled && !confirm(zhEn('粘贴框里已经有文字，换成选中的段落？', 'The box already has text. Replace it with the paragraphs you chose?'))) return;
           f.text.value = filled = text;
@@ -179,7 +204,7 @@
             (/[A-Za-z]-\n[a-z]/.test(text) ? zhEn('行尾断开的单词，保存时会自动接好。', ' Words cut at the end of a line are joined when you save.') : ''));
         } });
       } catch (x) {
-        if (task) task.destroy();
+        close();
         const net = pdfWhy(x) === 'net';
         if (net) { pdfLibAsked = null; delete window.pdfjsLib; }  // pdf.js remembers that its worker failed: 重试 takes a fresh copy
         if (current()) say(pdfError(x), net && file);
@@ -187,7 +212,7 @@
     };
   }
   function pdfSheet(o) {
-    const picked = {};  // page → {paragraph number: its text}
+    const picked = {};  // page → {paragraph number: its text}; a header's lines count from -100, a footer's from 9000, so they keep their place
     const chosen = () => {
       const out = [];
       Object.keys(picked).map(Number).sort((a, b) => a - b).forEach(p =>
@@ -207,41 +232,45 @@
       const count = root.querySelector('[data-count]'), use = root.querySelector('[data-use]'), all = root.querySelector('[data-all]');
       const gone = new MutationObserver(() => { if (!root.isConnected) { gone.disconnect(); o.done(); } });  // however the sheet was closed
       gone.observe(card, { childList: true });
-      let texts = [];
+      let texts = [], extra = {};
       const tally = () => {
         const n = chosen().length, over = n > PDF_TEXT_MOST;
         count.textContent = zhEn('已选 ' + n + ' / ' + PDF_TEXT_MOST + ' 字符', n + ' of ' + PDF_TEXT_MOST + ' characters') +
           (over ? zhEn('，太长了，去掉几段', '. Too long: untick some') : n && n < 200 ? zhEn('，至少要 200', '. At least 200 needed') : '');
         count.classList.toggle('pdf-over', over);
         use.disabled = over || n < 200;
-        const on = picked[page] ? Object.keys(picked[page]).length : 0;
+        const on = texts.filter((t, k) => picked[page] && picked[page][k]).length;
         all.hidden = !texts.length;
         all.textContent = on && on === texts.length ? zhEn('取消整页', 'Untick the whole page') : zhEn('选整页', 'Choose the whole page');
       };
       const show = async n => {
         const mine = ++turn;
-        page = n; texts = []; sel.value = String(n);
+        page = n; texts = []; extra = {}; sel.value = String(n);
         root.querySelector('[data-go="-1"]').disabled = n <= 1;
         root.querySelector('[data-go="1"]').disabled = n >= o.pages;
         list.innerHTML = `<p class="muted small">${zhEn('正在读这一页…', 'Reading this page…')}</p>`; tally();
         let got = null;
         try { got = await o.paras(n); } catch (x) { got = null; }
         if (mine !== turn || !root.isConnected) return;
-        texts = got || [];
+        texts = got ? got.texts : [];
+        if (got) { got.top.forEach((t, i) => { extra[i - 100] = t; }); got.foot.forEach((t, i) => { extra[i + 9000] = t; }); }
         const have = picked[n] || {};
-        list.innerHTML = texts.length ? texts.map((t, k) => `<label class="pdf-p"><input type="checkbox" data-k="${k}" ${have[k] ? 'checked' : ''}><span lang="en" translate="no">${esc(t.replace(/-\n/g, '-'))}</span></label>`).join('')
+        const row = (t, k) => `<label class="pdf-p"><input type="checkbox" data-k="${k}" ${have[k] ? 'checked' : ''}><span lang="en" translate="no">${esc(t.replace(/-\n/g, '-'))}</span></label>`;
+        const more = Object.keys(extra).map(Number).sort((a, b) => a - b);
+        list.innerHTML = texts.length || more.length ? texts.map(row).join('') + (more.length
+          ? `<p class="muted small">${zhEn('前后页也有这几行，像页眉或页脚，没有算进「选整页」。需要就勾上。', 'These lines are on the pages around this one too, like a header or footer, so “Choose the whole page” leaves them out. Tick them if you need them.')}</p>` + more.map(k => row(extra[k], k)).join('') : '')
           : `<p class="muted small">${got ? zhEn('这一页读不出英文文字，可能是图片或扫描的。', 'No English text on this page. It may be a picture or a scan.') : zhEn('这一页读不了。', 'This page could not be read.')}</p>`;
         tally();
       };
       const set = (k, on) => {
         if (!picked[page]) picked[page] = {};
-        if (on) picked[page][k] = texts[k]; else delete picked[page][k];
+        if (on) picked[page][k] = k in texts ? texts[k] : extra[k]; else delete picked[page][k];
       };
       list.onchange = e => { const k = e.target.dataset.k; if (k !== undefined) { set(Number(k), e.target.checked); tally(); } };
       all.onclick = () => {
-        const on = !picked[page] || Object.keys(picked[page]).length < texts.length;
+        const on = texts.some((t, k) => !picked[page] || !picked[page][k]);
         texts.forEach((t, k) => set(k, on));
-        list.querySelectorAll('[data-k]').forEach(c => { c.checked = on; });
+        list.querySelectorAll('[data-k]').forEach(c => { if (Number(c.dataset.k) in texts) c.checked = on; });
         tally();
       };
       sel.onchange = () => show(Number(sel.value));

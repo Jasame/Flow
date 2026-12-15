@@ -86,13 +86,35 @@ class TextTests(unittest.TestCase):
         got = run_js('pdfLines(%s)' % json.dumps([item('sleep', 72, 700, width=30), item('2', 102, 705, h=7, width=4), item(' matters.', 106, 700, width=50)]))
         self.assertEqual([x['t'] for x in got], ['sleep2 matters.'])
 
+    def body(self, here, *near, n=2):
+        """pdfBody of page n; near: the pages after it. → the words kept, and those listed under the page instead"""
+        got = run_js('pdfBody(%s, %d, %s)' % (json.dumps(here), n, json.dumps([{'n': n + i, 'lines': p} for i, p in enumerate(near, 1)])))
+        return tuple([x['t'] for x in got[k]] for k in ('body', 'top', 'foot'))
+
     def test_page_numbers_and_repeated_headers_go(self):
         def page(n, text):  # the last line of the text is on both pages, but not in the same place
             return [line('Travel Stories', 810), line(text, 700), line('In 2019 we left.', 685 - 15 * n), line(f'{n}', 30)]
-        got = run_js('pdfBody(%s, %s)' % (json.dumps(page(1, 'One text.')), json.dumps([page(2, 'Another text.')])))
-        self.assertEqual([x['t'] for x in got], ['One text.', 'In 2019 we left.'])
-        alone = run_js('pdfBody(%s, [])' % json.dumps(page(1, 'One text.')))
-        self.assertEqual([x['t'] for x in alone], ['Travel Stories', 'One text.', 'In 2019 we left.'])  # no page to compare with
+        self.assertEqual(self.body(page(12, 'One text.'), page(13, 'Another text.')), (['One text.', 'In 2019 we left.'], ['Travel Stories'], []))
+        self.assertEqual(self.body(page(2, 'One text.')), (['Travel Stories', 'One text.', 'In 2019 we left.'], [], []))  # no page to compare with
+        for form in ('Page {}', '{}/10', 'Page {} of 10', '- {} -'):
+            self.assertEqual(self.body([line('Text.', 700), line(form.format(2), 30)], [line('More.', 700), line(form.format(3), 30)]), (['Text.'], [], []), form)
+
+    def test_titles_that_differ_by_a_number_stay(self):
+        """Q1 on #946: workbooks and exam papers number their titles, one on each page."""
+        self.assertEqual(self.body([line('Passage 1', 810), line('Text.', 700)], [line('Passage 2', 810), line('More.', 700)]), (['Passage 1', 'Text.'], [], []))
+        self.assertEqual(self.body([line('Unit 3', 810), line('Exercise 1', 790), line('Text.', 700)], [line('Unit 4', 810), line('Exercise 2', 790), line('More.', 700)]),
+                         (['Unit 3', 'Exercise 1', 'Text.'], [], []))
+
+    def test_instructions_on_every_page_are_listed_not_lost(self):
+        here = [line('Read the text and answer.', 810), line('Text.', 700), line('Turn over', 30)]
+        self.assertEqual(self.body(here, [line('Read the text and answer.', 810), line('More.', 700), line('Turn over', 30)]),
+                         (['Text.'], ['Read the text and answer.'], ['Turn over']))
+
+    def test_a_year_at_the_end_of_a_page_stays(self):
+        here = [line('He was born in', 45), line('1984', 30)]
+        for after in ([line('More.', 700), line('2', 30)], [line('More.', 700)], [line('He died in', 45), line('2019', 30)]):
+            self.assertEqual(self.body(here, after)[0], ['He was born in', '1984'])
+        self.assertEqual(self.body(here)[0], ['He was born in', '1984'])
 
     def test_lines_become_paragraphs(self):
         lines = [line('A Walk Home', 760, h=18), line('I decided to walk instead. It took twenty minutes of infor-', 730),

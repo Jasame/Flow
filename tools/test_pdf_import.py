@@ -172,8 +172,9 @@ class Pdf(journey.Journey):
         self.assertFalse([a for a in self.asked if a.startswith('/pdfjs')], 'pdf.js waits until a PDF is chosen')
         self.choose(pdf([[ONE, TWO], [THREE]], evil=True))
         rows = p.locator('.pdf-p')
-        expect(rows).to_have_count(2)
-        expect(rows.nth(0)).to_have_text(' '.join(ONE))  # no header, no page number, its lines joined
+        expect(rows).to_have_count(3)
+        expect(rows.nth(2)).to_have_text('Travel Stories')  # on both pages: listed last, unticked
+        expect(rows.nth(0)).to_have_text(' '.join(ONE))  # its lines joined
         expect(rows.nth(1)).to_have_text(' '.join(TWO))
         use = p.locator('.pdf-pick [data-use]')
         expect(use).to_be_disabled()
@@ -182,7 +183,7 @@ class Pdf(journey.Journey):
         rows.nth(1).click()
         expect(use).to_be_enabled()
         p.click('.pdf-pick [data-go="1"]')
-        expect(rows).to_have_count(2)  # and the A of the malicious font
+        expect(rows).to_have_count(3)  # the A of the malicious font, and the header
         expect(rows.nth(0)).to_have_text(' '.join(THREE))
         self.assertEqual(self.sent, [], 'nothing is sent while choosing')
         use.click()
@@ -213,14 +214,14 @@ class Pdf(journey.Journey):
     def test_whole_page_and_the_limit(self):
         p = self.page
         self.open('import')
-        long = [f'Sentence number {i} of a long page is here to be read now.' for i in range(40)]
-        self.choose(pdf([[long[:20], long[20:]]] * 4))
-        expect(p.locator('.pdf-p')).to_have_count(2)
+        long = [[f'On page {n} sentence {i} of a long text is here to be read now.' for i in range(40)] for n in 'ABCD']
+        self.choose(pdf([[x[:20], x[20:]] for x in long]))
+        expect(p.locator('.pdf-p')).to_have_count(3)  # two paragraphs, and the header under them
         for n in range(4):
             if n:
                 p.click('.pdf-pick [data-go="1"]')
             expect(p.locator('.pdf-pick select')).to_have_value(str(n + 1))
-            expect(p.locator('.pdf-p')).to_have_count(2)
+            expect(p.locator('.pdf-p')).to_have_count(3)
             p.click('.pdf-pick [data-all]')
         expect(p.locator('.pdf-pick [data-count]')).to_contain_text('太长了')
         expect(p.locator('.pdf-pick [data-use]')).to_be_disabled()
@@ -228,6 +229,17 @@ class Pdf(journey.Journey):
         expect(p.locator('.pdf-pick [data-use]')).to_be_enabled()
         p.select_option('.pdf-pick select', '1')
         expect(p.locator('.pdf-p input:checked')).to_have_count(2)  # kept while turning pages
+
+    def test_a_line_left_out_can_be_ticked(self):
+        p = self.page
+        self.open('import')
+        self.choose(pdf([[ONE, TWO], [THREE]]))
+        p.click('.pdf-pick [data-all]')
+        expect(p.locator('.pdf-p input:checked')).to_have_count(2)  # 选整页 leaves the header out
+        p.locator('.pdf-p', has_text='Travel Stories').click()
+        expect(p.locator('.pdf-pick [data-all]')).to_have_text('取消整页')
+        p.click('.pdf-pick [data-use]')
+        expect(p.locator('#impF textarea')).to_have_value('\n\n'.join(['Travel Stories', ' '.join(ONE), ' '.join(TWO)]))  # where it stood
 
     def test_text_typed_before_is_not_lost_without_asking(self):
         p = self.page
@@ -274,20 +286,56 @@ class Pdf(journey.Journey):
                 expect(self.page.locator('.pdf-p')).to_have_count(3)  # one page: its heading is not known to repeat
 
     def test_a_reader_that_never_arrives(self):
+        """Either file may hang: pdf.js itself, or its worker, the larger one (B5 on #946)."""
         p = self.page
         p.clock.install()
-        self.open('import')
         held = []
-        p.route('**/pdf.min.js', lambda r: held.append(r))
+        hold = lambda r: held.append(r)
+        for name in ('pdf.min.js', 'pdf.worker.min.js'):
+            with self.subTest(name):
+                self.open('import')
+                p.route('**/' + name, hold)
+                p.clock.pause_at(p.evaluate('Date.now()') + 10000)  # else the clock also runs by itself and may lose run_for's time
+                self.choose(pdf([[ONE, TWO]]))
+                for _ in range(100):
+                    if held:
+                        break
+                    p.wait_for_timeout(20)
+                self.assertTrue(held)
+                p.clock.run_for(25000)
+                expect(self.note()).to_contain_text('正在准备')
+                p.clock.run_for(6000)
+                expect(self.note()).to_contain_text('没能下载')
+                expect(p.locator('#impPdf [data-pdf-pick]')).to_be_enabled()
+                p.unroute('**/' + name, hold)
+                self.pending.extend(held)
+                held.clear()
+                p.clock.resume()
+                self.note().locator('button').click()  # 重试
+                expect(p.locator('.pdf-p')).to_have_count(3)
+                p.reload()
+
+    def test_no_worker_is_left_running(self):
+        p = self.page
+        self.open('import')
         self.choose(pdf([[ONE, TWO]]))
+        expect(p.locator('.pdf-p')).to_have_count(3)
+        self.assertEqual(len(p.workers), 1)
+        p.keyboard.press('Escape')
+        expect(p.locator('.pdf-p')).to_have_count(0)
+        self.choose(pdf([[]]), 'scan.pdf')
+        expect(self.note()).to_contain_text('读不出英文文字')
         for _ in range(100):
-            if held:
+            if not p.workers:
                 break
             p.wait_for_timeout(20)
-        p.clock.run_for(31000)
-        expect(self.note()).to_contain_text('没能下载')
-        expect(p.locator('#impPdf [data-pdf-pick]')).to_be_enabled()
-        self.pending.extend(held)
+        self.assertEqual(p.workers, [])
+
+    def test_not_in_the_harmony_app_yet(self):
+        self.page.add_init_script("window.FlowApp = { platform: 'harmony', has: () => false, call: () => Promise.resolve() }")
+        self.open('import')
+        expect(self.page.locator('#impF textarea')).to_be_visible()
+        expect(self.page.locator('#impPdf, #impFile')).to_have_count(0)
 
     def test_offline_says_so_before_choosing(self):
         self.open('import')
