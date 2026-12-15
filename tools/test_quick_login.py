@@ -41,6 +41,8 @@ def check(browser, assets, case):
     ctx = browser.new_context(service_workers='block', reduced_motion='reduce',
                               has_touch=case == 'touch', viewport=dict(width=390, height=844))
     ctx.set_default_timeout(4000)
+    # this device has signed in before (its accounts are remembered): the sheet opens on 登录 (handoff 5.15)
+    ctx.add_init_script("try { localStorage.setItem('flow-signed-in', '1'); } catch (e) {}")
 
     def serve(route):
         nonlocal uid
