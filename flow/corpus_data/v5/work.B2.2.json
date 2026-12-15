@@ -36,7 +36,7 @@
         "evidence": "A tester follows a recipe step by step, looking for the moment it goes wrong."
       },
       {"type": "inference", "prompt": "What does Tomasz mean when he says useful skills are \"hiding in plain sight\"?", "options": ["People often fail to notice skills they already have", "Chefs hide their recipes", "Testers hide problems from customers", "Skills should be kept secret"], "answer": 0, "evidence": "Look for the skills you already have, not the ones you lack."},
-      {"type": "vocab", "prompt": "What does \"flag\" mean in \"learn to flag a problem immediately\"?", "options": ["fix", "cause", "hide", "point out or report"], "answer": 3, "evidence": "learn to flag a problem immediately"}
+      {"type": "vocab", "prompt": "What does \"flag\" mean in \"learn to flag a problem immediately\"?", "options": ["solve on your own", "cause by accident", "hide from customers", "point out or report"], "answer": 3, "rev": 2, "evidence": "learn to flag a problem immediately"}
     ],
     "dictation_index": 7,
     "vocabulary": [

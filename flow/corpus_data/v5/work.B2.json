@@ -169,7 +169,7 @@
         "evidence": "if I've been stuck for two hours, I ask someone"
       },
       {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A manager explaining a database problem", "Two friends discussing their first jobs", "A colleague asking for help with a project", "A candidate answering an unusual interview question about a lesson he learned"], "answer": 3, "evidence": "What's something you used to believe about work that turned out to be wrong?"},
-      {"type": "vocab", "prompt": "What does \"refreshing\" mean in \"that's refreshing\"?", "options": ["cold", "confusing", "pleasantly different and welcome", "tiring"], "answer": 2, "evidence": "so that's refreshing"}
+      {"type": "vocab", "prompt": "What does \"refreshing\" mean in \"that's refreshing\"?", "options": ["surprisingly cold and unfriendly", "rather confusing and hard to follow", "pleasantly different and welcome", "quite normal and expected"], "answer": 2, "rev": 2, "evidence": "so that's refreshing"}
     ],
     "dictation_index": 8,
     "vocabulary": [

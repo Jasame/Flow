@@ -36,7 +36,7 @@
         "evidence": "At noon, Rosa takes the last things to a charity shop."
       },
       {"type": "main", "prompt": "What is the article mainly about?", "options": ["A free swap shop in a community hall", "A teacher who has just retired", "How to choose a winter coat", "A new charity shop"], "answer": 0, "evidence": "Every Saturday, the community hall on Green Street turns into a swap shop."},
-      {"type": "vocab", "prompt": "What does \"swap\" mean in \"a swap shop\"?", "options": ["sell", "give one thing and get another", "throw away", "repair"], "answer": 1, "evidence": "People bring things that they don't need any more, and they take things that they can use."}
+      {"type": "vocab", "prompt": "What does \"swap\" mean in \"a swap shop\"?", "options": ["sell old things cheaply", "give one thing and get another", "give money to people in need", "repair things that are broken"], "answer": 1, "rev": 2, "evidence": "People bring things that they don't need any more, and they take things that they can use."}
     ],
     "dictation_index": 2,
     "vocabulary": [

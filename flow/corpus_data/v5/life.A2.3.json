@@ -198,12 +198,12 @@
     "type": "vocab",
     "prompt": "What does \"rushed\" mean in \"feel rushed in the morning\"?",
     "options": [
-     "sleepy",
-     "hungry",
+     "still tired after a bad night",
+     "hungry and a bit cold",
      "in too much of a hurry",
-     "cold"
+     "bored with the same routine"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "Do you always feel rushed in the morning?"
    },
    {

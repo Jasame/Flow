@@ -36,7 +36,7 @@
     "evidence": "whether the same rules apply to the star salesperson as to the newest intern"
    },
    {"type": "inference", "prompt": "Why does the writer say critics ask the module \"to do a job it was never designed to do\"?", "options": ["The course cannot create morality; it can only offer a shared vocabulary", "The module was written only for managers", "The critics have never taken the course", "The course is far too short to be useful"], "answer": 0, "evidence": "It cannot teach morality"},
-   {"type": "vocab", "prompt": "What does \"embody\" mean in \"senior staff embody the values on the poster\"?", "options": ["write down", "show something clearly through their behaviour", "pay for", "criticise"], "answer": 1, "evidence": "senior staff embody the values on the poster"}
+   {"type": "vocab", "prompt": "What does \"embody\" mean in \"senior staff embody the values on the poster\"?", "options": ["write something down so that others can see it", "show something clearly through their behaviour", "explain something patiently to the newest staff", "question something openly in front of others"], "answer": 1, "rev": 2, "evidence": "senior staff embody the values on the poster"}
   ],
   "dictation_index": 10,
   "vocabulary": [
@@ -168,7 +168,7 @@
     "answer": 1,
     "evidence": "since a child born into a weaver's household in a particular town was likely to stay there and become a weaver too"
    },
-   {"type": "vocab", "prompt": "What does \"preoccupy\" mean in \"questions that still preoccupy employers\"?", "options": ["confuse", "keep someone thinking and worrying about something", "bore", "surprise"], "answer": 1, "evidence": "questions that still preoccupy employers"},
+   {"type": "vocab", "prompt": "What does \"preoccupy\" mean in \"questions that still preoccupy employers\"?", "options": ["make someone feel certain that they are right", "keep someone thinking and worrying about something", "give someone a reason to change their plans", "cost someone far more time and money than they expected"], "answer": 1, "rev": 2, "evidence": "questions that still preoccupy employers"},
    {"type": "detail", "prompt": "Where does the word \"masterpiece\" originally come from, according to the text?", "options": ["A famous painting in a guild hall", "A prize given to the best apprentice", "The sample of finest work a journeyman submitted to become a master", "The name of a medieval town"], "answer": 2, "evidence": "which is where the word 'masterpiece' originally comes from"}
   ],
   "dictation_index": 13,

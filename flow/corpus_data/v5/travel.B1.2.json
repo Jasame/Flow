@@ -159,7 +159,7 @@
         "evidence": "If you chose the morning flight, we could book you a hotel near the airport as well."
       },
       {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["Choosing a window seat", "Booking a hotel near the airport", "A passenger agreeing to take a later flight because the first one is overbooked", "A passenger complaining about lost luggage"], "answer": 2, "evidence": "It's overbooked today, and we're looking for two passengers to take a later flight."},
-      {"type": "vocab", "prompt": "What does \"overbooked\" mean in \"It's overbooked today\"?", "options": ["delayed", "more seats have been sold than there are on the plane", "very cheap", "cancelled"], "answer": 1, "evidence": "It's overbooked today"}
+      {"type": "vocab", "prompt": "What does \"overbooked\" mean in \"It's overbooked today\"?", "options": ["the plane is leaving much later than people expected", "more seats have been sold than there are on the plane", "more bags have been checked in than the plane can carry", "the flight has been cancelled because of bad weather"], "answer": 1, "rev": 2, "evidence": "It's overbooked today"}
     ],
     "dictation_index": 1,
     "vocabulary": [

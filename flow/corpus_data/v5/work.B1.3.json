@@ -43,12 +43,12 @@
     "type": "vocab",
     "prompt": "What does \"guilty\" mean in \"without feeling guilty\"?",
     "options": [
-     "tired",
-     "excited",
+     "tired, as if you have worked until midnight",
+     "excited, as if something good will happen soon",
      "bad, as if you have done something wrong",
-     "bored"
+     "bored, as if you have nothing useful to do"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "without feeling guilty"
    },
    {
@@ -210,12 +210,12 @@
     "type": "detail",
     "prompt": "Which rule does the writer suggest?",
     "options": [
-     "Wear headphones only after lunch",
-     "Never play music at work",
+     "Wear headphones in the first hour of the day and keep the rest of it free for conversation",
+     "Keep one ear free so that you can hear the phone or a colleague who needs help",
      "Take headphones off in the first hour of the day or when a colleague stands by your desk",
-     "Use only one ear"
+     "Take headphones off in the afternoon so that the team can talk about the day's work"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "take their headphones off during the first hour of the day"
    }
   ],

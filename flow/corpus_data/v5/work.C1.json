@@ -169,7 +169,7 @@
         "evidence": "I'd rather be two weeks late than spend the spring apologizing."
       },
       {"type": "inference", "prompt": "Why does Femi's comment strengthen Jae-won's argument?", "options": ["It shows customers prefer the old dashboard", "It proves the new design is bad", "It shows Femi wants a later launch date for himself", "It shows that the last redesign really did cause lasting problems"], "answer": 3, "evidence": "half my week still disappears into those support tickets"},
-      {"type": "vocab", "prompt": "What does \"in one fell swoop\" mean?", "options": ["in secret", "very slowly", "by accident", "all at once, in a single action"], "answer": 3, "evidence": "in one fell swoop"}
+      {"type": "vocab", "prompt": "What does \"in one fell swoop\" mean?", "options": ["in secret, without telling anyone", "step by step, over several weeks", "by mistake, without a clear plan", "all at once, in a single action"], "answer": 3, "rev": 2, "evidence": "in one fell swoop"}
     ],
     "dictation_index": 17,
     "vocabulary": [

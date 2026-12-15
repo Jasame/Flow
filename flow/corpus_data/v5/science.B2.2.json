@@ -435,7 +435,7 @@
         "evidence": "asking how we know something, and what evidence would change our view"
       },
       {"type": "inference", "prompt": "Why does the writer mention \"a dramatic video about a miracle gadget\"?", "options": ["To explain how gadgets work", "To recommend a new product", "To complain about online videos", "To show how scientific thinking protects people from false claims"], "answer": 3, "evidence": "you are far harder to fool with a confident advertisement"},
-      {"type": "vocab", "prompt": "What does \"resent\" mean in \"make them resent the subject even more\"?", "options": ["understand", "enjoy", "feel bitter and annoyed about", "forget"], "answer": 2, "evidence": "make them resent the subject even more"}
+      {"type": "vocab", "prompt": "What does \"resent\" mean in \"make them resent the subject even more\"?", "options": ["understand less and less of", "feel nervous and shy about", "feel bitter and annoyed about", "forget most of the facts about"], "answer": 2, "rev": 2, "evidence": "make them resent the subject even more"}
     ],
     "dictation_index": 2,
     "vocabulary": [

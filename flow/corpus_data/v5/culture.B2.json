@@ -168,8 +168,8 @@
         "answer": 2,
         "evidence": "On a screen, every page looks like every other page, and the story seems to float."
       },
-      {"type": "vocab", "prompt": "What does \"gripping\" mean in \"even a gripping story\"?", "options": ["very exciting and holding your attention", "very short", "old-fashioned", "badly written"], "answer": 0, "evidence": "even a gripping story has to compete for my attention"},
-      {"type": "detail", "prompt": "What is the writer's simple rule?", "options": ["Read everything twice", "Never read anything on a phone", "Read on paper what you want to remember, and on a screen what you just need to know", "Read paper books only at night"], "answer": 2, "evidence": "anything I want to remember, I read on paper; anything I just need to know, I read on a screen"}
+      {"type": "vocab", "prompt": "What does \"gripping\" mean in \"even a gripping story\"?", "options": ["very exciting and holding your attention", "long and full of difficult words", "well known and often talked about online", "sad, with an ending that is hard to forget"], "answer": 0, "rev": 2, "evidence": "even a gripping story has to compete for my attention"},
+      {"type": "detail", "prompt": "What is the writer's simple rule?", "options": ["Read on a screen first, and then buy the paper copy of the books that you liked", "Read on a screen what you want to remember, and on paper what you just want to enjoy", "Read on paper what you want to remember, and on a screen what you just need to know", "Read on paper at home in the evening, and on a screen when you are on a crowded train"], "answer": 2, "rev": 2, "evidence": "anything I want to remember, I read on paper; anything I just need to know, I read on a screen"}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -429,7 +429,7 @@
         "answer": 3,
         "evidence": "By telling our story, he had quietly become part of it."
       },
-      {"type": "vocab", "prompt": "What does \"stony\" mean in \"my grandmother's stony silence\"?", "options": ["nervous", "cold and showing no feeling", "loud", "cheerful"], "answer": 1, "evidence": "my grandmother's stony silence in the passenger seat"},
+      {"type": "vocab", "prompt": "What does \"stony\" mean in \"my grandmother's stony silence\"?", "options": ["nervous and close to tears", "cold and showing no feeling", "tired and nearly asleep", "calm and lost in happy thoughts"], "answer": 1, "rev": 2, "evidence": "my grandmother's stony silence in the passenger seat"},
       {"type": "detail", "prompt": "Where did the grandfather end up instead of the seaside?", "options": ["At a fish market", "At a cabbage farm", "At a train station", "In a different city"], "answer": 1, "evidence": "ended up at a cabbage farm"}
     ],
     "dictation_index": 6,

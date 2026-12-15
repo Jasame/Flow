@@ -56,12 +56,12 @@
     "type": "detail",
     "prompt": "What do critics of night markets point to?",
     "options": [
-     "High prices",
-     "Poor-quality food",
-     "A lack of seating",
+     "High prices, long queues and poor-quality food",
+     "Dirty kitchens, high prices and food that goes to waste",
+     "Smoke, bright lights and a shortage of places to sit",
      "Litter, noise and parking problems for residents"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "who point to litter, noise and the problem of parking for local residents"
    }
   ],

@@ -428,7 +428,7 @@
     "evidence": "declaring that philosophical questions are banned before ten in the morning"
    },
    {"type": "main", "prompt": "What is the main purpose of Ella's email?", "options": ["To describe a ferry crossing in detail", "To ask Sam for help with a philosophy course", "To tell Sam about their father's new passion and invite Sam to visit", "To complain about their mother's rules"], "answer": 2, "evidence": "Anyway, please come and visit soon."},
-   {"type": "vocab", "prompt": "What does \"animated\" mean in \"I hadn't seen him so animated\"?", "options": ["angry", "confused", "tired", "lively and full of energy"], "answer": 3, "evidence": "I hadn't seen him so animated"}
+   {"type": "vocab", "prompt": "What does \"animated\" mean in \"I hadn't seen him so animated\"?", "options": ["strict and hard to please", "puzzled and unsure of himself", "relaxed and ready to sleep", "lively and full of energy"], "answer": 3, "rev": 2, "evidence": "I hadn't seen him so animated"}
   ],
   "dictation_index": 2,
   "vocabulary": [

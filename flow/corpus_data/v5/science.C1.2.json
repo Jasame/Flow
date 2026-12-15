@@ -169,7 +169,7 @@
         "evidence": "errors tend to cluster in the details rather than in whether events happened at all"
       },
       {"type": "inference", "prompt": "Why does the writer say insisting on our own version is \"less a matter of evidence than of pride\"?", "options": ["Written notes are usually wrong", "Most arguments are really about money", "Neither person's memory is a reliable record of the details", "Proud people tend to have better memories"], "answer": 2, "evidence": "both versions are reconstructions"},
-      {"type": "vocab", "prompt": "What does \"seamless\" mean in \"The result feels seamless\"?", "options": ["painful", "very short", "smooth and complete, with no visible joins", "confusing"], "answer": 2, "evidence": "The result feels seamless"}
+      {"type": "vocab", "prompt": "What does \"seamless\" mean in \"The result feels seamless\"?", "options": ["weak and faded, with several parts missing", "sharp and colourful, like a film scene", "smooth and complete, with no visible joins", "strange and confusing, like a dream"], "answer": 2, "rev": 2, "evidence": "The result feels seamless"}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -302,7 +302,7 @@
         "evidence": "that water lowers the melting point of the rock above"
       },
       {"type": "inference", "prompt": "What does the reviewer suggest by saying the kitchen metaphor \"is stretched until it creaks\"?", "options": ["The comparison is used so often that it starts to feel forced", "The book needs more pictures", "The metaphor is too difficult for beginners", "The author's kitchen is badly built"], "answer": 0, "evidence": "the kitchen metaphor, charming at first, is stretched until it creaks"},
-      {"type": "vocab", "prompt": "What does \"disarming\" mean in \"It is a disarming start\"?", "options": ["charming in a way that makes you relax", "confusing", "frightening", "very slow"], "answer": 0, "evidence": "It is a disarming start"}
+      {"type": "vocab", "prompt": "What does \"disarming\" mean in \"It is a disarming start\"?", "options": ["charming in a way that makes you relax", "technical in a way that puts readers off", "alarming in a way that grabs your attention", "slow in a way that tests your patience"], "answer": 0, "rev": 2, "evidence": "It is a disarming start"}
     ],
     "dictation_index": 13,
     "vocabulary": [

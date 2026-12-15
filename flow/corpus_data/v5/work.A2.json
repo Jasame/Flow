@@ -100,7 +100,7 @@
         "evidence": "No, it's broken again. I'm making tea instead."
       },
       {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["A friendly chat between two colleagues in the office kitchen", "Planning a hiking trip", "How to fix a coffee machine", "How to make pasta"], "answer": 0, "evidence": "Morning, Ana! Is the coffee machine working today?"},
-      {"type": "vocab", "prompt": "What does \"from scratch\" mean in \"make pasta from scratch\"?", "options": ["from the beginning, using basic things like flour and eggs", "very quickly", "with a friend", "from a packet"], "answer": 0, "evidence": "Now I want to make pasta from scratch."}
+      {"type": "vocab", "prompt": "What does \"from scratch\" mean in \"make pasta from scratch\"?", "options": ["from the beginning, using basic things like flour and eggs", "very quickly, using a packet that you heat in hot water", "with help from a friend who has already made it before", "by following each step of a recipe that you saw on a cooking show"], "answer": 0, "rev": 2, "evidence": "Now I want to make pasta from scratch."}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -228,7 +228,7 @@
         "evidence": "He called his colleague Nadia, who knew the city well."
       },
       {"type": "inference", "prompt": "What does the manager mean by \"When you check, they come back\"?", "options": ["Guests get lost and come back", "Guests forget their bags", "Guests return to a hotel that gives them the right help", "Guests come back to the desk to complain"], "answer": 2, "evidence": "When you check, they come back."},
-      {"type": "vocab", "prompt": "What does \"proud\" mean in \"Jun felt proud\"?", "options": ["angry", "worried", "pleased about something he did well", "tired"], "answer": 2, "evidence": "Jun felt proud."}
+      {"type": "vocab", "prompt": "What does \"proud\" mean in \"Jun felt proud\"?", "options": ["sorry that he had bothered his colleague", "worried about what the manager would say", "pleased about something he did well", "surprised that the guest came back"], "answer": 2, "rev": 2, "evidence": "Jun felt proud."}
     ],
     "dictation_index": 5,
     "vocabulary": [

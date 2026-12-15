@@ -103,7 +103,7 @@
         "evidence": "it's a chance to plan events on my own from start to finish"
       },
       {"type": "main", "prompt": "What is the main purpose of Felipe's email?", "options": ["To ask for a pay rise", "To invite Gloria for coffee", "To tell his manager he is leaving and offer help with the handover", "To complain about a client"], "answer": 2, "evidence": "I have decided to leave my position as events coordinator"},
-      {"type": "vocab", "prompt": "What does \"handover\" mean in \"make the handover as smooth as possible\"?", "options": ["a goodbye party", "a final payment", "a holiday", "passing your work and duties to someone else"], "answer": 3, "evidence": "make the handover as smooth as possible"}
+      {"type": "vocab", "prompt": "What does \"handover\" mean in \"make the handover as smooth as possible\"?", "options": ["saying goodbye to your team at a small party", "agreeing the date when you receive your last pay", "finding a new job that is closer to your home", "passing your work and duties to someone else"], "answer": 3, "rev": 2, "evidence": "make the handover as smooth as possible"}
     ],
     "dictation_index": 6,
     "vocabulary": [

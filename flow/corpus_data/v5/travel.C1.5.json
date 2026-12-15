@@ -45,11 +45,11 @@
     "prompt": "What does \"intimidating\" mean in \"far less intimidating\"?",
     "options": [
      "frightening, making you feel nervous",
-     "expensive",
-     "crowded",
-     "boring"
+     "expensive, costing more than planned",
+     "crowded, leaving you nowhere to sit",
+     "disappointing, with little to see"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "feels far less intimidating than one you have only fought your way through"
    },
    {

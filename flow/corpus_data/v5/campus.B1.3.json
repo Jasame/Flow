@@ -168,7 +168,7 @@
         "evidence": "she wasn't sure her opinion was good enough"
       },
       {"type": "inference", "prompt": "Why did Lin write Tom's words on the first page of her notebook?", "options": ["She wanted to remember that her opinion was welcome", "She wanted to correct his English", "It was part of her homework", "Tom asked her to write them down"], "answer": 0, "evidence": "Nobody expects a perfect answer here."},
-      {"type": "vocab", "prompt": "What does \"froze\" mean in \"Lin froze\"?", "options": ["left the room", "felt very cold", "laughed", "suddenly stopped and could not move or speak"], "answer": 3, "evidence": "Lin froze."}
+      {"type": "vocab", "prompt": "What does \"froze\" mean in \"Lin froze\"?", "options": ["quickly read her notes again to find an answer", "felt cold because the seminar room was not heated", "started to speak before the others were ready", "suddenly stopped and could not move or speak"], "answer": 3, "rev": 2, "evidence": "Lin froze."}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -686,7 +686,7 @@
         "evidence": "I'm not sure, but I'll check and email you."
       },
       {"type": "inference", "prompt": "What does Dr Evans's smile suggest?", "options": ["She thought the question was funny", "She disagreed with Lin", "She was bored by the presentation", "She was pleased with how Lin handled the question"], "answer": 3, "evidence": "Dr Evans wrote something in her notebook and smiled."},
-      {"type": "vocab", "prompt": "What does \"steadier\" mean in \"her voice became steadier\"?", "options": ["louder", "faster", "quieter", "calmer and more controlled"], "answer": 3, "evidence": "her voice became steadier"}
+      {"type": "vocab", "prompt": "What does \"steadier\" mean in \"her voice became steadier\"?", "options": ["louder and easier to hear from the back", "quicker and more excited", "softer and a little sadder", "calmer and more controlled"], "answer": 3, "rev": 2, "evidence": "her voice became steadier"}
     ],
     "dictation_index": 3,
     "vocabulary": [

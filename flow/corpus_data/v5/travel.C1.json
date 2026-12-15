@@ -435,7 +435,7 @@
         "evidence": "if you stay a while, chat and perhaps buy something, people relax again"
       },
       {"type": "inference", "prompt": "What does Mariana mean by not making a person \"feel like an exhibit\"?", "options": ["Museums should not display photographs", "People should not be treated as objects to be looked at", "Exhibitions are too expensive to visit", "Portraits belong only in galleries"], "answer": 1, "evidence": "no photograph is worth making a person feel like an exhibit"},
-      {"type": "vocab", "prompt": "What does \"wary\" mean in \"I'm wary of anyone in a vulnerable moment\"?", "options": ["excited", "unaware", "cautious and careful", "jealous"], "answer": 2, "evidence": "I'm wary of anyone in a vulnerable moment"}
+      {"type": "vocab", "prompt": "What does \"wary\" mean in \"I'm wary of anyone in a vulnerable moment\"?", "options": ["curious and interested", "proud and protective", "cautious and careful", "jealous and annoyed"], "answer": 2, "rev": 2, "evidence": "I'm wary of anyone in a vulnerable moment"}
     ],
     "dictation_index": 6,
     "vocabulary": [

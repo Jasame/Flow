@@ -235,7 +235,7 @@
         "evidence": "To ask questions early."
       },
       {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A new bakery worker and the mentor who helps her", "How to use a coffee machine", "Tom's first week at work", "How to open a bakery"], "answer": 0, "evidence": "My mentor, Rosa."},
-      {"type": "vocab", "prompt": "What does \"strict\" mean in \"Is she ever strict with you?\"", "options": ["firm about rules", "quiet", "funny", "late"], "answer": 0, "evidence": "Is she ever strict with you?"}
+      {"type": "vocab", "prompt": "What does \"strict\" mean in \"Is she ever strict with you?\"", "options": ["firm about rules", "slow to answer", "friendly and funny", "often late for work"], "answer": 0, "rev": 2, "evidence": "Is she ever strict with you?"}
     ],
     "dictation_index": 3,
     "vocabulary": [

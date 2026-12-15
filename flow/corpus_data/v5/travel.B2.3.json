@@ -36,7 +36,7 @@
     "evidence": "In many places it is not allowed, and loose rock can fall without warning."
    },
    {"type": "inference", "prompt": "What does the biologist mean by \"the real treasures are usually dull and grey\"?", "options": ["Shiny fossils are usually fake", "The beach is always grey", "Grey stones are worth a lot of money", "Valuable fossils often look ordinary, so you have to look closely"], "answer": 3, "evidence": "most visitors search for something big and shiny"},
-   {"type": "vocab", "prompt": "What does \"absorbing\" mean in \"the cheapest and most absorbing activities\"?", "options": ["expensive", "wet", "tiring", "so interesting that it holds all your attention"], "answer": 3, "evidence": "one of the cheapest and most absorbing activities you can choose"}
+   {"type": "vocab", "prompt": "What does \"absorbing\" mean in \"the cheapest and most absorbing activities\"?", "options": ["so simple that even small children can join in", "so popular that you need to arrive early in the day", "so tiring that you need to rest the next day", "so interesting that it holds all your attention"], "answer": 3, "rev": 2, "evidence": "one of the cheapest and most absorbing activities you can choose"}
   ],
   "dictation_index": 3,
   "vocabulary": [
@@ -434,7 +434,7 @@
     "answer": 1,
     "evidence": "the stone was full of tiny fossil shells, each one smaller than a fingernail"
    },
-   {"type": "main", "prompt": "What is the story mainly about?", "options": ["Finding fossils on a beach", "The life of a café owner", "A visit to a grandfather's home town that turns into a close look at a building under repair", "Learning to work as a stonemason"], "answer": 2, "evidence": "he offered to take me up to the platform they used for inspections"},
+   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A trip to a market hall that is cut short because the building has been badly damaged in a storm", "A search for old family photographs that ends with an unexpected meeting in a mountain village", "A visit to a grandfather's home town that turns into a close look at a building under repair", "A stonemason's account of how he learned his trade and came to restore his home town's dome"], "answer": 2, "rev": 2, "evidence": "he offered to take me up to the platform they used for inspections"},
    {"type": "vocab", "prompt": "What does \"crushed\" mean in \"I must have looked crushed\"?", "options": ["excited", "very disappointed", "injured", "very tired"], "answer": 1, "evidence": "I must have looked crushed"}
   ],
   "dictation_index": 4,

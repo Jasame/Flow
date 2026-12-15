@@ -435,7 +435,7 @@
         "evidence": "If it simply reads the labels aloud, it adds nothing except a pair of uncomfortable headphones."
       },
       {"type": "inference", "prompt": "Why does the writer mention the crack in the vase and the tiny dog in the painting?", "options": ["To complain about damaged objects", "To list the museum's most famous objects", "To describe the gift shop", "To show how a voice can guide your eyes to details"], "answer": 3, "evidence": "your eyes can stay on the object while someone tells you where to look"},
-      {"type": "vocab", "prompt": "What does \"fascinates\" mean in \"if a single object fascinates you\"?", "options": ["frightens", "annoys", "confuses", "holds your attention because it is very interesting"], "answer": 3, "evidence": "if a single object fascinates you"}
+      {"type": "vocab", "prompt": "What does \"fascinates\" mean in \"if a single object fascinates you\"?", "options": ["makes you feel sad because it is very old", "reminds you of something that you have at home", "confuses you because there is no label next to it", "holds your attention because it is very interesting"], "answer": 3, "rev": 2, "evidence": "if a single object fascinates you"}
     ],
     "dictation_index": 3,
     "vocabulary": [

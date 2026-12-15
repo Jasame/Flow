@@ -436,7 +436,7 @@
         "answer": 1,
         "evidence": "more like a radio, where you don't get to pick what comes on next"
       },
-      {"type": "vocab", "prompt": "What does \"cheesy\" mean in \"a cheesy pop song\"?", "options": ["very old", "too sentimental or obvious in a slightly embarrassing way", "played very loudly", "difficult to sing"], "answer": 1, "evidence": "a cheesy pop song she claimed to hate"},
+      {"type": "vocab", "prompt": "What does \"cheesy\" mean in \"a cheesy pop song\"?", "options": ["so old that few radio stations still play it", "too sentimental or obvious in a slightly embarrassing way", "fast and noisy, with words that are hard to make out", "popular for one summer and then quickly forgotten"], "answer": 1, "rev": 2, "evidence": "a cheesy pop song she claimed to hate"},
       {"type": "detail", "prompt": "What happened after the man dedicated a lullaby to his daughter?", "options": ["His daughter switched the radio off", "His daughter rang the studio and requested the same song for him", "The station played a different song by mistake", "He forgot the words halfway through"], "answer": 1, "evidence": "Neither he nor I was expecting her to ring the studio a minute later and request the same song for him."}
     ],
     "dictation_index": 13,

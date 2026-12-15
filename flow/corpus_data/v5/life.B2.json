@@ -36,7 +36,7 @@
         "evidence": "long explanations sound like excuses and invite the other person to argue"
       },
       {"type": "inference", "prompt": "What does the writer suggest about the guilt people feel the first few times they say no?", "options": ["It means the friendship is over", "It is a sign of doing something new, not of doing something wrong", "It shows they should have said yes", "It will never go away"], "answer": 1, "evidence": "It doesn't mean you have done something wrong; it means you are doing something new."},
-      {"type": "vocab", "prompt": "What does \"resentment\" mean in \"her generosity is slowly turning into resentment\"?", "options": ["tiredness", "happiness", "a bitter feeling of being treated unfairly", "confidence"], "answer": 2, "evidence": "her generosity is slowly turning into resentment"}
+      {"type": "vocab", "prompt": "What does \"resentment\" mean in \"her generosity is slowly turning into resentment\"?", "options": ["a fear of losing the friends she has helped", "a quiet pride in being needed by other people", "a bitter feeling of being treated unfairly", "a strong wish to be even more useful"], "answer": 2, "rev": 2, "evidence": "her generosity is slowly turning into resentment"}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -297,7 +297,7 @@
         "evidence": "we could all cook it together in her kitchen like we used to"
       },
       {"type": "main", "prompt": "What is the group chat mainly about?", "options": ["Planning Dad's birthday party", "Deciding how to celebrate Nonna's birthday", "Choosing a new restaurant for Sunday", "Sharing out the washing-up"], "answer": 1, "evidence": "Nonna's birthday is in three weeks"},
-      {"type": "vocab", "prompt": "What does \"fussing\" mean in \"stop fussing and just come round\"?", "options": ["cooking", "shouting", "travelling", "worrying and arguing too much about small things"], "answer": 3, "evidence": "stop fussing and just come round on Sunday"}
+      {"type": "vocab", "prompt": "What does \"fussing\" mean in \"stop fussing and just come round\"?", "options": ["cooking far more food than the family can eat", "sending messages late at night when people are asleep", "spending too much money on a birthday dinner", "worrying and arguing too much about small things"], "answer": 3, "rev": 2, "evidence": "stop fussing and just come round on Sunday"}
     ],
     "dictation_index": 13,
     "vocabulary": [

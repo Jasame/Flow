@@ -435,7 +435,7 @@
     "evidence": "because a highlighted page is surprisingly hard to retrieve anything from a week later"
    },
    {"type": "inference", "prompt": "What does the example of the hydrogen buses show about a strong critique?", "options": ["It agrees with the author on every point", "It uses stronger adjectives than a weak one", "It points to exactly where the reasoning goes beyond the evidence", "It is mainly about transport"], "answer": 2, "evidence": "a strong one would point to the exact step where the reasoning goes further than the evidence allows"},
-   {"type": "vocab", "prompt": "What does \"evoke\" mean in \"words that merely evoke a feeling\"?", "options": ["hide", "measure", "explain", "bring to mind or call up"], "answer": 3, "evidence": "Avoid words that merely evoke a feeling"}
+   {"type": "vocab", "prompt": "What does \"evoke\" mean in \"words that merely evoke a feeling\"?", "options": ["hide or try to play down", "describe in exact detail", "argue against with evidence", "bring to mind or call up"], "answer": 3, "rev": 2, "evidence": "Avoid words that merely evoke a feeling"}
   ],
   "dictation_index": 8,
   "vocabulary": [

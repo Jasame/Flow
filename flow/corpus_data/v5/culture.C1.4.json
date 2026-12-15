@@ -36,7 +36,7 @@
         "evidence": "the entries were written in a different hand, rounder and far more careful"
       },
       {"type": "inference", "prompt": "What does the description of the keeper's handwriting suggest about him?", "options": ["He disliked having to keep the log", "He was a careful and patient writer", "He was writing the log for future visitors", "He was still learning to write"], "answer": 0, "evidence": "as though the writer resented every word he was obliged to put down"},
-      {"type": "vocab", "prompt": "What does \"catalogued\" mean in \"she had catalogued tide tables\"?", "options": ["listed and described in an organised record", "thrown away", "sold", "repaired"], "answer": 0, "evidence": "she had catalogued tide tables"}
+      {"type": "vocab", "prompt": "What does \"catalogued\" mean in \"she had catalogued tide tables\"?", "options": ["listed and described in an organised record", "packed away again in the boxes they came from", "translated into simple modern language", "cleaned and repaired for a public display"], "answer": 0, "rev": 2, "evidence": "she had catalogued tide tables"}
     ],
     "dictation_index": 7,
     "vocabulary": [

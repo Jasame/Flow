@@ -435,7 +435,7 @@
     "evidence": "It stung, mostly because it was true."
    },
    {"type": "main", "prompt": "What is the article mainly about?", "options": ["Why young art students draw hands so well", "How being a beginner again on a drawing course proved humbling but rewarding", "The best cafés in a hill town", "How to become a professional artist"], "answer": 1, "evidence": "it was a relief to be a beginner again, and to be forgiven for it"},
-   {"type": "vocab", "prompt": "What does \"brisk\" mean in \"a brisk woman called Elena\"?", "options": ["shy", "quick and efficient in manner", "unfriendly", "elderly"], "answer": 1, "evidence": "a brisk woman called Elena"}
+   {"type": "vocab", "prompt": "What does \"brisk\" mean in \"a brisk woman called Elena\"?", "options": ["shy and unwilling to speak up", "quick and efficient in manner", "cold and unfriendly to beginners", "elderly and slightly forgetful"], "answer": 1, "rev": 2, "evidence": "a brisk woman called Elena"}
   ],
   "dictation_index": 3,
   "vocabulary": [

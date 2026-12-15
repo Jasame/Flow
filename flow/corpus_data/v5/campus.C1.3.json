@@ -302,7 +302,7 @@
     "evidence": "now I try to extract the one useful instruction and ignore the tone"
    },
    {"type": "inference", "prompt": "What does Leah imply when she says she no longer confuses \"effort with exhaustion\"?", "options": ["She has stopped practising altogether", "She practises only when she feels tired", "Effort no longer matters to her", "Working harder does not always mean working better"], "answer": 3, "evidence": "I still strive to play well; I just no longer confuse effort with exhaustion."},
-   {"type": "vocab", "prompt": "What does \"flashiest\" mean in \"the flashiest pieces they could manage\"?", "options": ["shortest", "most showy and impressive on the surface", "oldest", "quietest"], "answer": 1, "evidence": "the flashiest pieces they could manage"}
+   {"type": "vocab", "prompt": "What does \"flashiest\" mean in \"the flashiest pieces they could manage\"?", "options": ["shortest and simplest to learn from memory", "most showy and impressive on the surface", "most familiar to a concert audience", "quietest and most personal in feeling"], "answer": 1, "rev": 2, "evidence": "the flashiest pieces they could manage"}
   ],
   "dictation_index": 8,
   "vocabulary": [
