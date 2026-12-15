@@ -12,8 +12,8 @@
       : p.kind === 'beat_chance' ? zhEn(`不看提示再连对 ${k} 道新题，就到「${to}」`, `Get ${k} more new question${k > 1 ? 's' : ''} right in a row, with no hints, to reach “${to}”`)
       : p.kind === 'new_next_day' ? (p.ready ? zhEn('今天再对一道没做过的题，就算掌握', 'Get one new question right today and it counts as learned')
         : zhEn('明天再对一道没做过的题，就算掌握（要隔一天）', 'Get one new question right tomorrow and it counts as learned (a day has to pass)'))
-      : p.kind === 'recover' ? (k > 1 ? zhEn(`最近答错了，不看讲解再连对 ${k} 题，就回到「${to}」`, `You missed it recently. ${k} right in a row, without the lesson, bring it back to “${to}”`)
-        : zhEn(`最近答错了，不看讲解再答对 1 题，就回到「${to}」`, `You missed it recently. One right answer, without the lesson, brings it back to “${to}”`))
+      : p.kind === 'recover' ? (k > 1 ? zhEn(`最近答错了，不看讲解再连对 ${k} 题，就回到「${to}」`, `You missed it recently. Get ${k} right in a row without the lesson to bring it back to “${to}”`)
+        : zhEn(`最近答错了，不看讲解再答对 1 题，就回到「${to}」`, `You missed it recently. Get 1 right without the lesson to bring it back to “${to}”`))
       : zhEn(`新题不够了：还要 ${k} 道没做过的题才能升到「${to}」。现有的题可以接着练，状态先不变`, `Not enough new questions: “${to}” needs ${k} more you haven't seen. Keep practicing the ones available. The status stays as it is for now`);
   }
   function stateNotes(s) {

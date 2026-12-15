@@ -115,13 +115,14 @@ class OnTests(Db):
         with patch.object(GB, 'due', return_value=['conditional-real']):
             nodes = GB.mix_nodes(self.c, self.uid)
             self.assertEqual((nodes[0], sorted(nodes[1:])), ('conditional-real', sorted([P, OTHER])))  # the ones to confirm come last
-            self.get('node', id=P)  # its lesson read today, then three right: 独立答对, and the next level takes a later day
+            self.get('node', id=OTHER)  # its lesson read today, then three right: 独立答对, and the next level takes a later day
             for n in (4, 5, 6):
-                self.answer(n, at=NOW + 2 * DAY + n)
-            self.assertEqual((self.point()['label'], GB.mix_nodes(self.c, self.uid)), ('独立答对', ['conditional-real', OTHER]))
-            self.assertEqual([x['id'] for x in self.get('mix', set='recheck')['nodes']], [OTHER, P])  # asked for by name: last, not gone
+                self.answer(n, node=OTHER, at=NOW + 2 * DAY + n)
+            self.assertEqual((nx.graph_states(self.c, self.uid)[OTHER]['label'], GB.mix_nodes(self.c, self.uid)), ('独立答对', ['conditional-real', P]))
+            # asked for by name: last, though first on the map, and not gone
+            self.assertEqual([x['id'] for x in self.get('mix', set='recheck')['nodes']], [P, OTHER])
             self.clock.return_value = NOW + 3 * DAY
-            self.assertIn(P, GB.mix_nodes(self.c, self.uid))
+            self.assertIn(OTHER, GB.mix_nodes(self.c, self.uid))
         day = sk.daily_path(self.c, self.uid, self.get('home'))
         self.assertIn('"grammar"', json.dumps(day))
         self.beta.return_value = False

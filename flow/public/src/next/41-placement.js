@@ -48,11 +48,13 @@
     function result(r) {
       const byId = Object.fromEntries(items.map(q => [q.id, q])), lv = (S.meta && S.meta.levels || []).find(l => l.id === r.level);
       const cur = S.user ? S.home && S.home.profile : S.guest;
+      const later = n => zhEn('在你的起点以内做错了。明天起排进语法复习，一天练一轮。', n > 1 ? 'You missed these at or below your starting level. From tomorrow they join your grammar review, one round a day.'
+        : 'You missed this at or below your starting level. From tomorrow it joins your grammar review, one round a day.');
       view.innerHTML = `<div class="place stack"><div><span class="kicker">小测结果</span><h1 class="h1">建议从 ${esc(r.level)} 开始</h1>
           ${lv ? `<p class="muted">${zhEn(`${esc(lv.label)}：${esc(lv.desc)}`, `${esc(enText(lv.label))}: ${esc(enText(lv.desc))}`)}</p>` : ''}</div>
         <div class="pl-bands">${r.scores.map(s => `<div class="pl-band${s.right <= per / 2 ? ' low' : ''}"><b>${esc(s.band)}</b><span>${s.right} / ${s.of}</span></div>`).join('')}</div>
         <button class="btn primary block" id="pUse">${cur && cur.level === r.level ? `保持 ${esc(r.level)}，去学习` : `用 ${esc(r.level)} 开始学`}</button>
-        ${r.gaps.length ? `<div class="section stack-s"><h2 class="h2">先补这 ${r.gaps.length} 个点</h2><p class="small muted">在你的起点以内做错了。${r.saved ? (phase1On() ? '明天起排进语法复习，一天练一轮。' : '已经标为“要留意”，每天的计划会先排一个来补。') : '登录后再测，它们会排进每天的计划。'}</p>
+        ${r.gaps.length ? `<div class="section stack-s"><h2 class="h2">先补这 ${r.gaps.length} 个点</h2><p class="small muted">${r.saved && phase1On() ? later(r.gaps.length) : `在你的起点以内做错了。${r.saved ? '已经标为“要留意”，每天的计划会先排一个来补。' : '登录后再测，它们会排进每天的计划。'}`}</p>
           <div class="plist">${r.gaps.map(g => `<a class="nrow st st-watch" href="#/graph/${encodeURIComponent(g.id)}"><i class="dot" aria-hidden="true"></i><span class="t"><b>${esc(g.title)}</b></span><span class="lv">${esc(g.band)}</span><span class="go" aria-hidden="true">›</span></a>`).join('')}</div></div>` : ''}
         ${r.known.length ? `<p class="small section">${r.known.length} 个语法点做对了${r.saved ? '，已经在图谱里点亮，几天后会再抽查一次' : '；登录后再测一次，就会点亮在你的图谱里'}。</p>` : ''}
         <details class="section"><summary class="small">看每题的解析</summary><div class="stack-s">${r.results.map(x => { const q = byId[x.id]; if (!q) return '';
