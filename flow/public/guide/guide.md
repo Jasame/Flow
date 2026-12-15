@@ -622,7 +622,7 @@ This page shows your local result. For each question in this round, the first an
 - 离线做理解题需要本机存有完整、版本一致的题目和答案，由本机判对错。「用出来」要用 AI，需要联网。
 - 旧材料若提示无法确认题目版本或题目已更新，请联网刷新，再进「理解」。题目更新后要重做。若提示本机保存的题目版本不同，请离开这篇材料，再从已保存的材料中打开。
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
-- 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。
+- 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。单词复习和「听完了」在 7 天内同步的，按当时答题、听完的时间记：复习间隔从那时算起，也算那天学过；超过 7 天才同步的复习按同步的时间记，听完的步骤不再补记。
 - If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
 - 还有记录没上传时，「我的」入口旁会显示一个灰色数字，「我的」页顶部会出现「还有 N 条没上传」。点开能看到是哪几类记录，联网时可以点「现在重试」；上传前，别的设备上看不到这些记录。服务器不再接受的记录（比如题目已经更新），重试后会写明有几条已失效并从列表移除，觉得不对可以点「反馈给我们」。
 - **Not synced yet** — While some of your work is still waiting to send, a grey number shows by 我的 (Me), and the top of that page says “N not synced yet”. Tap it to see what is waiting and, when online, tap “Try again now”. Your other devices see this work only after it is sent. Records the server no longer accepts (for example, the questions changed) are counted as no longer valid and removed; tap “Tell us” if that looks wrong.
