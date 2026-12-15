@@ -1,6 +1,6 @@
 """能力页新版's data (G1-rules §6.4): GET /api/next/radar?v=2, and the new state of a grammar point in the graph, on its
 page and after an answer. The 内测版 only, and only for a page that asks; the rules themselves are in test_ability_rules."""
-import json, os, sys, tempfile, time, unittest
+import itertools, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -375,21 +375,28 @@ class RoundTests(Db):
             self.had(self.drawn(keep=True, times=1)[0])
         self.assertEqual((len(set(map(str, ids[:4])) - GB.seen(self.c, self.uid)), len(set(map(str, ids[4:])) - GB.seen(self.c, self.uid))), (2, 3))
 
-    def test_a_mistakes_other_question_is_an_old_one_and_never_uses_up_the_new(self):
-        """G1's walk: one mistake reviewed eight times, the point named above each, had left one new question of nine."""
-        ids = self.ids(); missed, done = ids[0], set()
-        self.had([missed])
-        for k in range(8):
-            q = GB.variant(self.c, P, missed, k, self.uid)['id']
-            self.assertNotEqual(q, missed)
-            self.had([q]); done.add(q)
-        self.assertEqual(len(done), 1)  # nothing else done yet: one new question, and that one from then on
-        self.had(ids[4:7])
-        self.assertEqual({GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(8)}, done | set(ids[4:7]))  # in turn
-        self.mark(ids[1:3])
-        self.c.execute('DELETE FROM item_ledger'); self.c.commit()
-        got = [GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(12)]
-        self.assertEqual((len(set(got)), set(got) & set(ids[1:3])), (4, set()))  # half stays, the contrast ones first of all
+    def test_a_mistakes_other_questions_take_turns_and_never_use_up_the_new(self):
+        """G1's walks: one mistake reviewed eight times, the point named above each, had left one new question of nine; with
+        old ones only, twelve reviews all asked the same one."""
+        ids = self.ids(); missed, asked = ids[0], []
+        pick = lambda k: GB.variant(self.c, P, missed, k, self.uid)['id']
+        self.mark(ids[1:3]); self.had([missed])
+        for k in range(12):
+            q = pick(k); self.had([q]); asked.append(q)
+            self.assertEqual(pick(k), q)  # loaded again after the answer: the same one
+        self.assertEqual((asked, set(asked) & {missed, *ids[1:3]}), (asked[:3] * 4, set()))  # three in turn, not the one missed nor a contrast one
+        self.assertEqual((len(set(asked)), len(set(map(str, ids)) - GB.seen(self.c, self.uid))), (3, 6))
+        self.had(ids[6:8])
+        self.assertEqual(sorted({pick(k) for k in range(10)}), sorted({*asked, *ids[6:8]}))  # enough old ones: those, and no new one
+        self.c.execute('DELETE FROM item_ledger'); self.had([missed, ids[8]])
+        self.assertEqual(len({pick(k) for k in range(9)}), 3)  # one old one: two new ones join it
+        self.c.execute("UPDATE questions SET status='draft' WHERE id IN (%s)" % ','.join('?' * 6), ids[3:8] + ids[9:]); self.c.commit()
+        self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # four left to the point, two of them new: those stay
+        self.c.execute('DELETE FROM item_ledger'); self.had([missed])
+        self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # nothing old at all, two of four stay: no contrast one
+        self.c.execute("UPDATE questions SET status='draft' WHERE id IN (?,?)", ids[1:3]); self.c.commit()
+        self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # a point of two: something is asked all the same
+        self.c.execute("UPDATE questions SET status='published' WHERE node=?", (P,)); self.c.commit()
         self.beta.return_value = False
         self.assertEqual([GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(9)], ids[1:])  # the 正式版: as it was
 
@@ -407,8 +414,33 @@ class RoundTests(Db):
         import vocab_service as vs
         ids = self.ids(); self.answer(0, False, **{'from': None}); self.had(ids[7:8])  # missed on the point's page: into 错题
         self.clock.return_value = NOW + 2 * DAY
-        card = next(x for x in vs.queue(self.c, self.uid, part='other')['items'] if x.get('variant'))
-        self.assertEqual(card['variant']['id'], ids[7])
+        card = lambda: next(x for x in vs.queue(self.c, self.uid, part='other')['items'] if x.get('variant'))
+        asked = []
+        for n in range(6):  # six reviews, each missed, as the page does them
+            now = card(); q = now['variant']['id']; asked.append(q)
+            nx.node_answer(self.c, self.uid, {'question': q, 'choice': (dict(self.questions())[q] + 1) % 4, 'from': 'review', 'assisted': False})
+            self.assertEqual(card()['variant'], now['variant'])  # loaded again between the answer and the rating
+            self.clock.return_value += 1
+            vs.rate(self.c, self.uid, {'id': now['id'], 'rating': 'again'})
+            if n == 3:  # more done elsewhere before the next review: the turns shift, here right back to the one asked last
+                k = self.c.execute('SELECT reps FROM next_cards WHERE id=?', (now['id'],)).fetchone()[0]
+                self.had(next(e for m in (1, 2, 3) for e in itertools.combinations([i for i in ids[1:] if i not in asked], m)
+                              if sorted({*asked, *e})[k % len({*asked, *e})] == q))
+                self.assertEqual(GB.variant(self.c, P, ids[0], k, self.uid)['id'], q)
+            self.clock.return_value += 3 * DAY
+        self.assertEqual([a for a, b in zip(asked, asked[1:]) if a == b], [])
+        self.assertTrue(len(set(asked)) >= 3 and ids[7] in asked and ids[0] not in asked, asked)
+
+    def test_the_one_asked_last_is_not_asked_twice_running(self):
+        ids = self.ids(); self.had(ids[1:4])
+        turn = [GB.variant(self.c, P, ids[0], k, self.uid)['id'] for k in range(3)]
+        self.answer(ids.index(turn[2]), False, at=NOW - DAY); self.answer(ids.index(turn[1]), False, at=NOW)  # the last two reviews
+        for k in range(3):
+            q = GB.variant(self.c, P, ids[0], k, self.uid, NOW)['id']
+            self.assertEqual(q, turn[2] if k == 1 else turn[k])
+        self.assertEqual(GB.variant(self.c, P, ids[0], 1, self.uid, NOW - 1)['id'], turn[1])  # answered since the last review: this one's own
+        self.beta.return_value = False
+        self.assertEqual(GB.variant(self.c, P, ids[0], ids.index(turn[1]) - 1, self.uid, NOW)['id'], turn[1])  # the 正式版: in turn, as it was
 
     def test_a_round_from_a_point_hides_it_among_others(self):
         self.had(self.ids()[:7])

@@ -1048,7 +1048,7 @@ def card_out(r, now=None, level=None, rich=False, c=None):
                 out['variant'] = __import__('word_links').variant(norm[3:], out['extra'].get('item', -1) + 1 + (r['reps'] or 0))
             elif r['kind'] == 'question' and norm.startswith('gq:') and c is not None and r['node']:
                 out['variant'] = __import__('grammar_bank').variant(c, r['node'], int(norm[3:]) if norm[3:].isdigit() else -1, r['reps'] or 0,
-                                                                        r['user_id'] if 'user_id' in r.keys() else None)
+                                                                        r['user_id'] if 'user_id' in r.keys() else None, r['last'])
             out['skill'] = r['skill'] if 'skill' in r.keys() else None
             node = r['node'] if 'node' in r.keys() else None
             out['node'] = {'id': node, 'title': nx.nodes_meta(c).get(node, {}).get('title', node)} if node and c is not None else None
