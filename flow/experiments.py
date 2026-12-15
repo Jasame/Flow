@@ -58,13 +58,24 @@ def set_switch(c, uid, data):
     return {'on': on}, 200
 
 
+def running(name, now=None):
+    """The entry of comparison `name` while it runs and the server has the key, else None."""
+    exp, now = EXPERIMENTS.get(name), now or time.time()
+    return exp if exp and os.getenv('FLOW_EXPERIMENT_SALT', '').strip() and exp['start'] <= now < exp['end'] else None
+
+
+def taking_part(c, uid, name, now=None):
+    """Whether the account is in comparison `name`: the same tests as arm, and nothing is written — safe inside a
+    transaction (arm commits when it first assigns a group)."""
+    return bool(running(name, now)) and offered(c, uid) and not switched_off(c, uid)
+
+
 def arm(c, uid, name, now=None):
     """The account's group in comparison `name`, or None (the ordinary way). Commits when it first assigns one."""
     now = now or time.time()
-    exp = EXPERIMENTS.get(name)
-    salt = os.getenv('FLOW_EXPERIMENT_SALT', '').strip()
-    if not exp or not salt or not exp['start'] <= now < exp['end'] or not offered(c, uid) or switched_off(c, uid):
+    if not taking_part(c, uid, name, now):
         return None
+    exp, salt = EXPERIMENTS[name], os.getenv('FLOW_EXPERIMENT_SALT', '').strip()
     r = c.execute('SELECT arm, version FROM exp_assignments WHERE user_id=? AND exp=?', (uid, name)).fetchone()
     if r and r['version'] == exp['version']:
         return r['arm']

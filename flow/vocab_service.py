@@ -636,33 +636,25 @@ def word_image(c, r, meaning):
     return word_media(c, r['user_id'], norm)
 
 
-# 有图 / 无图对照 (the user 12-15 「全部按推荐」, via A0; handoff-1215/B2.md 第 8 节问题 2): for a share of (learner, word)
-# pairs the word's picture is not shown anywhere (the card's back, the list's square, its details, 查词), so a learner's
-# words with and without one can be compared. The pairs come from a keyed hash (FLOW_EXP_SALT, kept on the server, never
-# in the repository), so a word stays in or out on every device. On the 内测版 only, and off until B6's notice of it is on
-# the 内测版: FLOW_PIC_HOLDOUT is the share in % (5–10 meant; at most PIC_HOLDOUT_MAX), unset or 0 is off. Each rating
-# says whether its back showed a picture (next_reviews.pic, the page's word) and whether the pair was held out (pic_held).
-PIC_HOLDOUT_MAX = 20
+# 有图 / 无图对照 (the user 12-15 「全部按推荐」, via A0; handoff-1215/B2.md 第 8 节问题 2): a comparison of 效果对比
+# (experiments.py) within each learner: a share of their words goes without the picture everywhere (the card's back, the
+# list's square, its details, 查词, 随身听), the rest keeps it, so a learner's words with and without one are compared
+# with each other. Who takes part, from when to when, the key and the switch are experiments' alone (arms ('within',):
+# one group, its row says when); so under 14, no age on record, a teacher, 「参加效果对比」 off, or after its end: every
+# picture. Which words: a hash of the account and the picture's name under the same key, so a word stays out on every
+# device. Off until EXPERIMENTS lists PIC_HOLDOUT, with 'share' (5–10 %), start, end and version, in a change of its own.
+PIC_HOLDOUT = 'pic-holdout'
+PIC_SHARE_MAX = 10
 
 
-def pic_holdout():
-    """The share of (learner, word) pairs held out, in %; 0 when off (the default, the main site, no key)."""
-    if not nx.phase1() or not os.environ.get('FLOW_EXP_SALT'):
-        return 0
-    try:
-        pct = int(os.environ.get('FLOW_PIC_HOLDOUT') or 0)
-    except ValueError:
-        return 0
-    return pct if 0 < pct <= PIC_HOLDOUT_MAX else 0
-
-
-def pic_held(uid, name, pct=None):
-    """This learner's picture of this word is held out (no picture shown)."""
-    pct = pic_holdout() if pct is None else pct
-    if not pct or not uid or not name:
+def pic_held(c, uid, name):
+    """This learner's picture of this word is left out in the comparison. Reads only (word_media runs in transactions)."""
+    import experiments as ex
+    exp = ex.running(PIC_HOLDOUT)
+    if not exp or not uid or not name or c is None or not ex.taking_part(c, uid, PIC_HOLDOUT):
         return False
-    h = hashlib.sha256(f"{os.environ.get('FLOW_EXP_SALT', '')}|pic-holdout|{uid}|{name}".encode()).hexdigest()
-    return int(h, 16) % 100 < pct
+    key = f"{os.environ.get('FLOW_EXPERIMENT_SALT', '').strip()}\x1f{PIC_HOLDOUT}\x1f{exp['version']}\x1f{uid}\x1f{name}"
+    return int(hashlib.sha256(key.encode()).hexdigest(), 16) % 100 < min(int(exp.get('share') or 0), PIC_SHARE_MAX)
 
 
 def word_media(c, uid, norm):
@@ -675,7 +667,7 @@ def word_media(c, uid, norm):
     if not m:
         return None
     name = pic_name(norm)  # hidden and marked by its picture's name (account-for), as the page sends it back
-    if pic_held(uid, name):  # 有图 / 无图对照: this pair is the one without
+    if pic_held(c, uid, name):  # 有图 / 无图对照: this pair is the one without
         return None
     if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
@@ -1157,6 +1149,8 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
     Under a cap (word_cap), only today's share; more=True (继续复习, 再学 10 个): everything due, as before r28.
     part='other': 其他复习 (练习 → 复习): mistakes, sentences and patterns, everything due, no cap and no new words."""
     now = time.time()
+    if __import__('experiments').running(PIC_HOLDOUT):  # 有图 / 无图对照: its group row (one group), written here, not in a rating
+        __import__('experiments').arm(c, uid, PIC_HOLDOUT, now)
     if part == 'other':
         rows = c.execute('SELECT * FROM next_cards WHERE user_id=? AND known=0 AND ' + OTHER + ' AND ' + DUE_TODAY, (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
         reviews = sorted((r for r in rows if r['state'] == 'review'), key=lambda r: recall_now(r, now) or 0)
@@ -1483,11 +1477,11 @@ def _apply_rating(c, uid, data, r):
     c.execute('UPDATE next_cards SET state=?, step=?, stability=?, difficulty=?, last=?, due=?, lapses=?, interval=?, reps=reps+1, known=? WHERE id=?',
               (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], known, r['id']))
     # 有图 / 无图对照: what the back showed (the page's word: 1 a picture, 0 none; older pages say nothing), and whether this
-    # pair was held out (only while the hold-out is on and the word has a picture)
+    # pair was left out (only for who takes part, and a word with a picture)
     pic = data.get('pic') if data.get('pic') in (0, 1) and not isinstance(data.get('pic'), bool) else None
-    pct, held = pic_holdout(), None
-    if pct and r['kind'] in PIC_KINDS and shown_media(r['norm']):
-        held = int(pic_held(uid, pic_name(r['norm']), pct))
+    held = None
+    if r['kind'] in PIC_KINDS and __import__('experiments').taking_part(c, uid, PIC_HOLDOUT) and shown_media(r['norm']):
+        held = int(pic_held(c, uid, pic_name(r['norm'])))
     rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability,pic,pic_held) VALUES(?,?,?,?,?,?,?,?,?,?)',
                     (uid, r['id'], rating, now, m, ms, elapsed, n['stability'], pic, held)).lastrowid
     after = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (r['id'], uid)).fetchone()
