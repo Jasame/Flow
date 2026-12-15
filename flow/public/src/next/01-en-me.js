@@ -68,6 +68,7 @@
     '提醒说今天计划里还剩哪几项。': "The reminder says what is left in today's plan.",
     '邮件提醒': 'Email reminder', '（先在「账号和隐私」里绑定邮箱）': ' (add an email in Account and privacy first)',
     '每天 {n}:00，不用装 App、不用邮箱': 'Daily at {1}:00. No app or email needed',
+    '好，每天 {n}:00 用 App 通知提醒你': 'OK. The app will remind you at {1}:00 every day',
     '现在提醒的话会说：': 'A reminder now would say: ', '今天的计划做完了，今天不会再提醒。': "Today's plan is done, so no more reminders today.",
     '一天最多提醒一次，今天的计划做完了就不提醒；几天没学，就改成一周提醒一次，不催。': "At most one reminder a day, none once today's plan is done. After a few days away, once a week, with no pressure.",
     '添加到桌面': 'Add to home screen',

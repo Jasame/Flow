@@ -707,7 +707,9 @@ def _teacher(c, name):
         return None, ({'error': '请填老师的语流账号（用户名）', 'field': 'teacher'}, 400)
     r = c.execute('SELECT id, username, COALESCE(disabled,0) disabled FROM users WHERE username=? COLLATE NOCASE', (name[:60],)).fetchone()
     if not r:
-        return None, ({'error': f'没有叫「{name[:30]}」的语流账号。请老师先在语流注册，再把用户名填在这里', 'field': 'teacher'}, 404)
+        return None, ({'error': L(f'没有叫「{name[:30]}」的语流账号。请老师先在语流注册，再把用户名填在这里',
+                                 f'No Flow account is called “{name[:30]}”. The teacher signs up for Flow first; then enter the username here'),
+                       'field': 'teacher'}, 404)
     if r['disabled']:
         return None, ({'error': '这个账号已停用，不能当老师', 'field': 'teacher'}, 409)
     return r, None

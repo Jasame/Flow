@@ -17,7 +17,8 @@
   // a dialog's 「提示：…」 line (#dlgHint), outside the chat's block: a block of its own, with what follows it
   const exHint = (hint, after = '') => exEn(hint) ? `<div data-ex-block><span>提示：<span data-ex>${esc(hint)}</span></span>${after}</div>` : esc('提示：' + hint) + after;
   const exZhLines = block => [...block.querySelectorAll('[data-ex]')].filter(el => !el.querySelector('.ex-zh') && el.textContent.trim());
-  // The button goes right after its block. A dialog's chat is the one block whose last thing is usually not an
+  // The button goes right after its block; above it where the block says data-ex-top (a kept record, long to scroll).
+  // A dialog's chat is the one block whose last thing is usually not an
   // explanation (the AI's own line): there it sits under the last correction or scene line, and moves on with the next.
   function exZhRow(block) {
     let row = block.exZhButtons;
@@ -28,6 +29,10 @@
       row.querySelector('button').onclick = () => exZhToggle(block, row);
     }
     const lines = block.classList.contains('chat') ? block.querySelectorAll('[data-ex]') : [];
+    if (block.dataset.exTop) {
+      if (block.previousElementSibling !== row) block.insertAdjacentElement('beforebegin', row);
+      return;
+    }
     const at = lines.length ? lines[lines.length - 1].closest('.fix,.scene') || block : block;
     if (at.nextElementSibling !== row) at.insertAdjacentElement('afterend', row);
   }

@@ -661,7 +661,7 @@
         route(true);
       };
       const cu = card.querySelector('#copyUrl');
-      if (cu) cu.onclick = () => { const u = location.origin + '/'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('网址已复制，去 Safari 粘贴打开'), () => prompt('复制这个网址，到 Safari 里打开', u)); };
+      if (cu) cu.onclick = () => { const u = location.origin + '/'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('网址已复制，去 Safari 粘贴打开'), () => prompt(zhEn('复制这个网址，到 Safari 里打开', 'Copy this link and open it in Safari'), u)); };
     });
   }
 

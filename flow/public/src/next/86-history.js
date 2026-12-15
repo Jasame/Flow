@@ -399,6 +399,7 @@
       view.innerHTML = `${head}${iw ? iwResult(x) : writeResult(x)}<div class="redo-host" id="histRedo"></div>
         ${x.task ? blk(x.type === 'zh2en' ? '中文原句' : iw ? '题目' : '题目或要求', '', `<p class="hist-p wr-text"${iw ? ' lang="en"' : ' data-zh'}>${esc(x.task)}</p>`) : ''}
         ${x.text ? `<details class="hist-fold"><summary><span>你写的</span><span class="r">原文</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p wr-text" lang="en">${esc(x.text)}</p></div></details>` : ''}${foot}${iw ? IELTS_TM : ''}`;
+      view.querySelectorAll('[data-ex-block]').forEach(b => { b.dataset.exTop = '1'; });  // 「看中文」 above the marking (31-ex-zh.js)
       view.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
       writeTap(view);
       if (x.text && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, x.text);  // 改完再写一遍
@@ -429,9 +430,10 @@
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
       ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}`;
-    // English explanations get 「看中文」 (31-ex-zh.js): the feedback is one block, its button above 再练一次
+    // English explanations get 「看中文」 (31-ex-zh.js): the feedback is one block, its button above it
     view.innerHTML = `${head}${body.includes('<span data-ex>') ? `<div data-ex-block>${body}</div>` : body}
       ${foot}`;
+    view.querySelectorAll('[data-ex-block]').forEach(b => { b.dataset.exTop = '1'; });
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }
