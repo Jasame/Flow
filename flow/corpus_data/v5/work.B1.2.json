@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "Quiet thinkers often have the best ideas, but they rarely shout them out."
       },
-      {"type": "main", "prompt": "What is the guide mainly about?", "options": ["Simple rules that help a group get better ideas in a brainstorm", "How to plan a coffee morning for customers", "How to write a meeting report", "Why loud people have the best ideas"], "answer": 0, "evidence": "To get better ideas from the same people, try these five rules next time."},
-      {"type": "vocab", "prompt": "What does \"quantity\" mean in \"aim for quantity, not quality\"?", "options": ["a clear plan", "a large number of something", "a short time", "high quality"], "answer": 1, "evidence": "aim for quantity, not quality"}
+      {"type": "main", "prompt": "What is the guide mainly about?", "options": ["Simple rules that help a group get better ideas in a brainstorm", "How to plan a free coffee morning that customers will enjoy", "How to write a clear report after a long meeting", "Why the loudest people in a meeting have the best ideas"], "answer": 0, "rev": 2, "evidence": "To get better ideas from the same people, try these five rules next time."},
+      {"type": "vocab", "prompt": "What does \"quantity\" mean in \"aim for quantity, not quality\"?", "options": ["a clear plan for the group", "a large number of something", "a short and quiet meeting", "a high score from the judges"], "answer": 1, "rev": 2, "evidence": "aim for quantity, not quality"}
     ],
     "dictation_index": 1,
     "vocabulary": [
@@ -102,7 +102,7 @@
         "answer": 2,
         "evidence": "it's a chance to plan events on my own from start to finish"
       },
-      {"type": "main", "prompt": "What is the main purpose of Felipe's email?", "options": ["To ask for a pay rise", "To invite Gloria for coffee", "To tell his manager he is leaving and offer help with the handover", "To complain about a client"], "answer": 2, "evidence": "I have decided to leave my position as events coordinator"},
+      {"type": "main", "prompt": "What is the main purpose of Felipe's email?", "options": ["To ask for more money, because a smaller company has offered him a job", "To invite Gloria to a conference that he is planning in the spring", "To tell his manager he is leaving and offer help with the handover", "To complain about the difficult clients he has had to deal with"], "answer": 2, "rev": 2, "evidence": "I have decided to leave my position as events coordinator"},
       {"type": "vocab", "prompt": "What does \"handover\" mean in \"make the handover as smooth as possible\"?", "options": ["saying goodbye to your team at a small party", "agreeing the date when you receive your last pay", "finding a new job that is closer to your home", "passing your work and duties to someone else"], "answer": 3, "rev": 2, "evidence": "make the handover as smooth as possible"}
     ],
     "dictation_index": 6,
@@ -169,8 +169,8 @@
         "answer": 2,
         "evidence": "Halfway through the second slide, the projector went black."
       },
-      {"type": "inference", "prompt": "What does it suggest that the clients began \"arguing happily about lamp colours\"?", "options": ["They wanted to leave early", "They had become interested and involved in the design", "They did not like the café", "They were angry with Wen"], "answer": 1, "evidence": "soon all three were arguing happily about lamp colours"},
-      {"type": "vocab", "prompt": "What does \"with a grin\" mean in \"he said with a grin\"?", "options": ["with a shout", "with a sigh", "with a frown", "with a wide smile"], "answer": 3, "evidence": "he said with a grin"}
+      {"type": "inference", "prompt": "What does it suggest that the clients began \"arguing happily about lamp colours\"?", "options": ["They wanted to finish the meeting early and go home", "They had become interested and involved in the design", "They did not like the café and wanted another designer", "They were angry with Wen because the projector had failed"], "answer": 1, "rev": 2, "evidence": "soon all three were arguing happily about lamp colours"},
+      {"type": "vocab", "prompt": "What does \"with a grin\" mean in \"he said with a grin\"?", "options": ["with a sudden shout", "with a sigh", "with an angry frown", "with a wide smile"], "answer": 3, "rev": 2, "evidence": "he said with a grin"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -236,8 +236,8 @@
         "answer": 1,
         "evidence": "appear in so many letters that tired readers simply skip them"
       },
-      {"type": "inference", "prompt": "What does the writer mean by \"You are not trying to impress a machine\"?", "options": ["Machines write better letters than people", "A real person reads the letter, so it should sound human", "Computers check every letter", "Letters should be written by hand"], "answer": 1, "evidence": "you are trying to sound like a person someone would enjoy working with"},
-      {"type": "vocab", "prompt": "What does \"identical\" mean in \"a pile of identical letters\"?", "options": ["handwritten", "exactly the same", "very long", "well written"], "answer": 1, "evidence": "a pile of identical letters"}
+      {"type": "inference", "prompt": "What does the writer mean by \"You are not trying to impress a machine\"?", "options": ["A machine can write a letter that is better than yours", "A real person reads the letter, so it should sound human", "A computer checks the letter first, so it must be short", "A letter written by hand will be remembered longer"], "answer": 1, "rev": 2, "evidence": "you are trying to sound like a person someone would enjoy working with"},
+      {"type": "vocab", "prompt": "What does \"identical\" mean in \"a pile of identical letters\"?", "options": ["written by hand on paper", "exactly the same", "much too long to read", "very well planned"], "answer": 1, "rev": 2, "evidence": "a pile of identical letters"}
     ],
     "dictation_index": 5,
     "vocabulary": [

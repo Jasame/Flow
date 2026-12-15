@@ -174,12 +174,12 @@
     "type": "main",
     "prompt": "What is the text mainly about?",
     "options": [
-     "Why English is hard to pronounce",
+     "Why English words are hard for Japanese learners to pronounce",
      "Why and how English borrows words from other languages",
-     "How to learn Japanese words",
-     "Why some languages refuse new words"
+     "How learners can remember foreign words for food and music",
+     "Why some countries try to keep English words out of their languages"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Borrowing usually happens when two groups of people come into contact"
    },
    {
@@ -210,12 +210,12 @@
     "type": "detail",
     "prompt": "In which areas have English words travelled into other languages most?",
     "options": [
-     "Cooking, music and art",
+     "Food, musical instruments and art",
      "Sport, business and technology",
-     "Farming and fishing",
-     "Law and religion"
+     "Farming, fishing and foreign travel",
+     "Law, religion and public education"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "especially in areas such as sport, business and technology"
    }
   ],

@@ -434,8 +434,8 @@
         "answer": 1,
         "evidence": "to answer the questions people feel too awkward to ask anyone else"
       },
-      {"type": "vocab", "prompt": "What does \"candid\" mean in \"permission to be candid\"?", "options": ["formal", "brief", "honest and open", "strict"], "answer": 2, "evidence": "explicitly given permission to be candid"},
-      {"type": "detail", "prompt": "According to the article, what is often worth more than a long induction session on day one?", "options": ["An online quiz", "A five-minute chat after a newcomer's first big meeting", "A welcome lunch with the whole team", "A thicker handbook"], "answer": 1, "evidence": "a five-minute chat after a newcomer's first big meeting is often worth more than a long induction session on day one"}
+      {"type": "vocab", "prompt": "What does \"candid\" mean in \"permission to be candid\"?", "options": ["formal and polite", "late for meetings", "honest and open", "strict with others"], "answer": 2, "rev": 2, "evidence": "explicitly given permission to be candid"},
+      {"type": "detail", "prompt": "According to the article, what is often worth more than a long induction session on day one?", "options": ["An online quiz about the rules of the workplace", "A five-minute chat after a newcomer's first big meeting", "A welcome lunch with the whole team", "A practical checklist of the rules in the handbook"], "answer": 1, "rev": 2, "evidence": "a five-minute chat after a newcomer's first big meeting is often worth more than a long induction session on day one"}
     ],
     "dictation_index": 1,
     "vocabulary": [

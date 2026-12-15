@@ -301,8 +301,8 @@
     "answer": 2,
     "evidence": "Concessions that shrink as the talks go on suggest that you are approaching your limit"
    },
-   {"type": "vocab", "prompt": "What does \"scope creep\" refer to in the guide?", "options": ["a client cancelling a contract", "a delay in payment", "a sudden rise in prices", "a gradual, unplanned growth in the work that was agreed"], "answer": 3, "evidence": "the slow drift known as scope creep"},
-   {"type": "detail", "prompt": "What reply does the writer suggest when a client asks for a lower price?", "options": ["A firm no", "A question about what they can offer in return", "An immediate yes", "A request to meet their manager"], "answer": 1, "evidence": "the useful reply is neither yes nor no but a question about what they can offer in return"}
+   {"type": "vocab", "prompt": "What does \"scope creep\" refer to in the guide?", "options": ["a client's slow loss of interest in signing a contract", "a growing delay in payment after the work is finished", "a steady rise in the price of overseas shipping", "a gradual, unplanned growth in the work that was agreed"], "answer": 3, "rev": 2, "evidence": "the slow drift known as scope creep"},
+   {"type": "detail", "prompt": "What reply does the writer suggest when a client asks for a lower price?", "options": ["A firm no, followed by a reason for the refusal", "A question about what they can offer in return", "An immediate yes, so that the client stays happy", "A breakdown of the individual costs of shipping the goods"], "answer": 1, "rev": 2, "evidence": "the useful reply is neither yes nor no but a question about what they can offer in return"}
   ],
   "dictation_index": 4,
   "vocabulary": [
@@ -427,15 +427,15 @@
     "prompt": "Why was the stunning footage \"precisely the problem\"?",
     "options": [
      "Beautiful images tempt a composer to overstate them with music",
-     "It made the film much longer than planned",
-     "The director had decided not to use most of it",
-     "It was hard to match with the narrator's voice"
+     "Beautiful images take longer to film, so the work was delayed",
+     "The director had already decided to use very few of the big scenes",
+     "The images were hard to match with the voice of the narrator"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Images that beautiful tempt a composer to underline them"
    },
    {"type": "vocab", "prompt": "What does \"underline\" mean in \"tempt a composer to underline them\"?", "options": ["ignore", "emphasise strongly", "remove", "draw a line under"], "answer": 1, "evidence": "tempt a composer to underline them"},
-   {"type": "detail", "prompt": "Why does every line of voice-over force a choice, according to Ruth?", "options": ["The narrator's voice sits in much the same range as a cello", "The director dislikes music", "The narrator speaks too quickly", "The gulls are louder than the narrator"], "answer": 0, "evidence": "The narrator's commentary sits in much the same range as a cello"}
+   {"type": "detail", "prompt": "Why does every line of voice-over force a choice, according to Ruth?", "options": ["The narrator's voice sits in much the same range as a cello", "The director dislikes music and prefers silence", "The narrator speaks so quickly that a tune gets lost", "The gulls and engines flatten the voice of the narrator"], "answer": 0, "rev": 2, "evidence": "The narrator's commentary sits in much the same range as a cello"}
   ],
   "dictation_index": 7,
   "vocabulary": [

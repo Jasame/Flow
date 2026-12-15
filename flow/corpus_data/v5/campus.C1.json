@@ -301,8 +301,8 @@
         "answer": 0,
         "evidence": "For him, a seminar was a place to think out loud, not to present finished thoughts."
       },
-      {"type": "vocab", "prompt": "What does \"baffled\" mean in \"I was genuinely baffled\"?", "options": ["confused and unable to understand", "bored and tired", "angry and offended", "pleased and relieved"], "answer": 0, "evidence": "I was genuinely baffled"},
-      {"type": "detail", "prompt": "What does Yuqi now do in every class?", "options": ["She sits next to Femi", "She asks one half-formed question in the first ten minutes", "She waits for the tutor to call on her", "She reads her notes aloud at the end"], "answer": 1, "evidence": "bring one half-formed question to every class and ask it in the first ten minutes"}
+      {"type": "vocab", "prompt": "What does \"baffled\" mean in \"I was genuinely baffled\"?", "options": ["confused and unable to understand", "bored and tired of the long readings", "angry about being treated unfairly", "pleased that the work was finished"], "answer": 0, "rev": 2, "evidence": "I was genuinely baffled"},
+      {"type": "detail", "prompt": "What does Yuqi now do in every class?", "options": ["She is quiet, as listening carefully is a form of participation", "She asks one half-formed question in the first ten minutes", "She waits until the tutor calls on her", "She reads her notes aloud before the tutor arrives"], "answer": 1, "rev": 2, "evidence": "bring one half-formed question to every class and ask it in the first ten minutes"}
     ],
     "dictation_index": 11,
     "vocabulary": [

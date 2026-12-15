@@ -160,14 +160,14 @@
         "prompt": "What does the passage call the \"nocebo effect\"?",
         "options": [
           "Feeling side effects after being warned about them, even from an inactive pill",
-          "Feeling no change at all after taking a real painkiller",
-          "Getting better simply because a doctor seems kind",
-          "Forgetting to take a pill at the right time"
+          "Feeling no change after taking a real painkiller for a headache",
+          "Getting better simply because a doctor seems kind and gives clear advice",
+          "Forgetting to take a pill and then feeling the pain return"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "People warned about possible side effects sometimes report feeling them"
       },
-      {"type": "inference", "prompt": "What does \"as if the body were following instructions it had written for itself\" suggest?", "options": ["Patients write their own prescriptions", "The relief comes from the person's own body, not from the pill", "Doctors give unclear instructions", "The pill contains written instructions"], "answer": 1, "evidence": "The change comes from the person taking it."},
+      {"type": "inference", "prompt": "What does \"as if the body were following instructions it had written for itself\" suggest?", "options": ["Patients recover faster if they write down what the doctor says", "The relief comes from the person's own body, not from the pill", "Doctors sometimes give instructions that patients cannot understand", "The pill has to be taken exactly as the written instructions say"], "answer": 1, "rev": 2, "evidence": "The change comes from the person taking it."},
       {"type": "detail", "prompt": "According to the text, what kinds of experience do placebos tend to affect?", "options": ["Eyesight problems", "Pain, tiredness or nausea", "Tumours and infections", "Broken bones"], "answer": 1, "evidence": "such as pain, tiredness or nausea"}
     ],
     "dictation_index": 4,

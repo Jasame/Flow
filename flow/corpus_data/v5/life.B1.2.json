@@ -36,7 +36,7 @@
         "evidence": "A lock might be a bit much"
       },
       {"type": "inference", "prompt": "What does Priya's answer \"Maybe\" suggest about the big red note?", "options": ["It was about the milk", "She probably wrote it", "Dan wrote it", "She has never seen it"], "answer": 1, "evidence": "was that big red one on the fridge yours?"},
-      {"type": "detail", "prompt": "What will the fridge door be used for?", "options": ["Shared things like milk and butter", "Angry notes", "Priya's cheese", "Dan's food only"], "answer": 0, "evidence": "the door could be for shared stuff, like milk and butter"}
+      {"type": "detail", "prompt": "What will the fridge door be used for?", "options": ["Shared things like milk and butter", "Angry notes to Dan and his friends", "Priya's cheese and the old soup", "Food that Dan and his friends have bought"], "answer": 0, "rev": 2, "evidence": "the door could be for shared stuff, like milk and butter"}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -167,7 +167,7 @@
         "answer": 0,
         "evidence": "Plants grown in pots dry out much faster than plants in the ground"
       },
-      {"type": "inference", "prompt": "Why should you watch your balcony for a day before you start?", "options": ["To choose plants that suit the amount of sun it gets", "To measure the size of the balcony", "To see whether it rains", "To check whether the neighbours mind"], "answer": 0, "evidence": "notice how much sun it gets"},
+      {"type": "inference", "prompt": "Why should you watch your balcony for a day before you start?", "options": ["To choose plants that suit the amount of sun it gets", "To measure how many pots will fit along the wall", "To see how quickly the rain dries after a storm", "To check whether the neighbours will mind the smell of the soil"], "answer": 0, "rev": 2, "evidence": "notice how much sun it gets"},
       {"type": "vocab", "prompt": "What does \"discouraged\" mean in \"don't be discouraged if something fails\"?", "options": ["losing confidence and the wish to continue", "surprised that growing plants is not easy", "too proud to ask other gardeners for help", "angry with the person who gave you advice"], "answer": 0, "rev": 2, "evidence": "don't be discouraged if something fails"}
     ],
     "dictation_index": 1,
@@ -234,7 +234,7 @@
         "evidence": "he showed me how to replace the switch myself"
       },
       {"type": "inference", "prompt": "Why was Mia \"surprisingly proud\"?", "options": ["The repair had cost nothing", "Bernard had praised her in front of everyone", "She had made a new friend", "She had repaired the lamp with her own hands"], "answer": 3, "evidence": "he showed me how to replace the switch myself"},
-      {"type": "vocab", "prompt": "What does \"donations\" mean in \"a jar for donations\"?", "options": ["tea and biscuits", "tickets", "money that people give freely to help", "broken things"], "answer": 2, "evidence": "there's a jar for donations"}
+      {"type": "vocab", "prompt": "What does \"donations\" mean in \"a jar for donations\"?", "options": ["tea and biscuits for the volunteers", "tickets that show whose turn is next", "money that people give freely to help", "small parts taken out of broken machines"], "answer": 2, "rev": 2, "evidence": "there's a jar for donations"}
     ],
     "dictation_index": 6,
     "vocabulary": [

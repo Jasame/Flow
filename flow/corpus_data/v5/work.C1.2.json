@@ -236,8 +236,8 @@
         "answer": 0,
         "evidence": "It also gives your manager the chance to prepare, which works in your favour"
       },
-      {"type": "inference", "prompt": "Why does asking \"what would need to happen\" turn \"a closed door into a timetable\"?", "options": ["It ends the conversation quickly", "It forces the manager to say yes", "It shows the manager that you are angry", "It changes a refusal into a plan with steps and a date"], "answer": 3, "evidence": "That single question turns a closed door into a timetable."},
-      {"type": "vocab", "prompt": "What does \"ambushed\" mean in \"few people respond well to being ambushed\"?", "options": ["surprised by something without warning", "thanked in public", "promoted", "ignored"], "answer": 0, "evidence": "few people respond well to being ambushed"}
+      {"type": "inference", "prompt": "Why does asking \"what would need to happen\" turn \"a closed door into a timetable\"?", "options": ["It ends the talk quickly, before anybody becomes upset", "It makes the manager feel that a refusal is not allowed", "It shows the manager that you are ready to leave", "It changes a refusal into a plan with steps and a date"], "answer": 3, "rev": 2, "evidence": "That single question turns a closed door into a timetable."},
+      {"type": "vocab", "prompt": "What does \"ambushed\" mean in \"few people respond well to being ambushed\"?", "options": ["surprised by something without warning", "thanked in front of the whole company", "offered a new job with more responsibility", "ignored by someone they respect"], "answer": 0, "rev": 2, "evidence": "few people respond well to being ambushed"}
     ],
     "dictation_index": 2,
     "vocabulary": [

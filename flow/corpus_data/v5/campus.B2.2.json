@@ -168,8 +168,8 @@
         "answer": 0,
         "evidence": "Then close the source and write the idea from memory, using your own structure and your own voice."
       },
-      {"type": "inference", "prompt": "Why does the writer call good paraphrasing \"a test of your own understanding\"?", "options": ["If you cannot explain an idea without the source, you have not really understood it", "Paraphrasing is part of every exam", "Synonyms are difficult to learn", "Teachers mark paraphrases more strictly than essays"], "answer": 0, "evidence": "you quickly discover whether you have really understood it"},
-      {"type": "vocab", "prompt": "What does \"distinctive\" mean in \"accidentally kept a distinctive phrase\"?", "options": ["extremely long", "very common", "grammatically wrong", "special and easy to recognise as someone else's"], "answer": 3, "evidence": "accidentally kept a distinctive phrase"}
+      {"type": "inference", "prompt": "Why does the writer call good paraphrasing \"a test of your own understanding\"?", "options": ["If you cannot explain an idea without the source, you have not really understood it", "Paraphrasing is a common exam task, so students who practise it tend to get better marks", "Synonyms are difficult to learn, so using them shows how many words you know", "Teachers can tell from a paraphrase how much time a student has spent on the essay"], "answer": 0, "rev": 2, "evidence": "you quickly discover whether you have really understood it"},
+      {"type": "vocab", "prompt": "What does \"distinctive\" mean in \"accidentally kept a distinctive phrase\"?", "options": ["too long to fit into a single sentence", "very common in everyday conversation", "wrong in grammar and likely to confuse the reader", "special and easy to recognise as someone else's"], "answer": 3, "rev": 2, "evidence": "accidentally kept a distinctive phrase"}
     ],
     "dictation_index": 7,
     "vocabulary": [

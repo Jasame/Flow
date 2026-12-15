@@ -148,12 +148,12 @@
         "type": "main",
         "prompt": "What is the main point of the passage?",
         "options": [
-          "Batteries slowly fill up with electricity while they are stored",
+          "Batteries slowly fill up with electricity while they are stored, so old ones can still work",
           "A battery holds chemicals that release energy only when electrons can flow through a device",
-          "Rechargeable batteries never lose their ability to hold charge",
-          "A battery works best when it is kept very cold"
+          "Rechargeable batteries can be used for years, because charging returns them to a perfect state",
+          "A battery works best when it is kept cold, because the chemicals then react more slowly"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "a battery stores something quite different: chemicals that are eager to react with each other"
       },
       {
@@ -168,7 +168,7 @@
         "answer": 2,
         "evidence": "If a battery gets very cold, its reactions slow down"
       },
-      {"type": "inference", "prompt": "Why does the writer say it is \"tempting\" to picture a battery as a tank of electricity?", "options": ["It is a common but inaccurate way of imagining a battery", "Batteries really are full of liquid", "Tanks work better than batteries", "It is the correct scientific model"], "answer": 0, "evidence": "In fact, a battery stores something quite different"},
+      {"type": "inference", "prompt": "Why does the writer say it is \"tempting\" to picture a battery as a tank of electricity?", "options": ["It is a common but inaccurate way of imagining a battery", "A battery is partly full of liquid, just as a tank is", "A tank would store electricity better than a battery does", "It is the model that scientists use when they build one"], "answer": 0, "rev": 2, "evidence": "In fact, a battery stores something quite different"},
       {"type": "vocab", "prompt": "What does \"flat\" mean in \"the battery is flat\"?", "options": ["smooth and level", "very thin", "having no power left", "broken into pieces"], "answer": 2, "evidence": "the reaction stops and the battery is flat"}
     ],
     "dictation_index": 4,

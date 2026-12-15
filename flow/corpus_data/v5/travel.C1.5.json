@@ -20,12 +20,12 @@
     "type": "main",
     "prompt": "What is the main purpose of the text?",
     "options": [
-     "To recommend the best travel apps",
+     "To recommend travel apps that work well without a signal",
      "To suggest ways of making the first hour in a new city less stressful",
-     "To argue that taxis are always too expensive",
-     "To describe the writer's worst trip"
+     "To argue that taxis cost too much and that travellers should walk instead",
+     "To describe the worst trip that the writer has taken"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "A little preparation, most of it done before you leave home, can turn that hour into something calmer."
    },
    {
@@ -56,12 +56,12 @@
     "type": "detail",
     "prompt": "Why does the writer advise carrying a little local cash?",
     "options": [
-     "Taxis only accept cash",
-     "Cafés do not take phone payments",
-     "It is required at the border",
+     "Taxi drivers prefer cash for trips that are very short",
+     "Your phone may die before you arrive at the station",
+     "Some countries ask visitors to show it at the border",
      "The ticket machine you need may refuse your card"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "the ticket machine you need will inevitably be the one that refuses your card"
    }
   ],

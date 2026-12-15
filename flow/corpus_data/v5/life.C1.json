@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "which is perhaps the best evidence that it works"
       },
-      {"type": "vocab", "prompt": "What does \"inherently virtuous\" mean in \"Waking early is not inherently virtuous\"?", "options": ["good in itself, by its very nature", "good for your health", "difficult to achieve", "popular online"], "answer": 0, "evidence": "Waking early is not inherently virtuous"},
-      {"type": "detail", "prompt": "What happened when the writer tried getting up at half past five?", "options": ["The writer finished writing a book", "The writer became far more productive", "The writer felt tired by lunchtime and resentful of others", "The writer started making videos"], "answer": 2, "evidence": "they made me tired by lunchtime and quietly resentful"}
+      {"type": "vocab", "prompt": "What does \"inherently virtuous\" mean in \"Waking early is not inherently virtuous\"?", "options": ["good in itself, by its very nature", "useful for people who work from home", "difficult for people who sleep well", "popular with people on the internet"], "answer": 0, "rev": 2, "evidence": "Waking early is not inherently virtuous"},
+      {"type": "detail", "prompt": "What happened when the writer tried getting up at half past five?", "options": ["The writer did their best work in the early golden hours", "The writer became more productive and finished a long book", "The writer felt tired by lunchtime and resentful of others", "The writer bought a spotless mat and posted videos of the workouts online"], "answer": 2, "rev": 2, "evidence": "they made me tired by lunchtime and quietly resentful"}
     ],
     "dictation_index": 7,
     "vocabulary": [

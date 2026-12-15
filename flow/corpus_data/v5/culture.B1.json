@@ -164,7 +164,7 @@
         "evidence": "someone whispers \"fish\", and the whole table loses it"
       },
       {"type": "inference", "prompt": "Why were people laughing after the writer explained the joke?", "options": ["They found the writer's effort funny and charming", "They finally understood the Chinese words", "The drawings were very silly", "Diego had told a better joke"], "answer": 0, "evidence": "They were laughing at how hard I was trying."},
-      {"type": "detail", "prompt": "What did the writer use to explain the joke?", "options": ["A short video", "Drawings on a paper napkin", "A translation app", "A Chinese dictionary"], "answer": 1, "evidence": "with drawings on a paper napkin"}
+      {"type": "detail", "prompt": "What did the writer use to explain the joke?", "options": ["A short video of the family", "Drawings on a paper napkin", "A joke from Chile about a fish", "A Chinese dictionary on the table"], "answer": 1, "rev": 2, "evidence": "with drawings on a paper napkin"}
     ],
     "dictation_index": 8,
     "vocabulary": [

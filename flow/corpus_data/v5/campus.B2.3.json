@@ -301,8 +301,8 @@
     "answer": 0,
     "evidence": "his inability to work at this time of year is a real problem"
    },
-   {"type": "inference", "prompt": "Why does Sam mention Dr Okafor's remark about \"a mature decision\"?", "options": ["To prove that he has finished his essays", "To ask for a better grade", "To complain about the course", "To show that pausing is sensible even if it sounds less impressive"], "answer": 3, "evidence": "a mature decision is often the one that sounds less impressive"},
-   {"type": "vocab", "prompt": "What does \"complication\" mean in \"a minor complication has slowed the healing\"?", "options": ["a successful result", "a type of medicine", "a problem that makes a situation more difficult", "a hospital form"], "answer": 2, "evidence": "a minor complication has slowed the healing"}
+   {"type": "inference", "prompt": "Why does Sam mention Dr Okafor's remark about \"a mature decision\"?", "options": ["To prove that he has finished his essays for the term", "To ask for a better grade than the one he was given last term", "To complain that the course is harder than the group was told", "To show that pausing is sensible even if it sounds less impressive"], "answer": 3, "rev": 2, "evidence": "a mature decision is often the one that sounds less impressive"},
+   {"type": "vocab", "prompt": "What does \"complication\" mean in \"a minor complication has slowed the healing\"?", "options": ["a success that comes sooner than expected", "a type of medicine that helps people to sleep", "a problem that makes a situation more difficult", "a hospital form with a mistake in it"], "answer": 2, "rev": 2, "evidence": "a minor complication has slowed the healing"}
   ],
   "dictation_index": 4,
   "vocabulary": [

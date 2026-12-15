@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "Instead, I took small liberties: a joke swapped for a similar one"
       },
-      {"type": "inference", "prompt": "Why does the writer call her changes \"hospitality\" rather than \"betrayal\"?", "options": ["She sees them as making the text welcoming to new readers", "She wanted to hide the original meaning", "She was translating for a hotel", "She thinks purists are usually right"], "answer": 0, "evidence": "Purists might call that betrayal; I would call it hospitality."},
-      {"type": "detail", "prompt": "What can the choice between two words for \"you\" tell a listener in her mother's language?", "options": ["Whether the sentence is a question", "How many people are listening", "How close the speakers are, how old the listener is, and sometimes whether they have quarrelled", "Whether the speaker is a man or a woman"], "answer": 2, "evidence": "how close you are, how old they are and, occasionally, whether you have recently quarrelled"}
+      {"type": "inference", "prompt": "Why does the writer call her changes \"hospitality\" rather than \"betrayal\"?", "options": ["She sees them as making the text welcoming to new readers", "She hopes they will hide the parts that would upset her cousins", "She was translating the letters for the guests of a small hotel", "She thinks purists are right that a translator should change little"], "answer": 0, "rev": 2, "evidence": "Purists might call that betrayal; I would call it hospitality."},
+      {"type": "detail", "prompt": "What can the choice between two words for \"you\" tell a listener in her mother's language?", "options": ["Whether the sentence is a question, a piece of advice or a joke", "How many people are listening, and whether the speaker wants an answer", "How close the speakers are, how old the listener is, and sometimes whether they have quarrelled", "Whether the translator has taken small liberties with the grammar or the rhythm of the letters"], "answer": 2, "rev": 2, "evidence": "how close you are, how old they are and, occasionally, whether you have recently quarrelled"}
     ],
     "dictation_index": 2,
     "vocabulary": [

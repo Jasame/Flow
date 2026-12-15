@@ -168,8 +168,8 @@
     "answer": 1,
     "evidence": "I suppose I got carried away."
    },
-   {"type": "inference", "prompt": "Why is Dana worried about consistency?", "options": ["The restaurant advertises in the paper", "An exception for Leo would make the paper's standards look unfair to other chefs", "Leo writes too many reviews", "She wants every review to be positive"], "answer": 1, "evidence": "if we make an exception for you, every chef we've ever reviewed will ask why"},
-   {"type": "detail", "prompt": "What does Dana let Leo keep?", "options": ["The whole review unchanged", "A new title for the piece", "The paragraph about the owner", "His two funny lines about the dressing and the bread"], "answer": 3, "evidence": "They're funny, I'll give you that, and you can keep both."}
+   {"type": "inference", "prompt": "Why is Dana worried about consistency?", "options": ["The restaurant pays for adverts in the paper and may stop", "An exception for Leo would make the paper's standards look unfair to other chefs", "A long delay would mean that the review could not be printed on Saturday", "A funny review would make readers expect jokes in the news as well"], "answer": 1, "rev": 2, "evidence": "if we make an exception for you, every chef we've ever reviewed will ask why"},
+   {"type": "detail", "prompt": "What does Dana let Leo keep?", "options": ["The first version of the review", "A new title that makes fun of the harbor restaurant", "The paragraph about the owner and his own cooking", "His two funny lines about the dressing and the bread"], "answer": 3, "rev": 2, "evidence": "They're funny, I'll give you that, and you can keep both."}
   ],
   "dictation_index": 17,
   "vocabulary": [

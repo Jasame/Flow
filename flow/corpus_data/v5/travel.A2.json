@@ -35,7 +35,7 @@
         "answer": 2,
         "evidence": "Your ticket is still good, because the delay wasn't your fault."
       },
-      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["Finding a coffee shop", "Booking a hotel in Lakeside", "Getting help at a station after missing a train", "Buying a new ticket online"], "answer": 2, "evidence": "My first train was late, and I missed my connection to Lakeside."},
+      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["Finding a coffee shop near the station to meet a friend", "Booking a hotel because there are no more trains", "Getting help at a station after missing a train", "Buying a new ticket because the old one has been lost"], "answer": 2, "rev": 2, "evidence": "My first train was late, and I missed my connection to Lakeside."},
       {"type": "vocab", "prompt": "What does \"direct\" mean in \"a direct train\"?", "options": ["leaving from the nearest platform", "travelling faster than other trains", "going straight there without changing", "running on time with no delays"], "answer": 2, "rev": 2, "evidence": "It's direct, so it goes straight there."}
     ],
     "dictation_index": 1,

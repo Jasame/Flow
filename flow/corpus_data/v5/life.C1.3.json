@@ -298,8 +298,8 @@
     "answer": 1,
     "evidence": "The committee had printed thirty programmes for the opening evening, so the crowd that squeezed through the doors was enough to stun them."
    },
-   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A composer's career in a big city", "A competition for a heritage award", "A village working together to restore a neglected piano", "A child learning to play the piano"], "answer": 2, "evidence": "What followed was the most intensive piece of village cooperation anyone could recall."},
-   {"type": "vocab", "prompt": "What does \"neglect\" mean in \"decades of neglect\"?", "options": ["bad weather", "a lack of care and attention", "careful repair", "heavy daily use"], "answer": 1, "evidence": "decades of neglect"}
+   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A composer who leaves the city to write music in a village", "A village hall that wins an award for its medieval building", "A village working together to restore a neglected piano", "A child who learns to play the piano and then gives a concert"], "answer": 2, "rev": 2, "evidence": "What followed was the most intensive piece of village cooperation anyone could recall."},
+   {"type": "vocab", "prompt": "What does \"neglect\" mean in \"decades of neglect\"?", "options": ["cold and rainy weather", "a lack of care and attention", "repair by skilled workers", "heavy use by noisy children"], "answer": 1, "rev": 2, "evidence": "decades of neglect"}
   ],
   "dictation_index": 1,
   "vocabulary": [

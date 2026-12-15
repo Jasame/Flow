@@ -429,7 +429,7 @@
         "answer": 0,
         "evidence": "Fair point. We did spend twenty minutes talking about that cooking show."
       },
-      {"type": "inference", "prompt": "Why does Ravi say he is \"not blaming anyone\"?", "options": ["He wants to leave the group", "He wants to change the group's habit without upsetting his friends", "He thinks Nadia is to blame", "He had not said a word all hour"], "answer": 1, "evidence": "I'm not blaming anyone, because I talked as much as you two did"},
+      {"type": "inference", "prompt": "Why does Ravi say he is \"not blaming anyone\"?", "options": ["He wants to leave the group before the exam next Thursday", "He wants to change the group's habit without upsetting his friends", "He thinks Nadia is to blame, but he does not want to say so", "He had not said a word during the hour, so it was not his fault"], "answer": 1, "rev": 2, "evidence": "I'm not blaming anyone, because I talked as much as you two did"},
       {"type": "detail", "prompt": "What happens if anyone picks up their phone?", "options": ["They explain an extra chapter", "They have to leave the group", "They buy the next round of coffee", "They tell everyone how the show ends"], "answer": 2, "evidence": "if anyone picks up their phone, they buy the next round of coffee"}
     ],
     "dictation_index": 12,

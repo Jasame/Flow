@@ -102,8 +102,8 @@
         "answer": 2,
         "evidence": "Splitting everything equally is simple, but simple is not always the same as fair."
       },
-      {"type": "inference", "prompt": "Why does the writer compare talking about money with talking about taking the bins out?", "options": ["Money should become an ordinary, calm topic in the flat", "Money and rubbish both cause mess", "Bills should be kept near the bins", "Flatmates argue most about the bins"], "answer": 0, "evidence": "the subject loses most of its power to spoil a home"},
-      {"type": "vocab", "prompt": "What does \"taken advantage of\" mean in \"nobody quietly feels taken advantage of\"?", "options": ["given a reward", "treated unfairly so that others benefit", "left alone", "asked for advice"], "answer": 1, "evidence": "nobody quietly feels taken advantage of"}
+      {"type": "inference", "prompt": "Why does the writer compare talking about money with talking about taking the bins out?", "options": ["Money should become an ordinary, calm topic in the flat", "Money and rubbish both cause a mess if they are left too long", "Bills should be kept near the bins where people can see them", "Flatmates argue more about the bins than about the bills"], "answer": 0, "rev": 2, "evidence": "the subject loses most of its power to spoil a home"},
+      {"type": "vocab", "prompt": "What does \"taken advantage of\" mean in \"nobody quietly feels taken advantage of\"?", "options": ["given a reward for doing extra work", "treated unfairly so that others benefit", "left alone when the others go out", "asked for advice about other people's money"], "answer": 1, "rev": 2, "evidence": "nobody quietly feels taken advantage of"}
     ],
     "dictation_index": 9,
     "vocabulary": [

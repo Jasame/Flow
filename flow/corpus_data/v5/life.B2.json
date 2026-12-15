@@ -168,8 +168,8 @@
         "answer": 2,
         "evidence": "The spices go in only when the kitchen starts to smell sweet."
       },
-      {"type": "inference", "prompt": "What does the grandfather mean when he says \"Now it smells right\"?", "options": ["He thinks it needs more salt", "He prefers a different recipe", "The writer has finally made the curry the way he used to", "The curry has gone bad"], "answer": 2, "evidence": "Now it smells right."},
-      {"type": "vocab", "prompt": "What does \"a polite stranger's version\" suggest about the first curry?", "options": ["It was acceptable but lacked the familiar character", "It was far too spicy", "It was the best version so far", "It had been cooked by a stranger"], "answer": 0, "evidence": "tasted like a polite stranger's version of his curry"}
+      {"type": "inference", "prompt": "What does the grandfather mean when he says \"Now it smells right\"?", "options": ["The curry needs a little more salt before they can eat it", "The new recipe is better than the one on his old card", "The writer has finally made the curry the way he used to", "The onions were cooked so long that the smell has gone"], "answer": 2, "rev": 2, "evidence": "Now it smells right."},
+      {"type": "vocab", "prompt": "What does \"a polite stranger's version\" suggest about the first curry?", "options": ["It was acceptable but lacked the familiar character", "It was so spicy that a guest would refuse to eat it", "It was the best version that the writer had made so far", "It had been cooked by a visitor who followed the card"], "answer": 0, "rev": 2, "evidence": "tasted like a polite stranger's version of his curry"}
     ],
     "dictation_index": 10,
     "vocabulary": [

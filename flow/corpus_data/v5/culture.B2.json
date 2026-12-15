@@ -35,8 +35,8 @@
         "answer": 3,
         "evidence": "if you use it too often, people may stop believing you will ever get back to them"
       },
-      {"type": "inference", "prompt": "What does the writer mean by \"Offering an alternative turns a closed door into a half-open one\"?", "options": ["Office doors should be left open", "An alternative keeps the relationship and other possibilities open", "Refusals should be made in writing", "You should always say yes in the end"], "answer": 1, "evidence": "it makes clear that you are turning down the request, not the person"},
-      {"type": "vocab", "prompt": "What does \"snowed under\" mean in \"I'm snowed under this week\"?", "options": ["having too much work to do", "feeling cold", "feeling unwell", "away on holiday"], "answer": 0, "evidence": "I'm snowed under this week"}
+      {"type": "inference", "prompt": "What does the writer mean by \"Offering an alternative turns a closed door into a half-open one\"?", "options": ["Refusing face to face in an office is kinder than sending a message", "An alternative keeps the relationship and other possibilities open", "A refusal should be written down so that it is not forgotten", "A person who refuses at first should agree in the end"], "answer": 1, "rev": 2, "evidence": "it makes clear that you are turning down the request, not the person"},
+      {"type": "vocab", "prompt": "What does \"snowed under\" mean in \"I'm snowed under this week\"?", "options": ["having too much work to do", "feeling lonely in a new city", "staying at home with a bad cold", "away on holiday with my family"], "answer": 0, "rev": 2, "evidence": "I'm snowed under this week"}
     ],
     "dictation_index": 4,
     "vocabulary": [

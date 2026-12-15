@@ -163,8 +163,8 @@
         "answer": 3,
         "evidence": "I'm still waiting for the new images from the design team"
       },
-      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A job interview", "A short daily team meeting about progress and problems", "Planning the design of a new home page", "A long discussion of a payment bug"], "answer": 1, "evidence": "Tell us what you finished yesterday, what you're working on today, and whether anything is blocking you."},
-      {"type": "vocab", "prompt": "What does \"take it offline\" mean in \"let's take it offline\"?", "options": ["turn off the internet", "forget about it", "write an email about it", "discuss it separately, outside the meeting"], "answer": 3, "evidence": "let's take it offline"}
+      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["An interview for a job in the design team", "A short daily team meeting about progress and problems", "A plan for the colours of a new home page", "A long discussion of a bug in the payment form"], "answer": 1, "rev": 2, "evidence": "Tell us what you finished yesterday, what you're working on today, and whether anything is blocking you."},
+      {"type": "vocab", "prompt": "What does \"take it offline\" mean in \"let's take it offline\"?", "options": ["turn off the internet for a few minutes", "forget about it and start something new", "write an email about it to the whole company", "discuss it separately, outside the meeting"], "answer": 3, "rev": 2, "evidence": "let's take it offline"}
     ],
     "dictation_index": 10,
     "vocabulary": [

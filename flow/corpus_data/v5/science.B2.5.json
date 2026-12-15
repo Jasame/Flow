@@ -20,23 +20,23 @@
     "prompt": "What does the text mainly explain?",
     "options": [
      "Why bread goes stale and how temperature affects it",
-     "How to bake bread at home",
-     "Why some flour is better than others",
-     "How plastic bags keep food fresh"
+     "How to bake soft bread at home without special tools",
+     "Why some kinds of flour are better than others",
+     "How plastic bags keep bread fresh for many days"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Most people assume that stale bread has simply lost its water, but that is only part of the story."
    },
    {
     "type": "inference",
     "prompt": "What does the writer suggest about a hard loaf at the end?",
     "options": [
-     "It must be thrown away",
+     "It should be thrown away before it makes someone ill",
      "It can often still be enjoyed after warming",
-     "It has probably gone mouldy",
-     "It should be frozen immediately"
+     "It has probably been kept in a plastic bag for too long",
+     "It should go into the freezer until it is soft again"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "it may not be ruined, only waiting for a little warmth"
    },
    {

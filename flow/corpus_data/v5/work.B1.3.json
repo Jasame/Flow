@@ -31,12 +31,12 @@
     "type": "inference",
     "prompt": "Why does the writer suggest writing down how long each task will take?",
     "options": [
-     "Managers want to know",
+     "Managers want to know how long the work will take before they agree to it",
      "People usually think tasks will take less time than they really do",
-     "It makes the list look longer",
-     "It is a company rule"
+     "A list with times next to each task looks longer and more serious",
+     "A company can pay its workers fairly if it knows their hours"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "because most of us are too hopeful about time"
    },
    {
@@ -174,12 +174,12 @@
     "type": "main",
     "prompt": "What is the writer's opinion?",
     "options": [
-     "Headphones should be banned in offices",
+     "Headphones should be banned in offices, because they stop people from talking",
      "Headphones at work are usually reasonable if they are used sensibly",
-     "Only managers should wear headphones",
-     "Open offices should be closed"
+     "Headphones are useful for managers, but other workers should do without them",
+     "Open offices should be closed, because they are too noisy"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "I think headphones are often a reasonable choice"
    },
    {
@@ -199,11 +199,11 @@
     "prompt": "What does \"a wall\" mean in \"headphones should not become a wall\"?",
     "options": [
      "something that keeps people away",
-     "a place to hang pictures",
-     "a kind of music",
-     "a quiet room"
+     "a place to hang pictures and notes",
+     "a present that workers expect",
+     "a subject for jokes in the office"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "headphones should not become a wall"
    },
    {

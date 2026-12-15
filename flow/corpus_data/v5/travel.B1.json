@@ -301,7 +301,7 @@
         "answer": 1,
         "evidence": "When you travel alone, people seem to notice you more, and they're kinder than I expected."
       },
-      {"type": "inference", "prompt": "What does Hana mean by \"Better than fine, actually\"?", "options": ["She wants to come home", "She is feeling ill", "She has lost her money", "She is really enjoying the trip"], "answer": 3, "evidence": "I wanted you to know that I'm fine."},
+      {"type": "inference", "prompt": "What does Hana mean by \"Better than fine, actually\"?", "options": ["She misses home and wants to go back", "She was ill but feels better now", "She has found the money that she lost", "She is really enjoying the trip"], "answer": 3, "rev": 2, "evidence": "I wanted you to know that I'm fine."},
       {"type": "vocab", "prompt": "What does \"lonely\" mean in \"there are still lonely moments\"?", "options": ["sad because you are alone", "worried about getting lost", "tired because you walk a lot", "quiet because it is late"], "answer": 0, "rev": 2, "evidence": "there are still lonely moments, especially at night"}
     ],
     "dictation_index": 6,
@@ -404,12 +404,12 @@
         "type": "main",
         "prompt": "Why is Kwame's trip special?",
         "options": [
-          "He is going to a family wedding",
+          "He is going to a big wedding in his village",
           "His mother doesn't know he is coming home",
-          "It is his first time on a plane",
+          "He has not been on a plane before",
           "He is starting a new job abroad"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "my mum has no idea I'm coming back this week"
       },
       {

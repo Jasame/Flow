@@ -35,8 +35,8 @@
         "answer": 1,
         "evidence": "unless you happen to share their tastes, their favourite restaurant may leave you puzzled"
       },
-      {"type": "inference", "prompt": "Why does the writer suggest asking why a guidebook and a local disagree?", "options": ["The disagreement often shows how a place has changed", "Guidebooks are always out of date", "Locals usually dislike tourists", "One of them is probably lying"], "answer": 0, "evidence": "the answer often reveals how a place has changed"},
-      {"type": "vocab", "prompt": "What does \"impartial\" mean in \"hardly impartial\"?", "options": ["expensive", "well informed", "friendly and welcoming", "fair and not favouring anyone"], "answer": 3, "evidence": "perfectly human but hardly impartial"}
+      {"type": "inference", "prompt": "Why does the writer suggest asking why a guidebook and a local disagree?", "options": ["The disagreement often shows how a place has changed", "Guidebooks go out of date as soon as they are printed", "Locals dislike tourists and often give them bad advice", "One of the two has a reason to hide the truth"], "answer": 0, "rev": 2, "evidence": "the answer often reveals how a place has changed"},
+      {"type": "vocab", "prompt": "What does \"impartial\" mean in \"hardly impartial\"?", "options": ["expensive compared with others", "well informed about the area", "friendly to foreign visitors", "fair and not favouring anyone"], "answer": 3, "rev": 2, "evidence": "perfectly human but hardly impartial"}
     ],
     "dictation_index": 2,
     "vocabulary": [

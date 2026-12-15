@@ -164,7 +164,7 @@
         "evidence": "A glowing screen in a dark room is surprisingly bright"
       },
       {"type": "inference", "prompt": "Why might you keep a sweet ready?", "options": ["Because food in the theatre is expensive", "To stop a cough from disturbing other people", "To give to the actors", "Because the play is very long"], "answer": 1, "evidence": "If you feel a cough coming, you might want to keep a sweet ready"},
-      {"type": "vocab", "prompt": "What does \"Latecomers\" mean in \"Latecomers may be asked to wait outside\"?", "options": ["people who arrive after the start", "ticket sellers", "people who leave early", "actors"], "answer": 0, "evidence": "Latecomers may be asked to wait outside"}
+      {"type": "vocab", "prompt": "What does \"Latecomers\" mean in \"Latecomers may be asked to wait outside\"?", "options": ["people who arrive after the start", "people who sell tickets at the door", "people who leave before the end", "actors who wait for their turn"], "answer": 0, "rev": 2, "evidence": "Latecomers may be asked to wait outside"}
     ],
     "dictation_index": 3,
     "vocabulary": [

@@ -538,12 +538,12 @@
         "type": "main",
         "prompt": "How did Lin deal with the problem?",
         "options": [
-          "She did Jack's part herself",
-          "She complained to the tutor",
+          "She did Jack's part herself and stayed silent",
+          "She complained about him to the tutor by email",
           "She raised it politely at the meeting",
-          "She left the group"
+          "She asked Tom to write the introduction instead"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "I'm a bit worried that we don't have the introduction yet."
       },
       {

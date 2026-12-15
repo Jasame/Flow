@@ -296,8 +296,8 @@
         "answer": 0,
         "evidence": "the opening compliment makes them brace for the \"but\""
       },
-      {"type": "inference", "prompt": "What does the example about answering questions meant for Lin show?", "options": ["Good feedback names a specific action and its effect", "Questions should be sent in writing", "Lin is a difficult colleague", "Meetings should be shorter"], "answer": 0, "evidence": "describe one specific thing you noticed"},
-      {"type": "detail", "prompt": "What does the writer suggest saying when you receive feedback?", "options": ["\"Thanks, can you give me another example?\"", "\"I disagree completely.\"", "\"I will fix it at once.\"", "\"That was not my fault.\""], "answer": 0, "evidence": "Thanks, can you give me another example?"}
+      {"type": "inference", "prompt": "What does the example about answering questions meant for Lin show?", "options": ["Good feedback names a specific action and its effect", "Questions in a meeting should be sent in writing first", "Lin is too quiet to be useful in a busy meeting", "Meetings go better when one person answers for the team"], "answer": 0, "rev": 2, "evidence": "describe one specific thing you noticed"},
+      {"type": "detail", "prompt": "What does the writer suggest saying when you receive feedback?", "options": ["\"Thanks, can you give me another example?\"", "\"What was going on for you there?\"", "\"I will fix it at once, so please don't worry.\"", "\"That was not my fault, to be honest.\""], "answer": 0, "rev": 2, "evidence": "Thanks, can you give me another example?"}
     ],
     "dictation_index": 9,
     "vocabulary": [

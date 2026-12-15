@@ -284,11 +284,11 @@
         "prompt": "What is the main point of the explainer?",
         "options": [
           "Baby-like features reliably trigger a caring response, and designers use this on purpose",
-          "Cute features were invented by modern toy companies",
-          "People who like cute animals are easily fooled by advertising",
-          "The affection people feel for cute objects is not real"
+          "Cute features were invented by modern toy companies, and real animals rarely have them",
+          "People who like cute animals are easily fooled, so adverts for toys should be controlled",
+          "The affection people feel for cute objects is not real, because the objects cannot love them"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "The emotion is entirely authentic; it is simply being evoked by a design rather than by a creature that needs us."
       },
       {
@@ -303,7 +303,7 @@
         "answer": 2,
         "evidence": "tend to have oversized heads, huge eyes and stubby legs"
       },
-      {"type": "inference", "prompt": "What is the writer's attitude to cute designs used to sell products?", "options": ["Cute designs should be banned", "People who like cute toys are being foolish", "The feelings are real, but we should notice when they are being used to sell", "Advertisers do not understand cuteness"], "answer": 2, "evidence": "it may help us notice when a sweet face is being used to conceal a sales pitch"},
+      {"type": "inference", "prompt": "What is the writer's attitude to cute designs used to sell products?", "options": ["The designs are unfair to children, so toys with big eyes should be banned", "The people who like such toys are foolish, because they confuse them with babies", "The feelings are real, but we should notice when they are being used to sell", "The advertisers do not understand cuteness, so their adverts rarely work"], "answer": 2, "rev": 2, "evidence": "it may help us notice when a sweet face is being used to conceal a sales pitch"},
       {"type": "vocab", "prompt": "What does \"menacing\" mean in \"narrow, menacing eyes\"?", "options": ["sleepy", "colourful", "threatening", "friendly"], "answer": 2, "evidence": "narrow, menacing eyes"}
     ],
     "dictation_index": 11,

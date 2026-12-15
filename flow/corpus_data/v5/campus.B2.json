@@ -35,8 +35,8 @@
         "answer": 0,
         "evidence": "because you'll be far too nice"
       },
-      {"type": "main", "prompt": "What are Hannah and Kenji mainly discussing?", "options": ["Why Marcus transferred to their university", "How to deal fairly with a teammate who has not contributed", "How to write a research summary", "Which tutor to complain to"], "answer": 1, "evidence": "Has Marcus sent anything yet"},
-      {"type": "vocab", "prompt": "What does \"overwhelmed\" mean in \"you think he's overwhelmed\"?", "options": ["angry", "having too much to deal with", "very bored", "very confident"], "answer": 1, "evidence": "So you think he's overwhelmed"}
+      {"type": "main", "prompt": "What are Hannah and Kenji mainly discussing?", "options": ["Why Marcus transferred to their university this term", "How to deal fairly with a teammate who has not contributed", "How to divide a research summary between two people", "Which tutor would be best to complain to about a low mark"], "answer": 1, "rev": 2, "evidence": "Has Marcus sent anything yet"},
+      {"type": "vocab", "prompt": "What does \"overwhelmed\" mean in \"you think he's overwhelmed\"?", "options": ["angry with the rest of the group", "having too much to deal with", "bored by the topic they chose", "sure that his work is good enough"], "answer": 1, "rev": 2, "evidence": "So you think he's overwhelmed"}
     ],
     "dictation_index": 13,
     "vocabulary": [

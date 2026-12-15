@@ -27,15 +27,15 @@
         "type": "detail",
         "prompt": "Why did software testing look \"oddly familiar\" to Tomasz?",
         "options": [
-          "He had used a lot of apps while he was working as a chef",
-          "His friend had already explained it to him several times",
+          "Like a busy kitchen during the dinner rush, everything was going wrong at once",
+          "He had learned the basics on an evening course before his friend showed him an app",
           "Like following a recipe, it means checking each step to see where things fail",
-          "Testing apps also involves working long hours at weekends"
+          "Testers also work at weekends, so they rarely see their friends"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "A tester follows a recipe step by step, looking for the moment it goes wrong."
       },
-      {"type": "inference", "prompt": "What does Tomasz mean when he says useful skills are \"hiding in plain sight\"?", "options": ["People often fail to notice skills they already have", "Chefs hide their recipes", "Testers hide problems from customers", "Skills should be kept secret"], "answer": 0, "evidence": "Look for the skills you already have, not the ones you lack."},
+      {"type": "inference", "prompt": "What does Tomasz mean when he says useful skills are \"hiding in plain sight\"?", "options": ["People often fail to notice skills they already have", "Chefs prefer to keep their best recipes to themselves", "Testers tend to hide small problems from their customers", "New skills should be kept secret until they are perfect"], "answer": 0, "rev": 2, "evidence": "Look for the skills you already have, not the ones you lack."},
       {"type": "vocab", "prompt": "What does \"flag\" mean in \"learn to flag a problem immediately\"?", "options": ["solve without asking for help", "laugh about and forget", "hide from the customers", "point out or report"], "answer": 3, "rev": 2, "evidence": "learn to flag a problem immediately"}
     ],
     "dictation_index": 7,
@@ -102,8 +102,8 @@
         "answer": 0,
         "evidence": "this felt more like a conversation than a test"
       },
-      {"type": "vocab", "prompt": "What does \"slip\" mean in \"your own deadlines slip\"?", "options": ["are cancelled", "fall on the floor", "come earlier", "are missed or pushed later"], "answer": 3, "evidence": "your own deadlines slip"},
-      {"type": "detail", "prompt": "What does Esther ask Rohan to do with new requests from now on?", "options": ["Send them to another team", "Check them against his priorities and tell her about any clash", "Do them before his own work", "Refuse all of them"], "answer": 1, "evidence": "check any new request against your priorities first"}
+      {"type": "vocab", "prompt": "What does \"slip\" mean in \"your own deadlines slip\"?", "options": ["are set by another team each month", "become easier to meet than before", "come much earlier than planned", "are missed or pushed later"], "answer": 3, "rev": 2, "evidence": "your own deadlines slip"},
+      {"type": "detail", "prompt": "What does Esther ask Rohan to do with new requests from now on?", "options": ["Help other teams whenever they ask, as nobody wants him to look unhelpful", "Check them against his priorities and tell her about any clash", "Do them before his own work, so that people find him helpful", "Write them down in the clear weekly updates that he sends to the client"], "answer": 1, "rev": 2, "evidence": "check any new request against your priorities first"}
     ],
     "dictation_index": 5,
     "vocabulary": [

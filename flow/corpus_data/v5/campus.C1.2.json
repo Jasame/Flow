@@ -293,16 +293,16 @@
         "type": "detail",
         "prompt": "Why did Amira usually avoid giving advice?",
         "options": [
-          "She was afraid of giving the wrong answer",
-          "Her mentee rarely asked her any questions",
+          "She had no map of the course, so the questions were much harder to answer",
+          "Her mentee rarely asked her any questions about the course",
           "She found that people often discover their own views by talking freely",
-          "The university did not allow mentors to give advice"
+          "The university did not allow mentors to give advice on courses"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "people often work out what they think simply by saying it aloud to someone who isn't judging them"
       },
       {"type": "inference", "prompt": "Why does Amira see her mentee messaging her \"less and less\" as a good sign?", "options": ["It proved the mentee had lost interest in her course", "It gave Amira more free time", "It showed the mentee was becoming independent", "It meant the course had become easier"], "answer": 2, "evidence": "being useful to someone and being needed by them are different things"},
-      {"type": "vocab", "prompt": "What does \"resisted the urge\" mean in \"resisted the urge to fill every silence\"?", "options": ["stopped herself from doing something she wanted to do", "tried very hard to do something", "forgot to do something", "asked permission to do something"], "answer": 0, "evidence": "resisted the urge to fill every silence"}
+      {"type": "vocab", "prompt": "What does \"resisted the urge\" mean in \"resisted the urge to fill every silence\"?", "options": ["stopped herself from doing something she wanted to do", "made a great effort to do something as well as she could", "forgot to do something that she had promised", "asked permission to do something for another person"], "answer": 0, "rev": 2, "evidence": "resisted the urge to fill every silence"}
     ],
     "dictation_index": 8,
     "vocabulary": [
