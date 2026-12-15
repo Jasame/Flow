@@ -4102,6 +4102,16 @@ def speak_bar_check(browser):
     finish(pg); x = pg.evaluate(READ)
     check(dev, '口语情景, the same answer: whole, it is above the bar and the next line can be sent', x['stuck'] and clear(x) and not pg.evaluate("document.getElementById('dlgSend').disabled") and not errors, (x, errors[:1]))
     ctx.close()
+    # the screen turned upright some seconds after the learner scrolled by hand (back, and to the end again), the browser
+    # throwing the page to its top first as iOS does: that jump is not the learner reading back, the last answer is in sight
+    ctx, pg, seen, errors = talk(1180, 820, True, motion='no-preference')
+    cdp = ctx.new_cdp_session(pg)
+    flick(260); pg.wait_for_timeout(400); flick(-3000); pg.wait_for_timeout(2200)
+    pg.evaluate('scrollTo(0, 0)'); pg.wait_for_timeout(60)
+    pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(1500)
+    x = pg.evaluate(READ)
+    check(dev, '口语情景: turned upright a while after scrolling by hand, the page thrown to its top by the browser: the last answer is above the bar again', x['stuck'] and clear(x) and not errors, (x, errors[:1]))
+    ctx.close()
     # a narrow window with a mouse has the bar stuck too: 向上翻页 on the keyboard in the middle of an answer is the learner reading back as well
     ctx, pg, seen, errors = talk(768, 1024, True, lines=3, motion='no-preference', touch=False)
     pg.evaluate(STREAM); begin(pg)

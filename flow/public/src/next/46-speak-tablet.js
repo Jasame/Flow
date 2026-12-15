@@ -83,7 +83,11 @@
     // wheel, a key or the mouse outside the bar, so 向上翻页 and the scroll bar too), at once, also in the middle of
     // the page's own scroll; the page's own scrolling, a keyboard coming up or a turn of the screen never does. Back
     // at the end by hand, the page follows again. A new line in the talk is gone to as before.
-    let tail = null, due = 0, atEnd = true, byHand = false;
+    // byHand is a time: scrolling counts as the learner's for a moment after their last move and for as long as it
+    // goes on (a flick carries on by itself), not for good. Else a learner who once scrolled by hand and later turned
+    // the screen had the browser's own jump (iOS throws the page to its top) taken for reading back, and the last
+    // answer was left out of sight (B8).
+    let tail = null, due = 0, atEnd = true, byHand = 0;
     const HAND = ['touchmove', 'wheel', 'keydown', 'mousedown'];
     const vv = window.visualViewport;
     const where = () => {
@@ -105,16 +109,16 @@
       const w = where();
       if (!w) { tail = chat.lastElementChild; return; }
       const fresh = w.m !== tail; tail = w.m;
-      if (fresh) { atEnd = true; byHand = false; }
+      if (fresh) { atEnd = true; byHand = 0; }
       if (!atEnd || w.under <= 1) return;  // reading back; or clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
       if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED ? 'auto' : 'smooth' });
     };
     // the talk or the room changed: at the end the page follows, and its scrolling from here on is its own until the learner moves it again
-    function soon() { if (atEnd) byHand = false; if (!due) due = requestAnimationFrame(clear); }
+    function soon() { if (atEnd) byHand = 0; if (!due) due = requestAnimationFrame(clear); }
     // where the learner's own scrolling has left the page
-    function scrolled() { if (gone() || !byHand) return; const w = where(); if (w) atEnd = w.under <= 24 || w.over <= 24; }
-    function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) byHand = true; }
+    function scrolled() { const now = Date.now(); if (gone() || now > byHand) return; byHand = now + 400; const w = where(); if (w) atEnd = w.under <= 24 || w.over <= 24; }
+    function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) byHand = Date.now() + 1200; }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
     addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', soon);
