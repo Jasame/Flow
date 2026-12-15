@@ -26,7 +26,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = [*sorted((ROOT / 'flow' / 'public' / 'src' / 'next').glob('*.js')),
-           *(ROOT / 'flow' / 'public' / n for n in ('sw.js', 'survey.js', 'about.js'))]
+           *(ROOT / 'flow' / 'public' / n for n in ('sw.js', 'survey.js', 'about.js', 'pdfjs/worker.js'))]
+# pdf.js, as Mozilla ships it: only its syntax is checked (what would stop it parsing). Its legacy build brings its own
+# copies of the newer built-ins; tools/test_pdf_import.py runs it with Safari 15.0's missing ones taken away.
+VENDORED = [ROOT / 'flow' / 'public' / 'pdfjs' / n for n in ('pdf.min.js', 'pdf.worker.min.js')]
 STYLES = [*sorted((ROOT / 'flow' / 'public' / 'src' / 'next').glob('*.css')),
           *(ROOT / 'flow' / 'public' / n for n in ('survey.css', 'about.css'))]
 

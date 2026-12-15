@@ -1,0 +1,12 @@
+/* 我的文章 · 从 PDF 导入 (71-import-pdf.js): the sheet that lists a page's paragraphs to tick. The count and the buttons stay
+   at the sheet's bottom while the paragraphs scroll under them. */
+.pdf-pick p{margin:0;overflow-wrap:anywhere}
+.pdf-nav{display:flex;gap:8px;align-items:center}
+.pdf-nav select{flex:1;min-width:0}
+.pdf-list{display:flex;flex-direction:column;gap:8px;min-height:30vh}
+.pdf-p{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--sunk);cursor:pointer;line-height:1.55}
+.pdf-p input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--green);flex:none}
+.pdf-p span{min-width:0;overflow-wrap:anywhere}
+.pdf-foot{position:sticky;bottom:calc(-20px - var(--sab));display:flex;flex-direction:column;gap:10px;background:var(--paper);padding:12px 0 calc(20px + var(--sab));margin-bottom:calc(-20px - var(--sab))}
+.pdf-over{color:var(--red)}
+@media (min-width:960px){#sheet .sheet-card:has(.pdf-pick){max-width:680px}}  /* compat-ok: iOS 15.0–15.3 keep the usual 460px sheet */
