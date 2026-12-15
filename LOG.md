@@ -3013,3 +3013,10 @@
   - #962 iPad 四处小修：下一题、单词筛选、英文筛选叠字、全部练习收起（单词）
 - 自检：DEPLOYED，装了 24 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49494921214
+
+### b369 · 2026-12-15 17:34
+- main `50ae579`，构建 `887edf8`
+- 新合并的 PR（自 b368 起）：
+  - #974 指南：一天之内看过答案只在题目页和练习里查；能力雷达语法分不限没做过测评（操作指南）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49508910416
