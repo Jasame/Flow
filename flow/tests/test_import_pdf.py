@@ -1,12 +1,14 @@
-"""从 PDF 导入 (B4, 2026-12-15): the PDF is read in the browser by pdf.js (public/pdfjs, 71-import-pdf.js). Here: the library
+"""从 PDF 导入 (B4, 2026-12-15): the PDF is read in the browser by pdf.js (public/pdfjs-<version>, 71-import-pdf.js). Here: the library
 is the file that was checked, the option that stops CVE-2024-4367 is on every call, and lines become paragraphs. What the
 page does, and the malicious font itself, are in tools/test_pdf_import.py (a browser)."""
-import hashlib, json, re, shutil, subprocess, sys, unittest
+import hashlib, json, re, shutil, subprocess, sys, threading, unittest, urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
 
 PUBLIC = Path(__file__).resolve().parents[1] / 'public'
+LIB = PUBLIC / f'pdfjs-{app.PDFJS}'
 SRC = PUBLIC / 'src/next'
 JS = SRC / '71-import-pdf.js'
 
@@ -29,16 +31,16 @@ def line(text, y, x=72, r=400, h=12):
 
 class LibraryTests(unittest.TestCase):
     def test_the_files_are_the_ones_the_notice_names(self):
-        notice = (PUBLIC / 'pdfjs/NOTICE.txt').read_text(encoding='utf-8')
+        notice = (LIB / 'NOTICE.txt').read_text(encoding='utf-8')
         named = re.findall(r'^([0-9a-f]{64})  (\S+)', notice, re.M)
         self.assertEqual({n for _, n in named}, {'pdf.min.js', 'pdf.worker.min.js', 'LICENSE.txt'})
         for want, name in named:
-            self.assertEqual(hashlib.sha256((PUBLIC / 'pdfjs' / name).read_bytes()).hexdigest(), want, name)
-        self.assertIn('Apache License', (PUBLIC / 'pdfjs/LICENSE.txt').read_text(encoding='utf-8'))
+            self.assertEqual(hashlib.sha256((LIB / name).read_bytes()).hexdigest(), want, name)
+        self.assertIn('Apache License', (LIB / 'LICENSE.txt').read_text(encoding='utf-8'))
 
     def test_one_version_everywhere(self):
         self.assertIn(f"const PDFJS = '{app.PDFJS}'", JS.read_text(encoding='utf-8'))
-        self.assertIn(f'(pdfjs-dist) {app.PDFJS},', (PUBLIC / 'pdfjs/NOTICE.txt').read_text(encoding='utf-8'))
+        self.assertIn(f'(pdfjs-dist) {app.PDFJS},', (LIB / 'NOTICE.txt').read_text(encoding='utf-8'))
 
     def test_every_getDocument_turns_eval_off(self):
         """CVE-2024-4367: without isEvalSupported: false a font in a PDF can run script in the page."""
@@ -56,6 +58,17 @@ class LibraryTests(unittest.TestCase):
     def test_the_policy_gives_no_eval(self):
         self.assertIn("script-src 'self';", app.csp())
         self.assertNotIn('unsafe', app.csp())
+
+    def test_the_site_serves_it(self):
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        for f in sorted(LIB.iterdir()):
+            with self.subTest(f.name), urllib.request.urlopen(f'http://127.0.0.1:{srv.server_port}/{LIB.name}/{f.name}') as r:
+                self.assertEqual(r.read(), f.read_bytes())
+                self.assertIn('javascript' if f.suffix == '.js' else 'text/plain', r.headers['Content-Type'])
+                self.assertEqual(r.headers['Cache-Control'], 'public, max-age=31536000, immutable' if f.name.startswith('pdf.') else 'no-cache')
 
     def test_the_first_page_does_not_load_it(self):
         self.assertNotIn('pdfjs', (PUBLIC / 'next.html').read_text(encoding='utf-8'))

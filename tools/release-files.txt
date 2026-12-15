@@ -342,11 +342,11 @@ flow/public/manifest.webmanifest
 flow/public/next.css
 flow/public/next.html
 flow/public/next.js
-flow/public/pdfjs/LICENSE.txt
-flow/public/pdfjs/NOTICE.txt
-flow/public/pdfjs/pdf.min.js
-flow/public/pdfjs/pdf.worker.min.js
-flow/public/pdfjs/worker.js
+flow/public/pdfjs-3.11.174/LICENSE.txt
+flow/public/pdfjs-3.11.174/NOTICE.txt
+flow/public/pdfjs-3.11.174/pdf.min.js
+flow/public/pdfjs-3.11.174/pdf.worker.min.js
+flow/public/pdfjs-3.11.174/worker.js
 flow/public/survey.css
 flow/public/survey.html
 flow/public/survey.js

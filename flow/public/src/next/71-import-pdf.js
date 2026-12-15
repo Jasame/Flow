@@ -1,5 +1,6 @@
   /* ---------- 我的文章 · 从 PDF 导入 (内测版, importFilesOn; B4, 2026-12-15) ----------
-     The PDF is read here, in the browser, by pdf.js (public/pdfjs, fetched only when a PDF is chosen). The learner ticks
+     The PDF is read here, in the browser, by pdf.js (public/pdfjs-<version>, fetched only when a PDF is chosen;
+     its version is in its path, so the library and its worker always match). The learner ticks
      paragraphs page by page and only those go into the paste box; the file itself is never sent. A scanned PDF has no
      text: the page says so, there is no OCR. Written for old Safari (no optional chaining, no lookbehind).
      pdf.js 3.11.174 has CVE-2024-4367 (a font in a PDF can run script): isEvalSupported must stay false in every
@@ -8,7 +9,7 @@
   let pdfLibAsked = null;
   function pdfLib() {
     if (pdfLibAsked) return pdfLibAsked;
-    const old = !Array.prototype.at;  // Safari 15.0–15.3: pdf.js needs .at(), here and in its worker (pdfjs/worker.js)
+    const old = !Array.prototype.at;  // Safari 15.0–15.3: pdf.js needs .at(), here and in its worker (worker.js there)
     if (old) [Array, String, Object.getPrototypeOf(Int8Array)].forEach(T => {
       if (!T.prototype.at) Object.defineProperty(T.prototype, 'at', { configurable: true, writable: true, value: function (n) {
         n = Math.trunc(n) || 0;
@@ -16,14 +17,16 @@
       } });
     });
     pdfLibAsked = new Promise((ok, no) => {
-      const s = document.createElement('script');
-      s.src = '/pdfjs/pdf.min.js?v=' + PDFJS;
+      const s = document.createElement('script'), dir = '/pdfjs-' + PDFJS + '/';
+      const late = setTimeout(() => { s.remove(); no(new Error('net')); }, 30000);
+      s.src = dir + 'pdf.min.js';
       s.onload = () => {
+        clearTimeout(late);
         if (!window.pdfjsLib) { no(new Error('old')); return; }  // a browser too old to parse it
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = (old ? '/pdfjs/worker.js?v=' : '/pdfjs/pdf.worker.min.js?v=') + PDFJS;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = dir + (old ? 'worker.js' : 'pdf.worker.min.js');
         ok(window.pdfjsLib);
       };
-      s.onerror = () => { s.remove(); no(new Error('net')); };
+      s.onerror = () => { clearTimeout(late); s.remove(); no(new Error('net')); };
       document.head.appendChild(s);
     });
     pdfLibAsked.catch(() => { pdfLibAsked = null; });
@@ -104,29 +107,42 @@
       return all + (cut ? (/[A-Za-z]-$/.test(all) ? '\n' : ' ') : '\n\n') + t;
     }, '');
   }
+  const pdfWhy = x => x && (x.name === 'PasswordException' ? 'lock' : /worker/i.test(x.message) ? 'net' : x.message);  // net, too: the worker file did not arrive
   function pdfError(x) {
-    const why = x && (x.name === 'PasswordException' ? 'lock' : /worker/i.test(x.message) ? 'net' : x.message);  // the worker file did not arrive
+    const why = pdfWhy(x);
     return why === 'lock' ? zhEn('这个 PDF 有密码，读不了。', 'This PDF has a password, so it cannot be read.')
       : why === 'old' ? zhEn('这台设备的系统较旧，读不了 PDF。可以把文字复制后粘贴进来。', 'This device is too old to read PDFs here. You can copy the text and paste it in.')
-      : why === 'net' ? zhEn('读 PDF 的工具没有下载成功，请联网后再试。', 'The PDF reader could not be downloaded. Connect and try again.')
+      : why === 'net' ? zhEn('没能下载读取 PDF 的工具，请检查网络。', 'The PDF reader could not be downloaded. Check your connection.')
       : zhEn('读不了这个文件，它可能损坏了。', 'Could not read this file. It may be damaged.');
   }
   function bindPdfFile(f, current) {
     const box = f.querySelector('#impPdf');
     if (!box) return;
     const pick = box.querySelector('input[type=file]'), btn = box.querySelector('[data-pdf-pick]'), note = box.querySelector('[data-pdf-note]');
-    const say = t => { note.textContent = t; note.hidden = !t; };
     let filled = '', titled = '';
-    btn.onclick = () => pick.click();
-    pick.onchange = async () => {
+    const say = (t, again) => {  // again: the file to read once more, kept so it need not be chosen again
+      note.textContent = t; note.hidden = !t;
+      if (!again) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'link tiny'; b.textContent = zhEn('重试', 'Try again'); b.onclick = () => read(again);
+      note.append(' ', b);
+    };
+    btn.onclick = () => {  // the picker must open in the tap itself, or iPhone and iPad block it: nothing is loaded first
+      if (navigator.onLine === false) say(zhEn('现在没有网络，联网后才能导入 PDF。也可以先粘贴文字。', 'You are offline. Connect to import a PDF, or paste text for now.'));
+      else pick.click();
+    };
+    pick.onchange = () => {
       const file = pick.files && pick.files[0];
       pick.value = '';
-      if (!file || btn.disabled) return;
+      if (file) read(file);
+    };
+    const read = async file => {
+      if (btn.disabled) return;
       if (!/\.pdf$/i.test(file.name) || file.size > PDF_MOST) {
         say(zhEn('只能选 PDF 文件，不超过 20 MB。', 'Choose a PDF file of 20 MB or less.'));
         return;
       }
-      btn.disabled = true; say(zhEn('正在读 PDF…', 'Reading the PDF…'));
+      btn.disabled = true; say(zhEn('正在准备读取 PDF…', 'Getting ready to read the PDF…'));
       let task = null;
       try {
         const lib = await pdfLib();
@@ -164,7 +180,9 @@
         } });
       } catch (x) {
         if (task) task.destroy();
-        say(pdfError(x));
+        const net = pdfWhy(x) === 'net';
+        if (net) { pdfLibAsked = null; delete window.pdfjsLib; }  // pdf.js remembers that its worker failed: 重试 takes a fresh copy
+        if (current()) say(pdfError(x), net && file);
       } finally { btn.disabled = false; }
     };
   }

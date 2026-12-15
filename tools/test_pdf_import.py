@@ -1,4 +1,4 @@
-"""从 PDF 导入 (71-import-pdf.js, public/pdfjs) in a real browser: made-up PDFs, intercepted requests only.
+"""从 PDF 导入 (71-import-pdf.js, public/pdfjs-<version>) in a real browser: made-up PDFs, intercepted requests only.
 
 CVE-2024-4367: pdf.js before 4.2.67 runs script hidden in a font's FontMatrix unless isEvalSupported is false. evil_font()
 is a harmless one of our own: all its script does is set window.flowPdfRan. The first test shows that it does run with the
@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'flow'))
 import app  # the site's own Content-Security-Policy
 
-PDFJS = ROOT / 'flow/public/pdfjs'
+LIB = f'/pdfjs-{app.PDFJS}/'
+PDFJS = ROOT / f'flow/public{LIB}'
 ONE = ['The bus was late again this morning. Nobody at the stop', 'seemed surprised, and a woman next to me said that it',
        'happens every week when it rains.']
 TWO = ['I decided to walk instead. It took twenty minutes, but', 'the weather was lovely and I saw a fox by the river,',
@@ -134,11 +135,11 @@ class Pdf(journey.Journey):
         if path == '/next.js':
             return route.fulfill(content_type='text/javascript', body=journey.JS.replace(
                 'S.home={session:{user:S.user}}', 'S.home={session:{user:S.user,import_files:true}}'))
-        if path.startswith('/pdfjs/'):
-            body = (PDFJS / path[7:]).read_text(encoding='utf-8')
-            return route.fulfill(content_type='text/javascript', body=(self.worker_first if path == '/pdfjs/worker.js' else '') + body)
+        if path.startswith(LIB):
+            body = (PDFJS / path[len(LIB):]).read_text(encoding='utf-8')
+            return route.fulfill(content_type='text/javascript', body=(self.worker_first if path == LIB + 'worker.js' else '') + body)
         if path == '/bare':
-            return route.fulfill(content_type='text/html', body='<!doctype html><title>bare</title><script src="/pdfjs/pdf.min.js"></script>')
+            return route.fulfill(content_type='text/html', body=f'<!doctype html><title>bare</title><script src="{LIB}pdf.min.js"></script>')
         return super().respond(route)
 
     def choose(self, data, name='My trip.pdf'):
@@ -150,14 +151,14 @@ class Pdf(journey.Journey):
     def drawn(self, options):
         """Draws a page of the malicious PDF on a page of its own, without the site's policy: did its script run?"""
         self.page.goto('https://flow.invalid/bare')
-        return self.page.evaluate("""async ([bytes, options]) => {
-          pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.js';
+        return self.page.evaluate("""async ([bytes, options, lib]) => {
+          pdfjsLib.GlobalWorkerOptions.workerSrc = lib + 'pdf.worker.min.js';
           const doc = await pdfjsLib.getDocument(Object.assign({ data: new Uint8Array(bytes), disableFontFace: true }, options)).promise;
           const page = await doc.getPage(1), viewport = page.getViewport({ scale: 1 }), c = document.createElement('canvas');
           c.width = viewport.width; c.height = viewport.height;
           await page.render({ canvasContext: c.getContext('2d'), viewport }).promise.catch(() => {});
           return window.flowPdfRan === true;
-        }""", [list(pdf([[ONE]], evil=True)), options])
+        }""", [list(pdf([[ONE]], evil=True)), options, LIB])
 
     def test_the_malicious_font_is_a_real_one(self):
         self.assertTrue(self.drawn({}), 'without isEvalSupported: false the script in the font runs (CVE-2024-4367)')
@@ -168,7 +169,7 @@ class Pdf(journey.Journey):
     def import_two_of_three(self):
         p = self.page
         self.open('import')
-        self.assertFalse([a for a in self.asked if a.startswith('/pdfjs/')], 'pdf.js waits until a PDF is chosen')
+        self.assertFalse([a for a in self.asked if a.startswith('/pdfjs')], 'pdf.js waits until a PDF is chosen')
         self.choose(pdf([[ONE, TWO], [THREE]], evil=True))
         rows = p.locator('.pdf-p')
         expect(rows).to_have_count(2)
@@ -207,7 +208,7 @@ class Pdf(journey.Journey):
         self.worker_first = SAFARI_15
         self.page.add_init_script(SAFARI_15)
         self.import_two_of_three()
-        self.assertIn('/pdfjs/worker.js', self.asked)
+        self.assertIn(LIB + 'worker.js', self.asked)
 
     def test_whole_page_and_the_limit(self):
         p = self.page
@@ -260,16 +261,43 @@ class Pdf(journey.Journey):
         self.assertEqual(self.sent, [])
 
     def test_no_network_then_again(self):
+        """The file stays chosen: 重试 reads it once the reader can be fetched, whether the library or its worker failed."""
+        for name in ('pdf.min.js', 'pdf.worker.min.js'):
+            with self.subTest(name):
+                self.open('import')
+                self.page.reload()
+                self.page.route('**/' + name, lambda r: r.abort())
+                self.choose(pdf([[ONE, TWO]]))
+                expect(self.note()).to_contain_text('没能下载')
+                self.page.unroute('**/' + name)
+                self.note().get_by_role('button', name='重试').click()
+                expect(self.page.locator('.pdf-p')).to_have_count(3)  # one page: its heading is not known to repeat
+
+    def test_a_reader_that_never_arrives(self):
+        p = self.page
+        p.clock.install()
         self.open('import')
-        self.page.route('**/pdfjs/pdf.min.js*', lambda r: r.abort(), times=1)
+        held = []
+        p.route('**/pdf.min.js', lambda r: held.append(r))
         self.choose(pdf([[ONE, TWO]]))
-        expect(self.note()).to_contain_text('没有下载成功')
-        self.choose(pdf([[ONE, TWO]]))
-        expect(self.page.locator('.pdf-p')).to_have_count(3)  # one page: its heading is not known to repeat
+        for _ in range(100):
+            if held:
+                break
+            p.wait_for_timeout(20)
+        p.clock.run_for(31000)
+        expect(self.note()).to_contain_text('没能下载')
+        expect(p.locator('#impPdf [data-pdf-pick]')).to_be_enabled()
+        self.pending.extend(held)
+
+    def test_offline_says_so_before_choosing(self):
+        self.open('import')
+        self.page.evaluate("Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })")
+        self.page.click('#impPdf [data-pdf-pick]')
+        expect(self.note()).to_contain_text('现在没有网络')
 
     def test_a_browser_too_old_to_parse_it(self):
         self.open('import')
-        self.page.route('**/pdfjs/pdf.min.js*', lambda r: r.fulfill(content_type='text/javascript', body='class { this is not read'))
+        self.page.route('**/pdf.min.js', lambda r: r.fulfill(content_type='text/javascript', body='class { this is not read'))
         self.choose(pdf([[ONE, TWO]]))
         expect(self.note()).to_contain_text('系统较旧')
 

@@ -7,4 +7,4 @@
     return this[n < 0 ? this.length + n : n];
   } });
 });
-importScripts('/pdfjs/pdf.worker.min.js' + self.location.search);
+importScripts('pdf.worker.min.js');
