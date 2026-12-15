@@ -283,9 +283,11 @@ def heard_clear(c, uid, data=None):
 
 
 def heard_prune(c, now=None):
-    """Once a day (ai_routes.tick): rows older than HEARD_DAYS go. Returns how many."""
+    """Once a day (ai_routes.tick): rows older than HEARD_DAYS go, and 回想小测's answers kept as evidence with them
+    (item_ledger stays: a word asked then is no new question). Returns how many 听过 rows went."""
     cutoff = (now or time.time()) - HEARD_DAYS * 86400
     __import__('progress_service').keep_weeks_before(c, 'next_heard', cutoff, now)  # 已达成 N 周 does not go down with them
     n = c.execute('DELETE FROM next_heard WHERE created<?', (cutoff,)).rowcount
+    c.execute(f'DELETE FROM learning_events WHERE created<? AND {RECALLED}', (cutoff,))
     c.commit()
     return n
