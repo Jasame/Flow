@@ -52,6 +52,7 @@ flow/auth_service.py
 flow/beta_invites.py
 flow/beta_tools.py
 flow/card_again.py
+flow/card_evidence.py
 flow/chat_service.py
 flow/class_service.py
 flow/coach_service.py
@@ -395,6 +396,7 @@ flow/tests/test_beta_invites.py
 flow/tests/test_beta_tools.py
 flow/tests/test_builtin_paragraphs.py
 flow/tests/test_card_again.py
+flow/tests/test_card_evidence.py
 flow/tests/test_channels.py
 flow/tests/test_chat.py
 flow/tests/test_class_show.py
@@ -502,6 +504,7 @@ flow/tests/test_shadow_eval.py
 flow/tests/test_slim.py
 flow/tests/test_slow_audio.py
 flow/tests/test_speak_rounds.py
+flow/tests/test_spell_rating.py
 flow/tests/test_spelling_variants.py
 flow/tests/test_survey.py
 flow/tests/test_tablet_b5.py

@@ -331,6 +331,10 @@
     const lower = word.toLowerCase();
     return spellingKeys.get(lower) || lower;
   }
+  // 拼写的评分 (A0 12-15, B2.md 第 2 节发现 7): right (either spelling of a pair) is good; written but wrong is hard, not again —
+  // not spelling a word is not forgetting what it means (S≥21 words are asked this way, and again would drop S from about
+  // 25 days to 2); nothing written (不会) stays again. Until P04 gives spelling its own curve.
+  function spellRating(got, want) { return !got ? 'again' : spellingKey(got) === spellingKey(want) ? 'good' : 'hard'; }
   function spellCuePattern(c, inflect) {
     // Also hide accepted alternatives in examples and definitions, without changing the saved card.
     const examples = c.examples || [];
@@ -803,9 +807,9 @@
       const ms = Date.now() - t0, want = c.text.toLowerCase(), got = v.toLowerCase();
       const dist = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, k) => [k]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
         for (let k = 1; k <= a.length; k++) for (let j = 1; j <= b.length; j++) d[k][j] = Math.min(d[k - 1][j] + 1, d[k][j - 1] + 1, d[k - 1][j - 1] + (a[k - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
-      const r = !got ? 'again' : spellingKey(got) === spellingKey(want) ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
-      wrongHere = r === 'again';
-      const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
+      const r = spellRating(got, want), ok = r === 'good', near = !ok && !!got && want.length > 4 && dist(got, want) === 1;
+      wrongHere = !ok;
+      const msg = ok ? '<div class="ok">✓ 拼对了</div>' : near ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
       wideCard(true); view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
       const ph = view.querySelector('.open-card .review-term'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place
       bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit(); CLIP.word(c);
