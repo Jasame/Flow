@@ -4081,7 +4081,10 @@ def speak_bar_check(browser):
         pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]}))
         pg.wait_for_function("n => document.querySelectorAll('#chat .msg.ai').length > n", arg=n, timeout=8000)
         # the page's own scroll to the new line is over: a short flick in the middle of it is swallowed by Chrome (CI, 476 → 594)
-        pg.evaluate("() => new Promise(done => { let y = scrollY, same = 0, moved = false, n = 0; const t = setInterval(() => { if (scrollY !== y) { moved = true; same = 0; y = scrollY; } else same++; if ((moved && same >= 4) || ++n > 60) { clearInterval(t); done(); } }, 25); })")
+        pg.evaluate("""() => new Promise(done => { let y = scrollY, since = performance.now(); const t0 = since, t = setInterval(() => {
+          const now = performance.now(), m = document.getElementById('chat').lastElementChild.getBoundingClientRect(), bar = document.getElementById('dlgIn').getBoundingClientRect();
+          if (scrollY !== y) { y = scrollY; since = now; }
+          if ((m.bottom <= bar.top + 1 && now - since >= 300) || now - t0 > 6000) { clearInterval(t); done(); } }, 25); })""")
     def finish(pg):
         asked = pg.evaluate('window.__sse.asked')
         pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('result', {'result': {'heard': asked.get('text') or '', 'reply': ' '.join(parts), 'pace': 'same', 'hint': 'Say what size you would like.', 'say': ''}, 'remaining': 9, 'request_id': asked.get('request_id')}))
@@ -4091,12 +4094,15 @@ def speak_bar_check(browser):
     def flick(dy):  # a finger drawn down (dy > 0: the talk goes back) or up the talk, away from the bar
         x = pg.evaluate("Math.round(document.getElementById('chat').getBoundingClientRect().left + 120)")
         cdp.send('Input.synthesizeScrollGesture', {'x': x, 'y': 260 if dy > 0 else 420, 'yDistance': dy, 'speed': 3000, 'preventFling': True, 'gestureSourceType': 'touch'})
-    begin(pg); flick(260); y1 = pg.evaluate('scrollY')
+    begin(pg); y0 = pg.evaluate('scrollY'); tries = 0
+    while tries < 5 and pg.evaluate('scrollY') > y0 - 100:  # a busy machine's browser may drop a whole flick: again, as a learner would
+        flick(260); tries += 1
+    y1 = pg.evaluate('scrollY')
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': parts[1]})); pg.wait_for_timeout(250)
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 2, 'text': parts[2]})); pg.wait_for_timeout(1200)
     y2 = pg.evaluate('scrollY'); x = pg.evaluate(READ)
     check(dev, '口语情景, an answer written out sentence by sentence: scrolled back by hand right after its first sentence, the next sentences do not pull the page down',
-          abs(y2 - y1) <= 2 and x['bottom'] > x['bar'] + 60 and not errors, {'after the finger': y1, 'after two more sentences': y2, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
+          y1 <= y0 - 100 and abs(y2 - y1) <= 2 and x['bottom'] > x['bar'] + 60 and not errors, {'at the end': y0, 'flicks': tries, 'after the finger': y1, 'after two more sentences': y2, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
     # back at the end by hand, and at once the next sentence, and one more while the page is on its own way to that one:
     # the page's own scrolling, so soon after the finger, is not the learner reading back
     flick(-3000); pg.wait_for_timeout(300)
