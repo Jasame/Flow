@@ -2328,6 +2328,2336 @@
      ]
     }
    ]
+  },
+  {
+   "batch": 2,
+   "points": [
+    {
+     "node": "tense-past-perfect",
+     "uses": [
+      "更早完成的事",
+      "只讲一件过去的事用一般过去时",
+      "按顺序讲几件事用一般过去时",
+      "It was the first time",
+      "并列时 had 管两个动词"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "按顺序讲",
+       "prompt": "Last night we ____ dinner at seven, washed up and then watched a film.",
+       "answer": "ate",
+       "wrong": [
+        {
+         "text": "had eaten",
+         "why": "没有“更早”的参照，不用 had"
+        },
+        {
+         "text": "eat",
+         "why": "说的是昨晚的事"
+        },
+        {
+         "text": "have eaten",
+         "why": "有 last night，不用现在完成时"
+        }
+       ],
+       "explanation": "按先后顺序讲几件事，都用一般过去时。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "更早完成",
+       "prompt": "The bus ____ before we got to the stop, so we walked home.",
+       "answer": "had left",
+       "wrong": [
+        {
+         "text": "has left",
+         "why": "前后都在讲过去，不用 has"
+        },
+        {
+         "text": "leaves",
+         "why": "说的是过去的事"
+        },
+        {
+         "text": "was leaving",
+         "why": "车已经走了，不是正要走"
+        }
+       ],
+       "explanation": "车开走在我们到站之前，用 had left。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "只讲一件事",
+       "prompt": "My grandmother ____ this house in 1965.",
+       "answer": "bought",
+       "wrong": [
+        {
+         "text": "had bought",
+         "why": "没有另一件过去的事作参照"
+        },
+        {
+         "text": "has bought",
+         "why": "有 in 1965，不用现在完成时"
+        },
+        {
+         "text": "was bought",
+         "why": "是她买房子，不用被动"
+        }
+       ],
+       "explanation": "只讲一件有具体时间的过去的事，用一般过去时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "更早完成",
+       "prompt": "When I opened the fridge, I saw that someone ____ all the cake.",
+       "answer": "had eaten",
+       "wrong": [
+        {
+         "text": "has eaten",
+         "why": "主句是过去时，不用 has"
+        },
+        {
+         "text": "was eating",
+         "why": "蛋糕已经没了，不是正在吃"
+        },
+        {
+         "text": "eats",
+         "why": "说的是过去的事"
+        }
+       ],
+       "explanation": "蛋糕在我打开冰箱之前就吃完了，用 had eaten。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "按顺序讲",
+       "prompt": "As soon as the bell rang, everyone ____ up and ran outside.",
+       "answer": "stood",
+       "wrong": [
+        {
+         "text": "had stood",
+         "why": "站起来在铃响之后，不是更早"
+        },
+        {
+         "text": "has stood",
+         "why": "前后都在讲过去，不用 has"
+        },
+        {
+         "text": "stands",
+         "why": "说的是过去的事"
+        }
+       ],
+       "explanation": "铃响以后才站起来，按先后顺序讲，用一般过去时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "It was the first time",
+       "prompt": "It was the first time she ____ the sea.",
+       "answer": "had seen",
+       "wrong": [
+        {
+         "text": "has seen",
+         "why": "前面是 was，不用 has"
+        },
+        {
+         "text": "sees",
+         "why": "说的是过去的事"
+        },
+        {
+         "text": "was seeing",
+         "why": "这个说法后用完成时"
+        }
+       ],
+       "explanation": "It was the first time 后用过去完成时。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "按顺序讲",
+       "prompt": "\"How was your trip to Kunming?\" \"Great! We ____ there on Friday evening and stayed for three days.\"",
+       "answer": "got",
+       "wrong": [
+        {
+         "text": "had got",
+         "why": "没有“更早”的参照，不用 had"
+        },
+        {
+         "text": "have got",
+         "why": "有 on Friday evening，不用现在完成时"
+        },
+        {
+         "text": "get",
+         "why": "说的是过去的旅行"
+        }
+       ],
+       "explanation": "先到、再住，按顺序讲，用一般过去时。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "并列时的 had",
+       "prompt": "The kitchen was a mess when Dad came in. Someone ____ to make a cake and given up halfway.",
+       "answer": "had tried",
+       "wrong": [
+        {
+         "text": "tried",
+         "why": "后面是 given up，前面要有 had"
+        },
+        {
+         "text": "has tried",
+         "why": "前后都在讲过去，不用 has"
+        },
+        {
+         "text": "was trying",
+         "why": "后面是 given up，前面要有 had"
+        }
+       ],
+       "explanation": "发生在爸爸进来之前；had 同时管 tried 和 given up。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "had done 和一般过去时",
+       "prompt": "Which sentence means that Ana was not there when Ben arrived?",
+       "answer": "When Ben arrived, Ana had gone home.",
+       "wrong": [
+        {
+         "text": "When Ben arrived, Ana went home.",
+         "why": "Ben 到了她才走"
+        },
+        {
+         "text": "Ana went home after Ben arrived.",
+         "why": "Ben 到了以后她才走"
+        },
+        {
+         "text": "Ana stayed until Ben arrived.",
+         "why": "Ben 到的时候她还在"
+        }
+       ],
+       "explanation": "had gone 表示 Ben 到之前她已经走了。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "had done 和一般过去时",
+       "prompt": "Which sentence means that the talk began after Lin sat down?",
+       "answer": "When Lin sat down, the talk started.",
+       "wrong": [
+        {
+         "text": "When Lin sat down, the talk had started.",
+         "why": "坐下之前已经开始了"
+        },
+        {
+         "text": "The talk started before Lin sat down.",
+         "why": "坐下之前已经开始了"
+        },
+        {
+         "text": "Lin had missed the start when she sat down.",
+         "why": "坐下的时候已经错过了开头"
+        }
+       ],
+       "explanation": "两个一般过去时：先坐下，接着开始。"
+      }
+     ]
+    },
+    {
+     "node": "nonfinite-gerund",
+     "uses": [
+      "动词后接 -ing",
+      "介词后接 -ing",
+      "be used to doing",
+      "只接 to do 的动词",
+      "stop、remember、forget 两种形式意思不同"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "只接 to do",
+       "prompt": "We're planning ____ a small garden behind the house.",
+       "answer": "to make",
+       "wrong": [
+        {
+         "text": "making",
+         "why": "plan 后不直接接 -ing"
+        },
+        {
+         "text": "make",
+         "why": "两个动词之间缺少 to"
+        },
+        {
+         "text": "made",
+         "why": "plan 后不接过去式"
+        }
+       ],
+       "explanation": "plan 后接 to do。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "动词后接 -ing",
+       "prompt": "My sister has just finished ____ her room.",
+       "answer": "painting",
+       "wrong": [
+        {
+         "text": "to paint",
+         "why": "finish 后不接 to do"
+        },
+        {
+         "text": "paint",
+         "why": "finish 后不接动词原形"
+        },
+        {
+         "text": "painted",
+         "why": "finish 后不接过去式"
+        }
+       ],
+       "explanation": "finish 后接 -ing。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "固定说法",
+       "prompt": "It's no use ____ him now; he's already asleep.",
+       "answer": "calling",
+       "wrong": [
+        {
+         "text": "call",
+         "why": "这个说法后不接动词原形"
+        },
+        {
+         "text": "called",
+         "why": "这个说法后不接过去式"
+        },
+        {
+         "text": "calls",
+         "why": "这个说法后不接变位的动词"
+        }
+       ],
+       "explanation": "it's no use 后接 -ing。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "stop to do",
+       "prompt": "The view was so beautiful that we stopped ____ a photo.",
+       "answer": "to take",
+       "wrong": [
+        {
+         "text": "taking",
+         "why": "stop taking 是“不再拍”，和前面意思不合"
+        },
+        {
+         "text": "take",
+         "why": "两个动词之间缺少 to"
+        },
+        {
+         "text": "took",
+         "why": "stop 后不接过去式"
+        }
+       ],
+       "explanation": "停下来是为了拍照：stop to do。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "remember to do",
+       "prompt": "Please remember ____ the window before you go out.",
+       "answer": "to close",
+       "wrong": [
+        {
+         "text": "closing",
+         "why": "remember closing 是“记得关过”"
+        },
+        {
+         "text": "close",
+         "why": "两个动词之间缺少 to"
+        },
+        {
+         "text": "closed",
+         "why": "remember 后不接过去式"
+        }
+       ],
+       "explanation": "提醒还没做的事：remember to do。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "动词后接 -ing",
+       "prompt": "The baby kept ____ all night, so nobody slept.",
+       "answer": "crying",
+       "wrong": [
+        {
+         "text": "to cry",
+         "why": "keep 后不接 to do"
+        },
+        {
+         "text": "cry",
+         "why": "keep 后不接动词原形"
+        },
+        {
+         "text": "cried",
+         "why": "keep 后不接过去式"
+        }
+       ],
+       "explanation": "keep 后接 -ing，表示一直。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "只接 to do",
+       "prompt": "\"Is the living room finished?\" \"Not yet. We still need ____ the walls.\"",
+       "answer": "to paint",
+       "wrong": [
+        {
+         "text": "painting",
+         "why": "need painting 的主语要是被刷的东西"
+        },
+        {
+         "text": "paint",
+         "why": "肯定句里 need 后要有 to"
+        },
+        {
+         "text": "painted",
+         "why": "need 后不接过去式"
+        }
+       ],
+       "explanation": "人作主语，need 后接 to do。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "be used to doing",
+       "prompt": "Kai used to hate the cold. But after two winters in Harbin, he's used to ____ to work in the snow.",
+       "answer": "walking",
+       "wrong": [
+        {
+         "text": "walk",
+         "why": "和前面 used to hate 的 used to 不同"
+        },
+        {
+         "text": "walks",
+         "why": "to 后不接变位的动词"
+        },
+        {
+         "text": "walked",
+         "why": "to 后不接过去式"
+        }
+       ],
+       "explanation": "be used to 是“习惯了”，to 是介词，后接 -ing。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "stop doing",
+       "prompt": "Which sentence means that he doesn't drink coffee any more?",
+       "answer": "He stopped drinking coffee.",
+       "wrong": [
+        {
+         "text": "He stopped to drink coffee.",
+         "why": "停下来去喝咖啡"
+        },
+        {
+         "text": "He forgot to drink his coffee.",
+         "why": "忘了喝，不是不再喝"
+        },
+        {
+         "text": "He hopes to stop drinking coffee.",
+         "why": "只是希望，还没做到"
+        }
+       ],
+       "explanation": "stop doing 是“不再做”。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "forget to do",
+       "prompt": "Which sentence means that Sue did not lock the door?",
+       "answer": "Sue forgot to lock the door.",
+       "wrong": [
+        {
+         "text": "Sue remembers locking the door.",
+         "why": "她记得自己锁过"
+        },
+        {
+         "text": "Sue remembered to lock the door.",
+         "why": "她没忘，锁了"
+        },
+        {
+         "text": "Sue stopped to lock the door.",
+         "why": "她停下来去锁了门"
+        }
+       ],
+       "explanation": "forget to do 是“忘了去做”，所以没锁。"
+      }
+     ]
+    },
+    {
+     "node": "emph-inversion",
+     "uses": [
+      "否定词放句首要倒装",
+      "only + 状语放句首要倒装",
+      "否定词不在句首不倒装",
+      "only、hardly 修饰主语不倒装",
+      "倒装在主句不在从句"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "否定词在句首",
+       "prompt": "Never before ____ so many people in this square.",
+       "answer": "have I seen",
+       "wrong": [
+        {
+         "text": "I have seen",
+         "why": "没有倒装"
+        },
+        {
+         "text": "I saw",
+         "why": "没有倒装"
+        },
+        {
+         "text": "have seen I",
+         "why": "主语要放在助动词后、seen 前"
+        }
+       ],
+       "explanation": "Never before 放在句首，助动词提到主语前。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "否定词不在句首",
+       "prompt": "____ such a quiet city before.",
+       "answer": "I have never seen",
+       "wrong": [
+        {
+         "text": "Never I have seen",
+         "why": "never 放在句首时要倒装"
+        },
+        {
+         "text": "I never have I seen",
+         "why": "多了一个主语"
+        },
+        {
+         "text": "Have never I seen",
+         "why": "主语的位置不对"
+        }
+       ],
+       "explanation": "never 在句中，用正常语序。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "only 修饰主语",
+       "prompt": "Only people over 18 ____ this room.",
+       "answer": "can enter",
+       "wrong": [
+        {
+         "text": "can they enter",
+         "why": "主语已经有了，不再加 they"
+        },
+        {
+         "text": "they can enter",
+         "why": "主语已经有了，不再加 they"
+        },
+        {
+         "text": "do they enter",
+         "why": "主语已经有了，不再加 they"
+        }
+       ],
+       "explanation": "only 修饰主语 people over 18，不倒装。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "only + 状语",
+       "prompt": "Only when the rain stopped ____ outside.",
+       "answer": "did we go",
+       "wrong": [
+        {
+         "text": "we went",
+         "why": "没有倒装"
+        },
+        {
+         "text": "we did go",
+         "why": "没有倒装"
+        },
+        {
+         "text": "went we",
+         "why": "go 要借助 did 来倒装"
+        }
+       ],
+       "explanation": "only + 时间状语放句首，主句倒装。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "倒装在主句",
+       "prompt": "Not until ____ home did I notice that my key was gone.",
+       "answer": "I got",
+       "wrong": [
+        {
+         "text": "did I get",
+         "why": "从句里不倒装"
+        },
+        {
+         "text": "got I",
+         "why": "从句里不倒装"
+        },
+        {
+         "text": "had I got",
+         "why": "从句里不倒装"
+        }
+       ],
+       "explanation": "倒装的是主句 did I notice，until 从句用正常语序。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "hardly 修饰主语",
+       "prompt": "Hardly anyone ____ the answer to the last question.",
+       "answer": "knew",
+       "wrong": [
+        {
+         "text": "did they know",
+         "why": "主语已经有了，不再加 they"
+        },
+        {
+         "text": "they knew",
+         "why": "主语已经有了，不再加 they"
+        },
+        {
+         "text": "knew they",
+         "why": "主语已经有了，不再加 they"
+        }
+       ],
+       "explanation": "hardly 修饰主语 anyone，不倒装。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "否定词在句首",
+       "prompt": "\"Did the new manager help?\" \"Not really. Not once ____ us how the work was going.\"",
+       "answer": "did she ask",
+       "wrong": [
+        {
+         "text": "she asked",
+         "why": "没有倒装"
+        },
+        {
+         "text": "she did ask",
+         "why": "没有倒装"
+        },
+        {
+         "text": "asked she",
+         "why": "ask 要借助 did 来倒装"
+        }
+       ],
+       "explanation": "Not once 放在句首，主句倒装。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "否定词在句首",
+       "prompt": "Our teacher was kind, but she was strict about one thing. On no account ____ our phones in class.",
+       "answer": "could we use",
+       "wrong": [
+        {
+         "text": "we could use",
+         "why": "没有倒装"
+        },
+        {
+         "text": "we couldn't use",
+         "why": "没有倒装，还多了一个否定"
+        },
+        {
+         "text": "couldn't we use",
+         "why": "多了一个否定"
+        }
+       ],
+       "explanation": "On no account 已经是否定，后面倒装，不再加 not。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "not only 倒装",
+       "prompt": "Which sentence means that he does two things: he sings, and he writes songs?",
+       "answer": "Not only does he sing, but he also writes songs.",
+       "wrong": [
+        {
+         "text": "He doesn't write songs, but he sings them well.",
+         "why": "他不写歌"
+        },
+        {
+         "text": "He only sings the songs that he writes himself.",
+         "why": "说的是他唱哪些歌"
+        },
+        {
+         "text": "Not only he but also his friend sings and writes.",
+         "why": "说的是两个人"
+        }
+       ],
+       "explanation": "Not only … but also 连接 sing 和 write 两件事。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "only 修饰主语",
+       "prompt": "Which sentence means that none of the other students finished the test?",
+       "answer": "Only Li finished the test.",
+       "wrong": [
+        {
+         "text": "Only then did Li finish the test.",
+         "why": "说的是什么时候完成"
+        },
+        {
+         "text": "The test was all that Li finished.",
+         "why": "说的是她完成了什么"
+        },
+        {
+         "text": "Not only did Li finish the test, but she also checked it.",
+         "why": "说的是她还做了什么"
+        }
+       ],
+       "explanation": "only 修饰 Li：完成的只有她一个人。"
+      }
+     ]
+    },
+    {
+     "node": "voice-tenses",
+     "uses": [
+      "完成时、进行时、情态动词的被动",
+      "主语自己做用主动",
+      "没有被动的动词（arrive、grow、wait）",
+      "过去完成时的被动"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "完成时的被动",
+       "prompt": "The lift ____ yet, so we have to use the stairs.",
+       "answer": "hasn't been repaired",
+       "wrong": [
+        {
+         "text": "hasn't repaired",
+         "why": "电梯不能自己修"
+        },
+        {
+         "text": "isn't repairing",
+         "why": "电梯不能自己修"
+        },
+        {
+         "text": "didn't repair",
+         "why": "电梯不能自己修，yet 也不和一般过去时连用"
+        }
+       ],
+       "explanation": "电梯是被修的：hasn't been + 过去分词。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "主语自己做",
+       "prompt": "My brother ____ his car at the moment.",
+       "answer": "is washing",
+       "wrong": [
+        {
+         "text": "is being washed",
+         "why": "变成了他被洗"
+        },
+        {
+         "text": "is washed",
+         "why": "变成了他被洗"
+        },
+        {
+         "text": "has been washed",
+         "why": "变成了他被洗"
+        }
+       ],
+       "explanation": "是他在洗车，用主动。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "没有被动的动词",
+       "prompt": "Our guests ____ at nine tomorrow, so let's clean the flat tonight.",
+       "answer": "will arrive",
+       "wrong": [
+        {
+         "text": "will be arrived",
+         "why": "arrive 没有被动形式"
+        },
+        {
+         "text": "are arrived",
+         "why": "arrive 没有被动形式"
+        },
+        {
+         "text": "have been arrived",
+         "why": "arrive 没有被动形式，时间也不对"
+        }
+       ],
+       "explanation": "arrive 没有被动形式。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "进行时的被动",
+       "prompt": "Don't go in there! The floor ____.",
+       "answer": "is being washed",
+       "wrong": [
+        {
+         "text": "is washing",
+         "why": "地板不能自己擦"
+        },
+        {
+         "text": "washes",
+         "why": "地板不能自己擦"
+        },
+        {
+         "text": "has washed",
+         "why": "地板不能自己擦"
+        }
+       ],
+       "explanation": "地板正在被擦：is being + 过去分词。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "没有被动的动词",
+       "prompt": "The number of visitors ____ a lot since 2020.",
+       "answer": "has grown",
+       "wrong": [
+        {
+         "text": "has been grown",
+         "why": "grow 表示“增长”时不用被动"
+        },
+        {
+         "text": "was grown",
+         "why": "不用被动；since 2020 要用完成时"
+        },
+        {
+         "text": "is being grown",
+         "why": "不用被动；since 2020 要用完成时"
+        }
+       ],
+       "explanation": "数量自己增长，grow 在这里用主动。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "情态动词的被动",
+       "prompt": "These tickets can't ____ after Friday.",
+       "answer": "be used",
+       "wrong": [
+        {
+         "text": "use",
+         "why": "票不能自己使用"
+        },
+        {
+         "text": "be using",
+         "why": "票不能自己使用"
+        },
+        {
+         "text": "have used",
+         "why": "票不能自己使用"
+        }
+       ],
+       "explanation": "票是被使用的：can't be + 过去分词。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "没有被动的动词",
+       "prompt": "\"Where's Jo?\" \"At the station. She ____ for her train. It's ten minutes late.\"",
+       "answer": "is waiting",
+       "wrong": [
+        {
+         "text": "is being waited",
+         "why": "变成了她被等"
+        },
+        {
+         "text": "is waited",
+         "why": "变成了她被等"
+        },
+        {
+         "text": "has been waited",
+         "why": "变成了她被等"
+        }
+       ],
+       "explanation": "是她在等，wait for 用主动。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "过去完成时的被动",
+       "prompt": "The police arrived five minutes after the call. By then, however, the painting ____ out of the building.",
+       "answer": "had been taken",
+       "wrong": [
+        {
+         "text": "had taken",
+         "why": "画不能自己拿走东西"
+        },
+        {
+         "text": "was taking",
+         "why": "画不能自己拿走东西"
+        },
+        {
+         "text": "has been taken",
+         "why": "前后都在讲过去，不用 has"
+        }
+       ],
+       "explanation": "画在警察到之前就被拿走了：had been + 过去分词。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "进行时的被动",
+       "prompt": "Which sentence means that the work on the road is not finished?",
+       "answer": "The road is being repaired.",
+       "wrong": [
+        {
+         "text": "The road has been repaired.",
+         "why": "已经修好了"
+        },
+        {
+         "text": "The road was repaired last month.",
+         "why": "上个月修好了"
+        },
+        {
+         "text": "The road is repaired every spring.",
+         "why": "说的是每年都会修"
+        }
+       ],
+       "explanation": "is being repaired 表示正在修。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "主语自己做",
+       "prompt": "Which sentence tells us who moved the table?",
+       "answer": "Leo has moved the table.",
+       "wrong": [
+        {
+         "text": "The table has been moved for Leo.",
+         "why": "为他搬的，没说是谁搬的"
+        },
+        {
+         "text": "The table had been moved before Leo came.",
+         "why": "没说是谁搬的"
+        },
+        {
+         "text": "Leo was told that the table had been moved.",
+         "why": "他只是听说桌子被搬了"
+        }
+       ],
+       "explanation": "主动句的主语 Leo 就是搬桌子的人。"
+      }
+     ]
+    },
+    {
+     "node": "nonfinite-infinitive",
+     "uses": [
+      "动词后接 to do",
+      "目的",
+      "too … to",
+      "情态动词、make、let 后用动词原形",
+      "介词后用 -ing",
+      "something to do"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "动词后接 to do",
+       "prompt": "We're hoping ____ you again soon.",
+       "answer": "to see",
+       "wrong": [
+        {
+         "text": "seeing",
+         "why": "hope 后不接 -ing"
+        },
+        {
+         "text": "see",
+         "why": "两个动词之间缺少 to"
+        },
+        {
+         "text": "saw",
+         "why": "hope 后不接过去式"
+        }
+       ],
+       "explanation": "hope 后接 to do。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "情态动词后",
+       "prompt": "My sister can ____ three instruments.",
+       "answer": "play",
+       "wrong": [
+        {
+         "text": "to play",
+         "why": "can 后不加 to"
+        },
+        {
+         "text": "playing",
+         "why": "can 后不接 -ing"
+        },
+        {
+         "text": "plays",
+         "why": "can 后用原形，不加 -s"
+        }
+       ],
+       "explanation": "can 后接动词原形，不加 to。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "make 后",
+       "prompt": "The end of the film made me ____.",
+       "answer": "cry",
+       "wrong": [
+        {
+         "text": "to cry",
+         "why": "make + 人后不加 to"
+        },
+        {
+         "text": "crying",
+         "why": "make + 人后不接 -ing"
+        },
+        {
+         "text": "cried",
+         "why": "make + 人后不接过去式"
+        }
+       ],
+       "explanation": "make + 人 + 动词原形，不加 to。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "too … to",
+       "prompt": "She was too tired ____ the washing-up.",
+       "answer": "to do",
+       "wrong": [
+        {
+         "text": "doing",
+         "why": "too 后面接 to do"
+        },
+        {
+         "text": "do",
+         "why": "缺少 to"
+        },
+        {
+         "text": "did",
+         "why": "缺少 to，也不用过去式"
+        }
+       ],
+       "explanation": "too … to do：太……，不能……。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "介词后",
+       "prompt": "He went out without ____ goodbye.",
+       "answer": "saying",
+       "wrong": [
+        {
+         "text": "to say",
+         "why": "介词后不接 to do"
+        },
+        {
+         "text": "say",
+         "why": "介词后不接动词原形"
+        },
+        {
+         "text": "said",
+         "why": "介词后不接过去式"
+        }
+       ],
+       "explanation": "without 是介词，后接 -ing。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "it takes … to",
+       "prompt": "It takes twenty minutes ____ to the station.",
+       "answer": "to walk",
+       "wrong": [
+        {
+         "text": "walk",
+         "why": "缺少 to"
+        },
+        {
+         "text": "walked",
+         "why": "缺少 to，也不用过去式"
+        },
+        {
+         "text": "for walk",
+         "why": "for 后不接动词原形"
+        }
+       ],
+       "explanation": "it takes + 时间 + to do。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "情态动词后",
+       "prompt": "\"It's a bit cold in here.\" \"Shall I ____ the window?\"",
+       "answer": "close",
+       "wrong": [
+        {
+         "text": "to close",
+         "why": "shall 后不加 to"
+        },
+        {
+         "text": "closing",
+         "why": "shall 后不接 -ing"
+        },
+        {
+         "text": "closed",
+         "why": "shall 后不接过去式"
+        }
+       ],
+       "explanation": "shall 后接动词原形，不加 to。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "something to do",
+       "prompt": "I've bought Dad a book about birds. It's a long trip, and he'll need something ____ on the train.",
+       "answer": "to read",
+       "wrong": [
+        {
+         "text": "read",
+         "why": "缺少 to"
+        },
+        {
+         "text": "reads",
+         "why": "缺少 to，也不加 -s"
+        },
+        {
+         "text": "reading",
+         "why": "something reading 会变成“正在读的东西”"
+        }
+       ],
+       "explanation": "something to read：可以读的东西。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "目的",
+       "prompt": "Which sentence tells us why he went to the market?",
+       "answer": "He went to the market to buy fish.",
+       "wrong": [
+        {
+         "text": "He went to the market after buying fish.",
+         "why": "说的是先后"
+        },
+        {
+         "text": "He bought some fish near the market.",
+         "why": "说的是在哪里买"
+        },
+        {
+         "text": "He likes buying fish at the market.",
+         "why": "说的是喜欢做什么"
+        }
+       ],
+       "explanation": "to buy fish 说明去的目的。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "let 和 want",
+       "prompt": "I asked Mum, \"Can I go to the concert?\" Which sentence means that she said yes?",
+       "answer": "Mum let me go to the concert.",
+       "wrong": [
+        {
+         "text": "Mum wanted me to go to the concert.",
+         "why": "想让我去，不是答应我"
+        },
+        {
+         "text": "Mum told me to go to the concert.",
+         "why": "叫我去，不是答应我"
+        },
+        {
+         "text": "Mum asked me to go to the concert.",
+         "why": "请我去，不是答应我"
+        }
+       ],
+       "explanation": "let + 人 + 动词原形：允许。"
+      }
+     ]
+    },
+    {
+     "node": "conditional-modal",
+     "uses": [
+      "允许",
+      "必须",
+      "不必",
+      "可能",
+      "没有别的办法",
+      "if 从句里的 can't",
+      "主句是祈使句"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "允许",
+       "prompt": "If you have a ticket, you ____ go straight in. Nobody needs to wait.",
+       "answer": "can",
+       "wrong": [
+        {
+         "text": "can't",
+         "why": "和“不用等”矛盾"
+        },
+        {
+         "text": "needn't",
+         "why": "变成了“不必进去”"
+        },
+        {
+         "text": "shouldn't",
+         "why": "变成了“不该进去”"
+        }
+       ],
+       "explanation": "有票就可以直接进，用 can 表示允许。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "必须",
+       "prompt": "If the light is red, all drivers ____ stop.",
+       "answer": "must",
+       "wrong": [
+        {
+         "text": "may",
+         "why": "变成了“可以停，也可以不停”"
+        },
+        {
+         "text": "might",
+         "why": "变成了“也许会停”"
+        },
+        {
+         "text": "could",
+         "why": "变成了“可以停”"
+        }
+       ],
+       "explanation": "红灯必须停，用 must。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "否定祈使句",
+       "prompt": "If you don't feel well tomorrow, ____ to school.",
+       "answer": "don't come",
+       "wrong": [
+        {
+         "text": "not come",
+         "why": "否定祈使句要有 don't"
+        },
+        {
+         "text": "no come",
+         "why": "否定祈使句要有 don't"
+        },
+        {
+         "text": "not coming",
+         "why": "否定祈使句要有 don't"
+        }
+       ],
+       "explanation": "主句可以是祈使句，否定用 don't + 动词原形。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "可能",
+       "prompt": "Take an umbrella. If those clouds come this way, it ____ rain.",
+       "answer": "might",
+       "wrong": [
+        {
+         "text": "can't",
+         "why": "变成了“不可能下雨”"
+        },
+        {
+         "text": "needn't",
+         "why": "needn't 说的是人不必做某事"
+        },
+        {
+         "text": "mustn't",
+         "why": "mustn't 说的是禁止"
+        }
+       ],
+       "explanation": "带伞是因为可能下雨，用 might。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "if 从句里的 can't",
+       "prompt": "If you ____ read that sign from here, you need new glasses.",
+       "answer": "can't",
+       "wrong": [
+        {
+         "text": "mustn't",
+         "why": "变成了“禁止看”"
+        },
+        {
+         "text": "needn't",
+         "why": "变成了“不必看”"
+        },
+        {
+         "text": "shouldn't",
+         "why": "变成了“不该看”"
+        }
+       ],
+       "explanation": "看不清才需要配眼镜，用 can't 表示没有能力。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "祈使句",
+       "prompt": "If you'd like to join the club, ____ this form, please.",
+       "answer": "fill in",
+       "wrong": [
+        {
+         "text": "to fill in",
+         "why": "祈使句不加 to"
+        },
+        {
+         "text": "filling in",
+         "why": "祈使句不用 -ing"
+        },
+        {
+         "text": "filled in",
+         "why": "祈使句不用过去式"
+        }
+       ],
+       "explanation": "主句是祈使句，用动词原形。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "不必",
+       "prompt": "\"Is the museum free?\" \"If you're under 12, you ____ pay. Everyone else has to buy a ticket.\"",
+       "answer": "don't have to",
+       "wrong": [
+        {
+         "text": "mustn't",
+         "why": "变成了“禁止付钱”"
+        },
+        {
+         "text": "shouldn't",
+         "why": "变成了“不该付钱”"
+        },
+        {
+         "text": "have to",
+         "why": "和后面的 everyone else 对不上"
+        }
+       ],
+       "explanation": "和后面的 has to 相对，用 don't have to 表示不必。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "没有别的办法",
+       "prompt": "The last bus is at 10:30, and there are no taxis here. If the film ends at eleven, we ____ walk home.",
+       "answer": "will have to",
+       "wrong": [
+        {
+         "text": "don't have to",
+         "why": "没有车，不走不行"
+        },
+        {
+         "text": "won't",
+         "why": "没有车，不会有别的办法"
+        },
+        {
+         "text": "shouldn't",
+         "why": "和前面的情况矛盾"
+        }
+       ],
+       "explanation": "没有车了，只能走回去，用 will have to。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "允许",
+       "prompt": "Which sentence gives permission?",
+       "answer": "If you're tired, you can go home.",
+       "wrong": [
+        {
+         "text": "If you're tired, you must go home.",
+         "why": "说的是必须"
+        },
+        {
+         "text": "If you're tired, you should go home.",
+         "why": "说的是建议"
+        },
+        {
+         "text": "If you're tired, you may fall asleep.",
+         "why": "这里的 may 表示可能"
+        }
+       ],
+       "explanation": "can 表示允许。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "可能",
+       "prompt": "In which sentence is the speaker least sure about the train?",
+       "answer": "If she leaves now, she might catch it.",
+       "wrong": [
+        {
+         "text": "If she leaves now, she'll catch it.",
+         "why": "will 表示会赶上"
+        },
+        {
+         "text": "If she leaves now, she must catch it.",
+         "why": "must 表示一定要赶上"
+        },
+        {
+         "text": "If she leaves now, she's sure to catch it.",
+         "why": "be sure to 表示一定会赶上"
+        }
+       ],
+       "explanation": "might 表示“也许能”，最没有把握。"
+      }
+     ]
+    },
+    {
+     "node": "subjunctive-past",
+     "uses": [
+      "过去没发生的事",
+      "if 从句用 had done",
+      "疑问形式",
+      "和现在相反用 would do",
+      "真实的过去条件用一般过去时"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "if 从句",
+       "prompt": "If I ____ your message, I would have called you back.",
+       "answer": "had seen",
+       "wrong": [
+        {
+         "text": "saw",
+         "why": "从句说的是过去没发生的事"
+        },
+        {
+         "text": "would have seen",
+         "why": "if 从句里不用 would have"
+        },
+        {
+         "text": "have seen",
+         "why": "从句要用 had done"
+        }
+       ],
+       "explanation": "主句是 would have called，从句用 had seen。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "和现在相反",
+       "prompt": "If I had more time these days, I ____ a lot more.",
+       "answer": "would read",
+       "wrong": [
+        {
+         "text": "would have read",
+         "why": "would have read 说的是过去"
+        },
+        {
+         "text": "will read",
+         "why": "从句是 had，主句不用 will"
+        },
+        {
+         "text": "had read",
+         "why": "主句要有 would"
+        }
+       ],
+       "explanation": "these days 说的是现在，主句用 would do。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "主句",
+       "prompt": "We ____ lost yesterday if you had brought the map.",
+       "answer": "wouldn't have got",
+       "wrong": [
+        {
+         "text": "won't get",
+         "why": "说的是昨天"
+        },
+        {
+         "text": "didn't get",
+         "why": "和后面的 if 对不上，主句要有 would"
+        },
+        {
+         "text": "hadn't got",
+         "why": "主句要有 would"
+        }
+       ],
+       "explanation": "昨天迷路了，和事实相反，用 wouldn't have done。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "if 从句",
+       "prompt": "____ that the meeting was off, I wouldn't have driven all that way.",
+       "answer": "If I had known",
+       "wrong": [
+        {
+         "text": "If I know",
+         "why": "从句说的是过去没发生的事"
+        },
+        {
+         "text": "If I would know",
+         "why": "if 从句里不用 would"
+        },
+        {
+         "text": "If I have known",
+         "why": "从句要用 had done"
+        }
+       ],
+       "explanation": "主句是 wouldn't have driven，从句用 had known。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "真实的过去条件",
+       "prompt": "If he ____ at six, he's already home by now.",
+       "answer": "left",
+       "wrong": [
+        {
+         "text": "had left",
+         "why": "主句是 he's，不是假设"
+        },
+        {
+         "text": "would leave",
+         "why": "if 从句里不用 would"
+        },
+        {
+         "text": "would have left",
+         "why": "if 从句里不用 would have"
+        }
+       ],
+       "explanation": "他可能真的六点走了，是真实的条件，用一般过去时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "疑问形式",
+       "prompt": "What ____ if the lift had stopped between two floors?",
+       "answer": "would you have done",
+       "wrong": [
+        {
+         "text": "will you do",
+         "why": "从句说的是过去的假设"
+        },
+        {
+         "text": "did you do",
+         "why": "主句要有 would"
+        },
+        {
+         "text": "had you done",
+         "why": "主句要有 would"
+        }
+       ],
+       "explanation": "从句是 had stopped，主句用 would have done。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "主句",
+       "prompt": "\"Why didn't you tell me about the sale?\" \"I ____ you if I had known you needed a coat.\"",
+       "answer": "would have told",
+       "wrong": [
+        {
+         "text": "would tell",
+         "why": "说的是过去没做的事"
+        },
+        {
+         "text": "will tell",
+         "why": "说的是过去没做的事"
+        },
+        {
+         "text": "had told",
+         "why": "主句要有 would"
+        }
+       ],
+       "explanation": "过去没告诉，用 would have told。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "和现在相反",
+       "prompt": "Nina can't come tonight because she's at work. If she ____ free, she would be here with us.",
+       "answer": "were",
+       "wrong": [
+        {
+         "text": "is",
+         "why": "她现在没空，不是真实条件"
+        },
+        {
+         "text": "has been",
+         "why": "和 would be 不搭配"
+        },
+        {
+         "text": "would be",
+         "why": "if 从句里不用 would"
+        }
+       ],
+       "explanation": "说的是现在，和事实相反，从句用 were。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "过去没发生的事",
+       "prompt": "Which sentence means that Tom missed the plane?",
+       "answer": "If Tom had run, he would have caught the plane.",
+       "wrong": [
+        {
+         "text": "If Tom runs to the gate, he will catch the plane.",
+         "why": "说的是还没发生的事"
+        },
+        {
+         "text": "Tom ran to the gate, and he caught the plane.",
+         "why": "他赶上了"
+        },
+        {
+         "text": "If Tom ran, he must have caught the plane.",
+         "why": "推测他赶上了"
+        }
+       ],
+       "explanation": "would have caught 表示其实没赶上。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "过去没发生的事",
+       "prompt": "\"If it hadn't rained, we would have gone to the beach.\" What do we know?",
+       "answer": "It rained, and we didn't go.",
+       "wrong": [
+        {
+         "text": "It rained, but we went.",
+         "why": "他们没去"
+        },
+        {
+         "text": "It didn't rain, and we went.",
+         "why": "下雨了，也没去"
+        },
+        {
+         "text": "It didn't rain, but we stayed at home.",
+         "why": "其实下雨了"
+        }
+       ],
+       "explanation": "两部分都和事实相反：下雨了，没去。"
+      }
+     ]
+    },
+    {
+     "node": "tense-perfect-continuous",
+     "uses": [
+      "从过去持续到现在",
+      "近因留下的痕迹",
+      "次数、数量用 have done",
+      "状态动词用 have done",
+      "此刻正在做用 be doing",
+      "做完了用 have done"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "持续到现在",
+       "prompt": "She ____ to drive since the summer, but she still hates parking.",
+       "answer": "has been learning",
+       "wrong": [
+        {
+         "text": "is learning",
+         "why": "有 since，不用现在进行时"
+        },
+        {
+         "text": "learns",
+         "why": "有 since，不用一般现在时"
+        },
+        {
+         "text": "was learning",
+         "why": "still 说明现在还在学"
+        }
+       ],
+       "explanation": "since the summer，一直学到现在。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "此刻正在做",
+       "prompt": "Don't call her now. She ____ an exam.",
+       "answer": "is taking",
+       "wrong": [
+        {
+         "text": "has been taking",
+         "why": "没有说多长时间，只说此刻"
+        },
+        {
+         "text": "has taken",
+         "why": "说的不是已经考完"
+        },
+        {
+         "text": "takes",
+         "why": "说的不是习惯"
+        }
+       ],
+       "explanation": "now 说的是此刻，用现在进行时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "次数",
+       "prompt": "We ____ to three concerts so far this month.",
+       "answer": "have been",
+       "wrong": [
+        {
+         "text": "have been going",
+         "why": "有具体次数，不用进行时"
+        },
+        {
+         "text": "were going",
+         "why": "so far this month 要用完成时"
+        },
+        {
+         "text": "go",
+         "why": "so far this month 要用完成时"
+        }
+       ],
+       "explanation": "说了次数 three，用 have been。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "近因",
+       "prompt": "Your eyes are red. ____ onions?",
+       "answer": "Have you been cutting",
+       "wrong": [
+        {
+         "text": "Do you cut",
+         "why": "问的不是习惯"
+        },
+        {
+         "text": "Are you cut",
+         "why": "变成了“你被切了吗”"
+        },
+        {
+         "text": "Had you cut",
+         "why": "说的是现在看到的结果"
+        }
+       ],
+       "explanation": "刚才一直在做的事留下了痕迹，用现在完成进行时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "状态动词",
+       "prompt": "I ____ this watch for twenty years, and it still works.",
+       "answer": "have had",
+       "wrong": [
+        {
+         "text": "have been having",
+         "why": "表示“拥有”不用进行时"
+        },
+        {
+         "text": "am having",
+         "why": "表示“拥有”不用进行时"
+        },
+        {
+         "text": "have",
+         "why": "有 for twenty years，要用完成时"
+        }
+       ],
+       "explanation": "have 表示“拥有”，不用进行时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "how long",
+       "prompt": "How long ____ on this project? It looks nearly finished.",
+       "answer": "have you been working",
+       "wrong": [
+        {
+         "text": "will you work",
+         "why": "说的是到现在为止，不是将来"
+        },
+        {
+         "text": "do you work",
+         "why": "问到现在有多久，要用完成时"
+        },
+        {
+         "text": "had you worked",
+         "why": "说的是到现在，不是到过去"
+        }
+       ],
+       "explanation": "从过去到现在有多久，还在做，用现在完成进行时。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "持续到现在",
+       "prompt": "\"You look tired.\" \"I ____ all day, and there are still two rooms to clean.\"",
+       "answer": "have been cleaning",
+       "wrong": [
+        {
+         "text": "clean",
+         "why": "说的不是习惯"
+        },
+        {
+         "text": "am cleaning",
+         "why": "有 all day 到现在，用完成进行时"
+        },
+        {
+         "text": "had cleaned",
+         "why": "说的是到现在，不是到过去"
+        }
+       ],
+       "explanation": "从早到现在一直在打扫，还没完。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "做完了",
+       "prompt": "\"Is dinner ready?\" \"Nearly. I ____ the soup, so I just have to cook the rice.\"",
+       "answer": "have made",
+       "wrong": [
+        {
+         "text": "have been making",
+         "why": "表示还在做"
+        },
+        {
+         "text": "am making",
+         "why": "表示还在做"
+        },
+        {
+         "text": "make",
+         "why": "说的不是习惯"
+        }
+       ],
+       "explanation": "汤已经做好了，只差米饭，用 have made。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "做完了",
+       "prompt": "Which sentence means that the speaker has finished the book?",
+       "answer": "I've read your book.",
+       "wrong": [
+        {
+         "text": "I've been reading your book.",
+         "why": "还在读，不一定读完"
+        },
+        {
+         "text": "I'm reading your book.",
+         "why": "正在读"
+        },
+        {
+         "text": "I'd like to read your book.",
+         "why": "还没读"
+        }
+       ],
+       "explanation": "have read 表示读完了。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "近因",
+       "prompt": "Dinner isn't ready, but the kitchen smells of fish. Which sentence explains the smell?",
+       "answer": "Dad has been cooking fish.",
+       "wrong": [
+        {
+         "text": "Dad cooked fish last month.",
+         "why": "上个月的事，不能解释现在的味道"
+        },
+        {
+         "text": "Dad is going to cook fish.",
+         "why": "还没开始做"
+        },
+        {
+         "text": "Dad has never cooked fish.",
+         "why": "从来没做过"
+        }
+       ],
+       "explanation": "刚才一直在做鱼，还没做完，留下了味道。"
+      }
+     ]
+    },
+    {
+     "node": "conditional-unless",
+     "uses": [
+      "unless = if … not",
+      "unless 从句用现在时",
+      "if",
+      "as long as、provided",
+      "in case"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "unless",
+       "prompt": "____ you hurry, you'll miss the start of the film.",
+       "answer": "Unless",
+       "wrong": [
+        {
+         "text": "If",
+         "why": "快点就不会错过"
+        },
+        {
+         "text": "Because",
+         "why": "快点不是错过的原因"
+        },
+        {
+         "text": "When",
+         "why": "快点就不会错过"
+        }
+       ],
+       "explanation": "“除非快点，否则会错过”，用 unless。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "if",
+       "prompt": "____ you take this road, you'll be there in ten minutes.",
+       "answer": "If",
+       "wrong": [
+        {
+         "text": "Unless",
+         "why": "变成了“不走这条路才能到”"
+        },
+        {
+         "text": "Although",
+         "why": "没有转折的意思"
+        },
+        {
+         "text": "Until",
+         "why": "不是“一直到……”"
+        }
+       ],
+       "explanation": "走这条路就能十分钟到，用 if。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "从句的时态",
+       "prompt": "The cake won't cook properly unless the oven ____ hot enough.",
+       "answer": "gets",
+       "wrong": [
+        {
+         "text": "will get",
+         "why": "unless 从句里说将来的事，不用 will"
+        },
+        {
+         "text": "doesn't get",
+         "why": "unless 已经有否定，不再加 not"
+        },
+        {
+         "text": "got",
+         "why": "说的是将来的事"
+        }
+       ],
+       "explanation": "unless 从句用一般现在时；unless 已经有否定意思。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "as long as",
+       "prompt": "You can use my laptop ____ you're careful with it.",
+       "answer": "as long as",
+       "wrong": [
+        {
+         "text": "unless",
+         "why": "变成了“不小心才能用”"
+        },
+        {
+         "text": "in case",
+         "why": "不是“以防”"
+        },
+        {
+         "text": "although",
+         "why": "没有转折的意思"
+        }
+       ],
+       "explanation": "小心使用是条件，用 as long as。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "in case",
+       "prompt": "I'll write down the address ____ I forget it.",
+       "answer": "in case",
+       "wrong": [
+        {
+         "text": "unless",
+         "why": "变成了“除非忘记才写”"
+        },
+        {
+         "text": "as long as",
+         "why": "忘记不是写下来的条件"
+        },
+        {
+         "text": "provided",
+         "why": "忘记不是写下来的条件"
+        }
+       ],
+       "explanation": "写下来是以防忘记，用 in case。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "unless + 肯定",
+       "prompt": "Don't open the door unless you ____ who it is.",
+       "answer": "know",
+       "wrong": [
+        {
+         "text": "don't know",
+         "why": "unless 已经有否定，不再加 not"
+        },
+        {
+         "text": "will know",
+         "why": "unless 从句里不用 will"
+        },
+        {
+         "text": "knew",
+         "why": "说的是平时的要求"
+        }
+       ],
+       "explanation": "知道是谁才开门；unless 后用肯定的现在时。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "unless",
+       "prompt": "\"Can we have lunch outside?\" \"Yes, ____ it's too windy. Then we'll eat in the kitchen.\"",
+       "answer": "unless",
+       "wrong": [
+        {
+         "text": "if",
+         "why": "风太大反而在外面吃，意思反了"
+        },
+        {
+         "text": "as long as",
+         "why": "风太大反而在外面吃，意思反了"
+        },
+        {
+         "text": "in case",
+         "why": "不是“以防”"
+        }
+       ],
+       "explanation": "风太大就不在外面吃，用 unless。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "provided",
+       "prompt": "Grandpa is much better. The doctor says he can go home tomorrow, ____ someone is there to look after him.",
+       "answer": "provided",
+       "wrong": [
+        {
+         "text": "unless",
+         "why": "变成了“没人照顾才能回家”"
+        },
+        {
+         "text": "in case",
+         "why": "不是“以防有人照顾”"
+        },
+        {
+         "text": "although",
+         "why": "没有转折的意思"
+        }
+       ],
+       "explanation": "有人照顾是回家的条件，用 provided。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "unless",
+       "prompt": "Which sentence means \"You need a card to get in\"?",
+       "answer": "You can't get in unless you have a card.",
+       "wrong": [
+        {
+         "text": "You can't get in if you have a card.",
+         "why": "有卡反而进不去"
+        },
+        {
+         "text": "You can get in unless you have a card.",
+         "why": "有卡反而进不去"
+        },
+        {
+         "text": "You can get in even if you have no card.",
+         "why": "没有卡也能进"
+        }
+       ],
+       "explanation": "没有卡就进不去。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "unless",
+       "prompt": "\"I'll come unless I have to work.\" When will the speaker come?",
+       "answer": "Only if there is no work",
+       "wrong": [
+        {
+         "text": "Only if there is work",
+         "why": "意思反了"
+        },
+        {
+         "text": "Only when work is over",
+         "why": "没有说下班以后来"
+        },
+        {
+         "text": "Even if there is work",
+         "why": "要工作就不来"
+        }
+       ],
+       "explanation": "unless I have to work = if I don't have to work。"
+      }
+     ]
+    },
+    {
+     "node": "tense-future",
+     "uses": [
+      "预测",
+      "眼前迹象",
+      "临时提出帮忙",
+      "已经安排",
+      "已经决定",
+      "时间从句用现在时",
+      "时刻表用现在时"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "预测",
+       "prompt": "I think our team ____ tomorrow's match.",
+       "answer": "will win",
+       "wrong": [
+        {
+         "text": "wins",
+         "why": "预测明天的结果要用 will"
+        },
+        {
+         "text": "won",
+         "why": "明天还没到"
+        },
+        {
+         "text": "has won",
+         "why": "明天还没到"
+        }
+       ],
+       "explanation": "I think 后面是对明天的预测，用 will。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "眼前迹象",
+       "prompt": "Be careful! That glass is right on the edge. It ____!",
+       "answer": "is going to fall",
+       "wrong": [
+        {
+         "text": "falls",
+         "why": "说的是马上要发生的事"
+        },
+        {
+         "text": "fell",
+         "why": "还没有掉"
+        },
+        {
+         "text": "has fallen",
+         "why": "还没有掉"
+        }
+       ],
+       "explanation": "看到杯子在边上，马上要掉，用 be going to。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "时间从句",
+       "prompt": "Please wait here until I ____ back.",
+       "answer": "come",
+       "wrong": [
+        {
+         "text": "will come",
+         "why": "until 从句里不用 will"
+        },
+        {
+         "text": "came",
+         "why": "说的是还没发生的事"
+        },
+        {
+         "text": "am coming",
+         "why": "until 从句里用一般现在时"
+        }
+       ],
+       "explanation": "until 从句里用一般现在时表示将来。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "时刻表",
+       "prompt": "It says on the ticket that our train ____ at 6:15 tomorrow morning.",
+       "answer": "leaves",
+       "wrong": [
+        {
+         "text": "left",
+         "why": "明天还没到"
+        },
+        {
+         "text": "has left",
+         "why": "明天还没到"
+        },
+        {
+         "text": "leave",
+         "why": "train 是单数，要加 -s"
+        }
+       ],
+       "explanation": "火车时刻表上的时间，用一般现在时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "提出帮忙",
+       "prompt": "Those bags look heavy. Wait, I ____ you.",
+       "answer": "will help",
+       "wrong": [
+        {
+         "text": "help",
+         "why": "临时提出帮忙要用 will"
+        },
+        {
+         "text": "helped",
+         "why": "还没有帮"
+        },
+        {
+         "text": "have helped",
+         "why": "还没有帮"
+        }
+       ],
+       "explanation": "说话时临时提出帮忙，用 will。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "已经安排",
+       "prompt": "She ____ the dentist at three this afternoon; she made the appointment last week.",
+       "answer": "is seeing",
+       "wrong": [
+        {
+         "text": "was seeing",
+         "why": "三点还没到"
+        },
+        {
+         "text": "saw",
+         "why": "三点还没到"
+        },
+        {
+         "text": "has seen",
+         "why": "三点还没到"
+        }
+       ],
+       "explanation": "已经约好了，用现在进行时表示将来的安排。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "已经决定",
+       "prompt": "\"Why have you got your coat on?\" \"I ____ the dog for a walk.\"",
+       "answer": "am going to take",
+       "wrong": [
+        {
+         "text": "will take",
+         "why": "will 表示说话时才决定"
+        },
+        {
+         "text": "take",
+         "why": "说的不是习惯"
+        },
+        {
+         "text": "took",
+         "why": "还没有去"
+        }
+       ],
+       "explanation": "穿外套之前就决定了，用 be going to。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "时间从句",
+       "prompt": "\"When will you tell Dad about the car?\" \"I'll tell him as soon as he ____ work today.\"",
+       "answer": "finishes",
+       "wrong": [
+        {
+         "text": "will finish",
+         "why": "从句里不用 will"
+        },
+        {
+         "text": "finished",
+         "why": "他还没下班"
+        },
+        {
+         "text": "is finishing",
+         "why": "从句里用一般现在时"
+        }
+       ],
+       "explanation": "as soon as 从句里用一般现在时表示将来。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "临时决定",
+       "prompt": "Which sentence shows that the speaker has only just decided?",
+       "answer": "OK, I'll ask her now.",
+       "wrong": [
+        {
+         "text": "I'm going to ask her, as I told you.",
+         "why": "早就决定了"
+        },
+        {
+         "text": "I'm meeting her at two to ask her.",
+         "why": "已经约好了"
+        },
+        {
+         "text": "I was going to ask her, but I forgot.",
+         "why": "原来打算过"
+        }
+       ],
+       "explanation": "I'll 表示说话时才决定。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "已经安排",
+       "prompt": "Which sentence is about something already arranged with other people?",
+       "answer": "We're having lunch with the Lins on Sunday.",
+       "wrong": [
+        {
+         "text": "I think we'll have lunch at home on Sunday.",
+         "why": "只是猜想"
+        },
+        {
+         "text": "We'll have lunch in the park if it's sunny.",
+         "why": "要看天气"
+        },
+        {
+         "text": "We often have lunch with the Lins on Sundays.",
+         "why": "说的是习惯"
+        }
+       ],
+       "explanation": "现在进行时加将来时间，表示约好了。"
+      }
+     ]
+    }
+   ]
   }
  ]
 }
