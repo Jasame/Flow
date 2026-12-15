@@ -69,7 +69,7 @@ def _same_text(c, pack, version):
 def _fns(c):
     """shadow_rev(pack, version): the one version number a 跟读 row counts under, whichever of its text's numbers it was made
     with (_same_text), so a day's practice made before and after paragraph breaks were added is one record. Registered on
-    the connection before any query that holds RECORD; read only, writes nothing."""
+    the connection before any query that holds _rec(uid); read only, writes nothing."""
     seen = {}
 
     def shadow_rev(pack, v):
@@ -94,16 +94,24 @@ def _revision(row, c=None):
 # The row that is the record: a dialog's end has a summary, IELTS's feedback the four criteria; every row of the others.
 # CASE first, so a row that is not JSON is never read as JSON.
 _JSON = "CASE WHEN json_valid(result) THEN json_type(result,'$.%s') END IS NOT NULL"
-RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite','next-writing')"
-          " OR (kind='next-dialog' AND " + _JSON % 'summary' + ")"
-          " OR (kind='next-ielts' AND " + _JSON % 'criteria' + ")"
-          + ''.join(" OR (kind='%s' AND %s AND id=(SELECT MAX(g.id) FROM lab_jobs g WHERE g.user_id=lab_jobs.user_id"
-                    " AND g.kind='%s' AND g.pack=lab_jobs.pack AND g.status='complete' AND %s%s"
-                    " AND date(g.created+28800,'unixepoch')=date(lab_jobs.created+28800,'unixepoch')))"
-                    % (k, _daily('result', k), k, _daily('g.result', k),
-                       ' AND shadow_rev(g.pack,' + _shadow_key('g.result') + ')=shadow_rev(lab_jobs.pack,' + _shadow_key('lab_jobs.result') + ')' if k == 'next-shadow' else '')
-                    for k in DAILY)
-          + ")")
+def _rec(uid):
+    """SQL: this row is the record. Of a day's rows of one text (跟读, 单词读音, 复述检查) only the newest is, found in one
+    pass: the newest id of each (text, day [, version]) group of this learner's rows, not a look-back per row (which cost a
+    pass over all of a learner's rows for each of them). A row with no text is none. uid is the learner's own id, put
+    in as a number so the group is read once; shadow_rev must be registered on the connection (_fns)."""
+    uid = int(uid)
+    return ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite','next-writing')"
+            " OR (kind='next-dialog' AND " + _JSON % 'summary' + ")"
+            " OR (kind='next-ielts' AND " + _JSON % 'criteria' + ")"
+            + ''.join(" OR (kind='%s' AND %s AND id IN (SELECT MAX(g.id) FROM lab_jobs g WHERE g.user_id=%d AND g.kind='%s'"
+                      " AND g.pack IS NOT NULL AND g.status='complete' AND %s"
+                      " GROUP BY g.pack, date(g.created+28800,'unixepoch')%s))"
+                      % (k, _daily('result', k), uid, k, _daily('g.result', k),
+                         ", shadow_rev(g.pack," + _shadow_key('g.result') + ")" if k == 'next-shadow' else '')
+                      for k in DAILY)
+            + ")")
+
+
 DAY_SQL = "date(created+28800,'unixepoch')"  # the Beijing day of a row
 TYPE_SQL = {'speaking': "(kind IN ('next-dialog','next-ielts','next-shadow','next-say') OR (kind IN ('next-retell','next-two-check') AND skill='speaking'))",
             'writing': "(kind IN ('next-essay','next-rewrite') OR (kind IN ('next-retell','next-two-check') AND skill!='speaking')"
@@ -434,7 +442,7 @@ def _rounds(c, uid, row):
     else:
         return []
     prev = c.execute("SELECT MAX(created) m FROM lab_jobs WHERE user_id=? AND kind=? AND pack=? AND status='complete' AND created<? AND "
-                     + RECORD, (uid, kind, pack, row['created'])).fetchone()['m'] or 0
+                     + _rec(uid), (uid, kind, pack, row['created'])).fetchone()['m'] or 0
     out, t, lines = [], row['created'], 0
     for x in c.execute("SELECT id, request_id, result, created FROM lab_jobs WHERE user_id=? AND kind=? AND pack=? AND status='complete' "
                        "AND created>? AND created<? ORDER BY created DESC, id DESC LIMIT ?", (uid, kind, pack, prev, row['created'], most * 2 + 2)):
@@ -458,7 +466,7 @@ def _round(c, uid, row):
     """This is the learner's nth go at this practice (same kind and text)."""
     _fns(c)
     return c.execute("SELECT COUNT(*) n FROM lab_jobs WHERE user_id=? AND kind=? AND pack=? AND status='complete' AND created<=? AND "
-                     + RECORD, (uid, row['kind'], row['pack'], row['created'])).fetchone()['n']
+                     + _rec(uid), (uid, row['kind'], row['pack'], row['created'])).fetchone()['n']
 
 
 def _minutes(kind, r, rounds, row):
@@ -561,7 +569,7 @@ def _sources(typ, kind):
 
 def _where(src, uid, typ, kind, pack, before, version, c=None):
     if src == 'job':
-        w, a = ["user_id=?", "status='complete'", RECORD], [uid]
+        w, a = ["user_id=?", "status='complete'", _rec(uid)], [uid]
         if kind:
             w.append('kind=?'); a.append(JOB_OF[kind])
         if kind == 'shadow' and version:
@@ -625,7 +633,7 @@ def _job(c, uid, rid):
     if not (rid[:1] == 'j' and rid[1:].isdigit()):
         return None
     return c.execute("SELECT id, request_id, kind, pack, skill, result, answer, created FROM lab_jobs WHERE id=? AND user_id=? AND status='complete' AND "
-                     + RECORD, (int(rid[1:]), uid)).fetchone()
+                     + _rec(uid), (int(rid[1:]), uid)).fetchone()
 
 
 def one(c, uid, rid):
@@ -691,7 +699,7 @@ def origin(c, uid, request_id, cache=None):
     if not request_id:
         return None
     row = c.execute("SELECT id, kind, pack, created FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete' AND "
-                    + RECORD, (uid, str(request_id))).fetchone()
+                    + _rec(uid), (uid, str(request_id))).fetchone()
     if not row:  # a 口语/写作测评's mistakes: that test's record
         a = c.execute("SELECT id, skill, level, detail, created FROM next_assess WHERE user_id=? AND skill IN ('speaking','writing') AND "
                       "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.rid') END=?", (uid, str(request_id))).fetchone() if _table(c, 'next_assess') else None
@@ -723,7 +731,7 @@ def source_of(c, uid, card, cache=None):
         return None
     kinds = [JOB_OF[extra['kind']]] if extra.get('kind') in JOB_OF else list(JOB_KINDS)
     for row in c.execute("SELECT id, kind, pack, result, created FROM lab_jobs WHERE user_id=? AND pack=? AND status='complete' AND kind IN (%s) "
-                         "AND created BETWEEN ? AND ? AND " % ','.join('?' * len(kinds)) + RECORD + " ORDER BY created DESC",
+                         "AND created BETWEEN ? AND ? AND " % ','.join('?' * len(kinds)) + _rec(uid) + " ORDER BY created DESC",
                          (uid, get('pack'), *kinds, get('created') - 10 * 60, get('created') + 60)):
         if get('norm') in _norms(_load(row['result'])):
             return {'id': 'j%d' % row['id'], 'label': _label(JOB_KINDS[row['kind']], row['pack']),
@@ -839,7 +847,7 @@ def delete_all(c, uid, data):
         return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
     kinds = tuple(JOB_KINDS) + ('next-resay',) + tuple('next-assess-' + k for k in JUDGED)  # 再说一遍 too; 测评's feedback too (its results stay)
     q = ','.join('?' * len(kinds))
-    records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
+    records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + _rec(uid), (uid,)).fetchone()[0]
     rows = c.execute("SELECT id, request_id, result FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()
     gone = _remove(c, uid, rows, [_load(r['result']) for r in rows], m)  # every row's cards (跟读 files them per reading)
     # 做题记录 too (G1 contract, B6 12-15): which items were given, help and answers seen, and each item's firsts; every
@@ -933,7 +941,7 @@ def record_id(c, uid, rid='', request_id=''):
     if row['kind'] in DAILY:
         revision, args = _revision(row, c)
         rec = c.execute("SELECT id FROM lab_jobs WHERE user_id=? AND kind=? AND pack IS ? AND status='complete' AND " + DAY_SQL +
-                        "=date(?+28800,'unixepoch') AND " + RECORD + revision, (uid, row['kind'], row['pack'], row['created'], *args)).fetchone()
+                        "=date(?+28800,'unixepoch') AND " + _rec(uid) + revision, (uid, row['kind'], row['pack'], row['created'], *args)).fetchone()
         return 'j%d' % rec['id'] if rec else ''
     return ''
 

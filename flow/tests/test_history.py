@@ -434,6 +434,54 @@ class HistoryTests(unittest.TestCase):
         read(pid2, v2, 'word-after-0001', day + 120, i=0)
         self.assertEqual(self.items(kind='shadow', pack=pid2)['total'], 2)
 
+    def test_the_record_query_picks_the_same_rows_as_the_look_back_per_row_it_replaced(self):
+        """_rec(uid) finds each day's newest row of a text in one pass. Against the earlier text of the query (a look-back
+        per row), on random mixed rows: every kind, two learners, a row with no text, rows that are not JSON or not
+        complete, a day's end, a text under both of its numbers."""
+        import random
+        c = self.c
+        pid = nx.home(c, 1, 'B1')['today'][0]['id']
+        p = json.loads(nx._pack_row(c, 1, pid)['content']); p.update(body='I live in Paris.\n\nWe leave tomorrow.')
+        c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(p), pid)); c.commit()
+        vers = list(nx._shadow_versions(p['body'])) + [nx._shadow_version('Another text.'), '']
+        old = lambda uid: (
+            "(kind IN ('next-retell','next-essay','next-translate','next-rewrite','next-writing')"
+            " OR (kind='next-dialog' AND " + hs._JSON % 'summary' + ")"
+            " OR (kind='next-ielts' AND " + hs._JSON % 'criteria' + ")"
+            + ''.join(" OR (kind='%s' AND %s AND id=(SELECT MAX(g.id) FROM lab_jobs g WHERE g.user_id=lab_jobs.user_id"
+                      " AND g.kind='%s' AND g.pack=lab_jobs.pack AND g.status='complete' AND %s%s"
+                      " AND date(g.created+28800,'unixepoch')=date(lab_jobs.created+28800,'unixepoch')))"
+                      % (k, hs._daily('result', k), k, hs._daily('g.result', k),
+                         ' AND shadow_rev(g.pack,' + hs._shadow_key('g.result') + ')=shadow_rev(lab_jobs.pack,' + hs._shadow_key('lab_jobs.result') + ')'
+                         if k == 'next-shadow' else '') for k in hs.DAILY) + ")")
+        rnd = random.Random(1215)
+        kinds = ['next-retell', 'next-essay', 'next-dialog', 'next-ielts', 'next-shadow', 'next-shadow', 'next-shadow', 'next-say',
+                 'next-two-check', 'next-two-check', 'next-translate']
+        day = T0 - (T0 + 8 * 3600) % 86400  # 00:00 Beijing
+        for n in range(400):
+            k = rnd.choice(kinds)
+            res = {'sentence': 's', 'text': 't', 'question': 'q', 'summary': 'x', 'criteria': {}}
+            for f in list(res):
+                if rnd.random() < 0.3:
+                    del res[f]
+            if rnd.random() < 0.15:
+                res['heard_nothing'] = True
+            res['shadow_version'] = rnd.choice(vers)
+            body = json.dumps(res) if rnd.random() > 0.05 else 'not json'
+            t = day + rnd.choice([0, 1, 3600, 86399, 86400 - 28800 - 1, 86400 - 28800, 2 * 86400]) + rnd.randrange(0, 5) * 7
+            c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (rnd.choice([1, 1, 2]), 'rand%05d' % n, k, rnd.choice([pid, pid, 'other-pack', None]), 'speaking', 'f',
+                       'complete' if rnd.random() > 0.1 else 'failed', body, t, t))
+        c.commit()
+        hs._fns(c)
+        for uid in (1, 2):
+            sql = "SELECT id FROM lab_jobs WHERE user_id=? AND status='complete' AND "
+            a = [r[0] for r in c.execute(sql + old(uid) + ' ORDER BY id', (uid,))]
+            b = [r[0] for r in c.execute(sql + hs._rec(uid) + ' ORDER BY id', (uid,))]
+            self.assertGreater(len(a), 50)
+            self.assertEqual(b, a, uid)
+            self.assertLess(len(a), c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete'", (uid,)).fetchone()[0])
+
     def test_shadowing_is_one_record_per_text_and_day(self):  # step 4 (B9's step4.md)
         pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
         import re
