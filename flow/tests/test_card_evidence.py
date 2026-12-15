@@ -133,6 +133,15 @@ class CardEvidenceTests(unittest.TestCase):
             self.c.execute("UPDATE learning_events SET assisted=0"); self.c.commit()
             self.assertEqual(ps._answers(self.c, 1, now - DAY, now + 1)['total'], 0)
 
+    def test_the_console_counts_a_review_once(self):  # Q1's review of #915: [steps, reviews, other, 听过]
+        import console_data
+        cid = self.card('commute')
+        for k in range(3):
+            self.rate(cid, 'good', mode='recognize', operation_id=f'a-{k}')
+        self.assertEqual(len(self.rows(cid)), 3)
+        [cells] = console_data.activity(self.c, 1, time.time() - DAY).values()
+        self.assertEqual(list(cells.values()), [[0, 3, 0, 0]])
+
     def test_a_teacher_view_of_wrong_points_never_lists_a_card(self):  # B6's note §8 item 11
         cid = self.card('commute', state='review', stability=25.0, difficulty=5.0, last=time.time() - 25 * DAY)
         self.rate(cid, 'again', mode='spell', operation_id='t-1')
@@ -160,6 +169,7 @@ class NotOnTheMainSite(CardEvidenceTests):
     test_the_round_given_is_issued = None
     test_what_a_learner_sees_does_not_change = None
     test_a_teacher_view_of_wrong_points_never_lists_a_card = None
+    test_the_console_counts_a_review_once = None
 
 
 if __name__ == '__main__':
