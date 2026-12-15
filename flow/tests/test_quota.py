@@ -80,7 +80,7 @@ class QuotaTests(unittest.TestCase):
   import ai_routes
   with patch.object(ai_routes,'day_full',lambda c=None,now=None:True):
    out,status=self.feedback(1,1)
-   self.assertEqual((status,out.get('code')),(429,'ai_day_full'));self.assertIn('北京时间早上 8 点恢复',out['error'])
+   self.assertEqual((status,out.get('code')),(429,'ai_day_full'));self.assertIn('北京时间 00:00 恢复',out['error'])
    self.assertEqual(self.feedback(3,1)[1],429)  # admins too: it is about money, not one account
   self.assertEqual(self.called.call_count,0)
   self.assertEqual(self.c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage').fetchone()[0],0)  # nothing counted
@@ -92,10 +92,11 @@ class QuotaTests(unittest.TestCase):
   with patch.object(ai_routes,'_settings',lambda:{'ai_stop':15}):self.assertEqual(ai_routes.stop_line(),15.0)
   with patch.object(ai_routes,'_settings',lambda:{'ai_stop':0}):
    self.assertEqual(ai_routes.stop_line(),0.0);self.assertFalse(ai_routes.day_full(self.c))
-  t=1795600000.0  # 2026-11-25 08:26 UTC
-  self.assertEqual(ai_routes.learner_day_start(t),1795564800.0)  # 00:00 UTC = 08:00 Beijing, as the call counts
+  t=1795600000.0  # 2026-11-25 09:46 UTC = 17:46 Beijing
+  self.assertEqual(ai_routes.learner_day_start(t),1795536000.0)  # 00:00 Beijing (2026-11-24 16:00 UTC), as the call counts
+  self.assertEqual(ai_routes.learner_day_start(1795536000.0-1),1795536000.0-86400)  # 23:59:59 Beijing is the day before
   ai_routes.schema(self.c)
-  rows=[(t-60,200,1),(t-50,200,0),(t-40,500,0),(t-10*3600,200,1)]  # paid, paid but unusable, failed, yesterday's learner day
+  rows=[(t-60,200,1),(t-50,200,0),(t-40,500,0),(t-19*3600,200,1)]  # paid, paid but unusable, failed, yesterday's learner day (22:46 Beijing)
   for ts,status,ok in rows:
    self.c.execute("INSERT INTO ai_calls(ts,kind,service,model,ok,status) VALUES(?,?,?,?,?,?)",(ts,'next-rewrite','text','m',ok,status))
   # work no learner asked for: never counted for the learners' stop (a night of batch work must not stop them)
@@ -118,7 +119,7 @@ class QuotaTests(unittest.TestCase):
   with patch.object(ai_routes,'_settings',lambda:{'ai_batch':0}):
    self.assertEqual(ai_routes.batch_line(),0.0);self.assertFalse(ai_routes.batch_full(self.c))
   ai_routes.schema(self.c)
-  t=time.time();start=ai_routes.learner_day_start(t)
+  t=time.time();start=max(ai_routes.batch_night_start(t),ai_routes.learner_day_start(t))  # in both windows
   for kind,model in (('fill-examples','flow-batch-ds-flash'),('daily-topic','flow-text-ds-flash'),('tts-prewarm','flow-tts'),
                      ('next-rewrite','flow-eval-ds-flash'),('word-extras','flow-batch-ds-flash'),  # batch: 5 rows
                      ('next-rewrite','flow-text-ds-flash'),('tts','flow-tts'),('ai-check','flow-text')):  # learners and a deploy check
@@ -132,5 +133,20 @@ class QuotaTests(unittest.TestCase):
    with patch.object(ai_routes,'_settings',lambda:{'ai_batch':16}):
     self.assertFalse(ai_routes.batch_full(self.c,now=t))
     with patch.object(ai_routes,'over_budget',lambda c=None:True):self.assertTrue(ai_routes.batch_stop(self.c))  # the ¥5 budget still stops it
+
+ def test_a_nights_batch_ceiling_spans_midnight_the_learners_day_does_not(self):
+  # 12-15: the learners' day moved to 00:00 Beijing; the batch ceiling stays one window a night (08:00 to 08:00 Beijing),
+  # so the night's batch work (22:00–08:00) is not cut in two at midnight and cannot spend the ceiling twice
+  import ai_routes
+  ai_routes.schema(self.c)
+  one=1797350400.0+3600  # 2026-12-16 01:00 Beijing
+  self.assertEqual(ai_routes.batch_night_start(one),1797292800.0)  # 2026-12-15 08:00 Beijing
+  self.assertEqual(ai_routes.learner_day_start(one),1797350400.0)  # 2026-12-16 00:00 Beijing
+  for kind,model in (('fill-examples','flow-batch-ds-flash'),('next-rewrite','flow-text-ds-flash')):  # 23:00 Beijing, before midnight
+   self.c.execute("INSERT INTO ai_calls(ts,kind,service,model,ok,status) VALUES(?,?,?,?,?,?)",(one-2*3600,kind,'text',model,1,200))
+  self.c.commit()
+  with patch.object(ai_routes,'cost',lambda *a:15.0),patch.object(ai_routes,'_settings',lambda:{}):
+   self.assertTrue(ai_routes.batch_full(self.c,now=one))  # 23:00's batch still counts at 01:00: one night, one ceiling
+   self.assertEqual(ai_routes.spent_since(self.c,ai_routes.learner_day_start(one)),0.0)  # the learners' new day starts clean
 
 if __name__=='__main__':unittest.main()

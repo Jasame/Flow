@@ -60,7 +60,7 @@
 
 ![登录框](shot:login)
 
-登录框最上面并排两个选项卡：「注册」和「登录」。从「注册账号」、老师发的班级链接或内测版的邀请链接打开的停在「注册」，标题是「注册语流」；其他地方打开的停在「登录」，标题是「登录语流」。点另一个就切过去。
+登录框最上面并排两个选项卡：「注册」和「登录」。从「注册账号」、老师发的班级链接或内测版的邀请链接打开的停在「注册」，标题是「注册语流」；从只写着「登录」的按钮打开的停在「登录」，标题是「登录语流」。其他地方（比如「登录 / 注册」、需要登录时自动弹出的）看这台设备：从没登录过的停在「注册」，登录过的停在「登录」。点另一个就切过去，已经填的用户名和邮箱会带过去（密码和验证码不带）。
 
 - **注册**：
   1. 填邮箱，点「发送验证码」，到邮箱里找 6 位验证码填进来。
@@ -541,7 +541,7 @@ This page shows your local result. For each question in this round, the first an
 
 下面还有「把学会的一句做成卡片」（见本章最后一节）、今天还可以用几次 AI，以及「回到今日」「看知识图谱」；连载故事会有「下一集」按钮。
 
-> 提示：到「我的 → 设置 → AI 用量」查看通用 AI 剩余次数。有次数限制的账号每天北京时间 08:00 重置。若提示服务忙，请稍后再试。
+> 提示：到「我的 → 设置 → AI 用量」查看通用 AI 剩余次数。有次数限制的账号每天北京时间 00:00 重置。若提示服务忙，请稍后再试。
 
 ## 隔几天再听一遍：复听
 
@@ -1325,7 +1325,7 @@ This page shows your local result. For each question in this round, the first an
 | 隐私 | 只在安卓 App 里有（1.0.4 起）：个人信息收集清单、第三方信息共享清单、撤回同意、系统权限 |
 | 帮助（折叠条） | 操作指南、更新记录、问题反馈、隐私说明；「更多」里是认识语流、匿名问卷、再看一遍新手引导、重新显示使用提示 |
 
-最下面是「退出登录」。点了先问一句「退出登录？」，可以勾选「**也清掉这台设备上的学习设置**」：学习目标和水平、每天多久、没登录时选的话题、口音和界面语言，在语流 App 里还有这台设备上的复习提醒。公用设备上建议勾上，不然下一个人没登录时会看到你的目标。朗读声音、字号这些本机偏好会留着；存到本机的材料和没写完的草稿，退出时本来就会清掉。不勾就只退出登录。「退出所有设备」也问同样一句。
+最下面是「退出登录」。点了先问一句「退出登录？」，可以勾选「**也清掉这台设备上的学习设置**」：学习目标和水平、每天多久、没登录时选的话题、口音和界面语言、这台设备登录过的记号（下次打开登录框停在「注册」），在语流 App 里还有这台设备上的复习提醒。公用设备上建议勾上，不然下一个人没登录时会看到你的目标。朗读声音、字号这些本机偏好会留着；存到本机的材料和没写完的草稿，退出时本来就会清掉。不勾就只退出登录。「退出所有设备」也问同样一句。
 
 在 iPad 这样的平板上，「我的」和 iPad 自带的「设置」一样分两栏，横着、竖着拿都是：左边是上面这些分组（「账号和隐私」「帮助」不折叠，直接列出来），点一行，右边就打开那一项，不再从下面弹出来，点到的那一行变成绿色；每一行现在的设置写在名字下面。第一次打开「我的」，右边先显示「使用习惯」；去别的页再回来，右边还是上次打开的那一项（「修改密码」「退出所有设备」「注销账号」除外，这三项要自己再点）。在右边又点进下一层的时候（比如「提醒和每周邮件」里的「每周进度邮件」），下面有「完成」或「取消」，点它回到上一层。在「使用习惯」里改了什么，左边那一行跟着变。表单填到一半把平板转个方向，填的字还在；折叠屏合上、分屏变得很窄的时候，这张表单改成从下面升起的卡片，接着填就行。「我的进步」「周报」「学习目标和水平」这些本来就是单独一页的，还是进到那一页。平板上「设置」里多一行「键盘快捷键」，列出接了键盘以后每页能按的键。
 
@@ -1491,17 +1491,17 @@ iPhone 和 iPad 上多一项「单词读音方式」，管单词、例句、AI �
 
 ## AI 用量（设置）
 
-登录后打开「我的 → 设置 → AI 用量」（AI use），可以查看今天的通用 AI 次数和各项功能的用量。通用 AI 次数每天北京时间 08:00 重置。「不限次数」（Unlimited）只指通用 AI 次数。
+登录后打开「我的 → 设置 → AI 用量」（AI use），可以查看今天的通用 AI 次数和各项功能的用量。通用 AI 次数每天北京时间 00:00 重置。「不限次数」（Unlimited）只指通用 AI 次数。
 
 用到 AI 的批改、讲解、出题和对话，每次算一次；大家共用的讲解和例句、没有成功的那次不算。
 
 **AI 朗读**（AI voice）按字符单独计算，每天北京时间 00:00 重置。汉字算 2 个字符，其他算 1 个。页面按「剩余 / 每日额度」显示个人总量和导入余额。导入朗读也计入个人总量，导入余额取个人总量剩余和导入额度剩余中较小的一个。
 
-即使个人还有余额，全站也可能暂停生成导入文章的朗读。全站当天的 AI 总预算用完后，所有新的 AI 朗读都要等到北京时间 08:00 恢复。暂停生成或余额不够读下一句时，已有录音仍可播放。若设备支持，语流会尝试用浏览器或系统自带的声音朗读新句子。
+即使个人还有余额，全站也可能暂停生成导入文章的朗读。全站当天的 AI 总预算用完后，所有新的 AI 朗读都要等到北京时间 00:00 恢复。暂停生成或余额不够读下一句时，已有录音仍可播放。若设备支持，语流会尝试用浏览器或系统自带的声音朗读新句子。
 
-**AI use and voice limits** — The daily limit on general AI requests resets at 08:00 Beijing time. “Unlimited” applies only to these requests. Your AI voice allowance resets at midnight (00:00 Beijing time). Each Chinese character counts as two characters. All others count as one each. Generating audio for imports uses both your total voice allowance and your import allowance. The import balance shows whichever has fewer characters left.
+**AI use and voice limits** — The daily limit on general AI requests resets at midnight (00:00 Beijing time). “Unlimited” applies only to these requests. Your AI voice allowance also resets at midnight. Each Chinese character counts as two characters. All others count as one each. Generating audio for imports uses both your total voice allowance and your import allowance. The import balance shows whichever has fewer characters left.
 
-The site may pause new audio for imports even if you have characters left. If the site reaches its daily AI budget, new AI audio is on hold until 08:00 Beijing time. You can still play existing recordings. If new audio is unavailable, Flow will try to read new sentences aloud using your browser or device if it supports speech.
+The site may pause new audio for imports even if you have characters left. If the site reaches its daily AI budget, new AI audio is on hold until midnight Beijing time. You can still play existing recordings. If new audio is unavailable, Flow will try to read new sentences aloud using your browser or device if it supports speech.
 
 英文界面下，AI 的讲解是英文的；每块讲解下面点「看中文」可以看中文翻译，不算 AI 次数。
 
@@ -2421,7 +2421,7 @@ iPhone 在麦克风开着的时候，会把所有声音切到听筒，音量也�
 
 ## AI 提示出错或次数用完了？
 
-先到「我的 → 设置 → AI 用量」查看提示。通用 AI 次数用完后，等到下一个北京时间 08:00 再试。AI 朗读按字符另计，每天北京时间 00:00 重置。若提示服务忙，请稍后再试。
+先到「我的 → 设置 → AI 用量」查看提示。通用 AI 次数用完后，等到北京时间 00:00 再试。AI 朗读按字符另计，也是每天北京时间 00:00 重置。若提示服务忙，请稍后再试。
 
 AI 偶尔要多等一会儿：点了之后过了 15 秒还没出结果，按钮下面会出现一行「AI 还在想，可能要多等一会儿」（读录音时写「AI 还在听」）。不用重复点，结果出来这行字就消失。如果是 AI 太忙、等太久没成功，会提示你稍后再试，这一次不算你的 AI 次数，写的内容和录音也都还在。
 
@@ -2429,7 +2429,7 @@ AI 偶尔要多等一会儿：点了之后过了 15 秒还没出结果，按钮�
 
 语流用到的生成式 AI 都在阿里云百炼上；（内测版）发音打分另外还在语流自己的服务器上算一遍。文字的批改、讲解、例句、改写和对话用的是国产大模型 DeepSeek，通义千问（qwen-plus）作备用：一个忙或出错时，另一个自动接上，你不用做什么。听录音：情景对话、复述、雅思口语、跟读和发音（读单个词）的录音都用通义千问 Omni。AI 朗读的声音用的是 CosyVoice。网站上 AI 写的内容都标着「✦ AI 生成」：对话里 AI 说的话，批改、点评、讲解、评分，AI 例句、改写过的版本、AI 出的题，还有精选文章。看到这个标，就知道这部分是 AI 生成的，可能有错，仅供参考。你提交的文字或录音会发给其中一家来生成这一次的结果。发出去的内容不带你的用户名，也不会被拿去训练模型，详见「隐私和数据」一章。
 
-管理员可以按账号调整每天的次数，或暂停某个账号的 AI。「不限次数」的账号也受全站预算限制。当天全站 AI 总预算用完时，页面会提示「今天的 AI 用量已满」。新生成的 AI 朗读也会暂停，直到北京时间 08:00。已有录音仍可播放，不用 AI 的练习也能照常进行。
+管理员可以按账号调整每天的次数，或暂停某个账号的 AI。「不限次数」的账号也受全站预算限制。当天全站 AI 总预算用完时，页面会提示「今天的 AI 用量已满」。新生成的 AI 朗读也会暂停，直到北京时间 00:00。已有录音仍可播放，不用 AI 的练习也能照常进行。
 
 讲解、例句、难度改写和情景对话的第一句是大家共用的：第一个人用到时 AI 写好存起来，之后再有人点，马上就能看到，也不占你的 AI 次数。
 

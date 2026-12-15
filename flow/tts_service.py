@@ -587,7 +587,7 @@ def post(c, uid, data):
         if e.args and e.args[0] == 'import_cap':
             return {'error': '今天导入文章的 AI 朗读用完了，北京时间 00:00 重置；先用浏览器的声音', 'code': 'import_cap'}, 429
         if e.args and e.args[0] == 'day_full':
-            return {'error': '今天的 AI 用量已满，北京时间早上 8 点恢复；先用浏览器的声音', 'code': 'ai_day_full'}, 429
+            return {'error': '今天的 AI 用量已满，北京时间 00:00 恢复；先用浏览器的声音', 'code': 'ai_day_full'}, 429
         if e.args and e.args[0] == 'paused':
             return {'error': '你的 AI 功能暂停中，先用浏览器的声音', 'code': 'ai_paused'}, 429
         if e.args and e.args[0] == 'busy':

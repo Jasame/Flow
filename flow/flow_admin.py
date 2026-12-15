@@ -413,8 +413,8 @@ TAP_LABEL = {
 def overview(c):
     import chat_service
     now = time.time()
-    day = time.strftime('%Y-%m-%d', time.gmtime(now))
-    week = [time.strftime('%Y-%m-%d', time.gmtime(now - i * 86400)) for i in range(7)]
+    day = __import__('ai_quota')._today(now)  # ai_usage's day: Beijing's
+    week = __import__('ai_quota')._days_back(7, now)
     q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
     return {
         'feedback_open': __import__('feedback_service').open_count(c),

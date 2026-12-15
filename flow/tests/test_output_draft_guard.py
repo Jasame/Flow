@@ -18,7 +18,7 @@ class OutputDraftGuard(unittest.TestCase):
                   + output[:output.index('    function essayMode')])
         script += r"""
         const assert = require('node:assert/strict');
-        const noop = () => {}, esc = String, zhEn = String, rid = String, recBtn = noop,
+        const noop = () => {}, esc = String, zhEn = String, rid = String, sameRid = String, recBtn = noop,
           aiMark = noop, aiScoreNote = noop, historyFold = noop, iwEntry = noop, redoOffer = noop,
           fixesHTML = noop, bringIntoView = noop, markStep = noop, showFinish = noop;
         const S = {user:{}}, m = {}, id = 'pack', versionKey = () => id, st = {},
