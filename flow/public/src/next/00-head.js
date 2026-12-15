@@ -15,6 +15,14 @@
   // Pre-upgrade devices may still have a full profile in the anonymous slot.
   if (S.guest && typeof S.guest === 'object') { delete S.guest.identity; delete S.guest.grade; }
   const VOICE_LABELS = { 'us-f': '美音 · 女', 'us-m': '美音 · 男', 'uk-f': '英音 · 女', 'uk-m': '英音 · 男' };
+  // 音标前的「英」: the dictionary's transcriptions are all British (tools/audit_phonetics.py), so with an American voice —
+  // the default — a small 「英」 in front says the two differ. The voice is kept on <html> (data-ph), and 30-words.css takes the mark
+  // away for a British one: a change of voice, or the account's voice arriving late, needs no redraw.
+  const markVoice = () => document.documentElement.setAttribute('data-ph', String(S.voice).slice(0, 2));
+  markVoice();
+  function phHTML(p) {
+    return p ? `<span class="ph-uk"><span class="ph-tag" role="img" aria-label="${zhEn('英式音标', 'British pronunciation')}">${zhEn('英', 'UK')}</span><span class="ph-ipa" lang="en">${esc(p)}</span></span>` : '';
+  }
   const STEP = { listen: '听', read: '读', check: '理解', output: '用出来' };
   const STEPS = Object.keys(STEP);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -147,6 +147,7 @@
     // 81-me.js: 朗读声音, 每天提醒
     '语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。学一篇材料时，也可以在「听」这一步随时切换声音。': 'All audio in Flow is made by AI, not recorded by people: featured texts and words use Kokoro; the rest (AI replies, speaking scenes, lines with no recording) uses CosyVoice. Both are natural voices. When you study a text, you can switch the voice any time in the Listen step.',
     '朗读声音：{x}': 'Voice: {1}',
+    '词典里的音标是英式的。选美音时，音标前面会标一个「英」。': "The dictionary's pronunciation symbols are British. With an American voice, they're marked “UK”.",
     '加到手机日历：每天到点提醒你打开今天的计划。不用装 App、不用邮箱，iPhone 和安卓都能用。': "Add it to your phone's calendar: a daily reminder to open today's plan. No app or email needed; works on iPhone and Android.",
     '打开下载的文件，选「添加到日历」即可；不想要了就在日历里删掉这个日程。': 'Open the downloaded file and choose “Add to Calendar”. To stop, delete the event in your calendar.',
 

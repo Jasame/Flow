@@ -260,19 +260,32 @@ def heard_cards(c, uid, since):
     return {int(r[0]): r[1] for r in c.execute("SELECT ref, MAX(created) FROM next_heard WHERE user_id=? AND kind='words' AND created>=? GROUP BY ref", (uid, since))}
 
 
+RECALLED = "node LIKE 'u:heard:%'"  # 回想小测's answers as evidence, each word right or not (listen_words.recall_answer)
+
+
+def heard_any(c, uid):
+    """Whether heard_clear would delete anything: what 练习记录 goes by to offer 清空随身听记录."""
+    return any(c.execute(f'SELECT 1 FROM {t} LIMIT 1', (uid,)).fetchone() for t in (
+        'next_heard WHERE user_id=?', 'next_listen_texts WHERE user_id=?', f'learning_events WHERE user_id=? AND {RECALLED}'))
+
+
 def heard_clear(c, uid, data=None):
     """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's (and the scripts written for them,
     listen_texts.clear). Returns how many 听过 rows went."""
+    __import__('progress_service').keep_weeks(c, uid)  # 已达成 N 周 does not go down with them
     n = c.execute('DELETE FROM next_heard WHERE user_id=?', (uid,)).rowcount
     if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_meets'").fetchone():  # 单词一根线: the texts' notes
         c.execute('DELETE FROM next_meets WHERE user_id=? AND lesson IS NOT NULL', (uid,))
     __import__('listen_texts').clear(c, uid)  # 为你写的听力: the scripts, their lessons and audio go too
+    c.execute(f'DELETE FROM learning_events WHERE user_id=? AND {RECALLED}', (uid,))  # next_heard's rows of 回想小测 have gone above
     c.commit()
     return {'ok': True, 'removed': n}, 200
 
 
 def heard_prune(c, now=None):
     """Once a day (ai_routes.tick): rows older than HEARD_DAYS go. Returns how many."""
-    n = c.execute('DELETE FROM next_heard WHERE created<?', ((now or time.time()) - HEARD_DAYS * 86400,)).rowcount
+    cutoff = (now or time.time()) - HEARD_DAYS * 86400
+    __import__('progress_service').keep_weeks_before(c, 'next_heard', cutoff, now)  # 已达成 N 周 does not go down with them
+    n = c.execute('DELETE FROM next_heard WHERE created<?', (cutoff,)).rowcount
     c.commit()
     return n

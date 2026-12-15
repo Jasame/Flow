@@ -10,6 +10,7 @@ import datetime
 import hashlib
 import random
 import re
+import sqlite3
 import time
 
 import fsrs
@@ -347,6 +348,9 @@ def eligible(c, uid, now=None):
     return out
 
 
+ISSUE_WAIT_MS = 300
+
+
 def recall(c, uid, now=None):
     """GET /api/next/recall: {items: [{key, text, options}]}, up to a handful, the words heard and the ones not mixed
     (the page does not say which). Empty when there is nothing to ask. Changes nothing the learner sees (内测版 notes that the
@@ -360,10 +364,20 @@ def recall(c, uid, now=None):
         if got:
             items.append({'key': f"{q['card']}:{q['gap']}", 'text': r['text'], 'options': got[0]})
     if items and __import__('next_service').phase1():
-        for it in items:  # given today: one line per question per day, however often the page asks
-            __import__('event_service').issued(c, uid, 'lr:' + it['key'], 'lf:' + it['key'].split(':')[0], 'recall',
-                                               f"recall:{_day_of(now).isoformat()}:{it['key']}")
-        c.commit()
+        # Given today: one line per question per day, however often the page asks. This is a GET: a busy database must
+        # not cost the learner the questions, nor the 15 s the app's connections wait for their turn, so after
+        # ISSUE_WAIT_MS the record is left out and the questions go out as they are.
+        wait = c.execute('PRAGMA busy_timeout').fetchone()[0]
+        c.execute(f'PRAGMA busy_timeout={ISSUE_WAIT_MS}')
+        try:
+            for it in items:
+                __import__('event_service').issued(c, uid, 'lr:' + it['key'], 'lf:' + it['key'].split(':')[0], 'recall',
+                                                   f"recall:{_day_of(now).isoformat()}:{it['key']}")
+            c.commit()
+        except sqlite3.OperationalError:
+            c.rollback()
+        finally:
+            c.execute(f'PRAGMA busy_timeout={wait}')
     import random
     random.Random(f'{uid}:{_day_of(now)}').shuffle(items)
     return {'items': items}, 200

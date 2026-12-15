@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, next_service as nx, vocab_service as vs, skills_service as sk, output_service as out, import_service as imp, sounds
+import db_seed
 
 AI_ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
           'FLOW_AI_DAILY_LIMIT': '0', 'FLOW_AI_USER_DAILY_LIMIT': '0', 'FLOW_AI_AUDIO': '1'}
@@ -22,7 +23,7 @@ class LearnerModelTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'l.db'); self.p.start()
         self.env = patch.dict(os.environ, AI_ENV); self.env.start()
-        app.init(); self.c = app.db()
+        db_seed.init(); self.c = app.db()
         for n in ('learner', 'other'): self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (n, 'h'))
         self.c.commit()
         nx.save_profile(self.c, 1, {'level': 'B2', 'goal': 'exam', 'themes': ['science'], 'minutes': 15})

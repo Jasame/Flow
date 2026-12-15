@@ -45,6 +45,11 @@ details.basis[open]>summary{margin-bottom:0}
 .ex .gap.open{min-width:0;color:var(--green-ink);font-weight:700;background:var(--green-soft);border-radius:4px;padding:0 3px}
 .wordbig{font-family:var(--serif);font-size:clamp(34px,9vw,46px);font-weight:700;letter-spacing:-.01em;line-height:1.1;word-break:break-word}
 .review .ph{color:var(--muted);font-family:var(--serif);display:flex;gap:8px;align-items:center;justify-content:center}
+/* 「英」 (phHTML, 00-head.js): smaller than the transcription, in its grey, on the line the transcription starts on; not copied with it */
+.ph-tag{font-family:var(--sans);font-size:max(11px,.78em);margin-right:.35em;-webkit-user-select:none;user-select:none}
+.ph-uk{white-space:nowrap}
+.ph-ipa{white-space:normal}
+[data-ph=uk] .ph-tag{display:none}
 .mean-q{font-size:calc(18px*var(--tz));line-height:1.6}
 .mean-a{font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
 .review.open-card{align-content:start;padding-top:12px}
@@ -233,6 +238,8 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .wp-search .searchrow input{width:100%}
 .seg.wp-filt{flex:1 0 auto;display:grid;grid-template-columns:repeat(3,auto);gap:2px;margin:0;padding:3px;border-radius:12px}
 .seg.wp-filt button{padding:6px 12px;font-size:var(--t-body);font-weight:400;color:var(--ink2)}
+.seg.wp-filt.more{flex:1 1 100%;display:flex;flex-wrap:wrap}  /* one more than the three (50-words.js): a row of its own */
+.seg.wp-filt.more button{flex:1 1 auto;padding-left:8px;padding-right:8px;white-space:nowrap}
 .seg.wp-filt button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
 /* one word a row: the English left (serif), the meaning grey on the right, one line each */
 .xlist.wp-list{gap:0;border-radius:20px;padding:4px 6px}

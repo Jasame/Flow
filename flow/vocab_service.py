@@ -1179,6 +1179,14 @@ def _goal_first(c, uid, items):
     return items
 
 
+def _given(c, uid, cards):
+    """The round's cards, its grammar retry questions noted as given out (event_service.issue, the 内测版)."""
+    gb = __import__('grammar_bank')
+    __import__('event_service').issue(c, uid, 'review-retry', [gb.keys(x['variant']['id']) for x in cards
+                                                               if x.get('variant') and x['variant'].get('kind') != 'word'])  # 'word': word_links.variant
+    return cards
+
+
 def queue(c, uid, limit=BATCH, more=False, part='words'):
     """Today's session: items most at risk of being forgotten first, then ones still in learning steps, then new words.
     Under a cap (word_cap), only today's share; more=True (继续复习, 再学 10 个): everything due, as before r28.
@@ -1192,7 +1200,7 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
         rest = sorted((r for r in rows if r['state'] != 'review'), key=lambda r: r['due'])
         level = _level(c, uid)
         __import__('card_evidence').issued(c, uid, (reviews + rest)[:limit], mode, now)  # G1 batch 3: the round given (内测版)
-        return {'items': [card_out(r, now, level, rich=True, c=c) for r in (reviews + rest)[:limit]], **other_view(c, uid, now), 'more': bool(more),
+        return {'items': _given(c, uid, [card_out(r, now, level, rich=True, c=c) for r in (reviews + rest)[:limit]]), **other_view(c, uid, now), 'more': bool(more),
                 'veteran': _veteran(c, uid), 'part': 'other'}
     introduce(c, uid, now)
     rows = c.execute('SELECT * FROM next_cards WHERE user_id=? AND known=0 AND ' + WORDS + ' AND ' + DUE_TODAY, (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
@@ -1204,11 +1212,11 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
     if cap is None:
         picked = (reviews + steps + new)[:limit]
         __import__('card_evidence').issued(c, uid, picked, mode, now)
-        return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
+        return {'items': _given(c, uid, _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked])), **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
     n = counts(c, uid, now, cap)
     picked = ((reviews + steps)[:n['due']] + new[:n['new']])[:limit]
     __import__('card_evidence').issued(c, uid, picked, mode, now)
-    return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **n, 'more': False, 'veteran': _veteran(c, uid)}
+    return {'items': _given(c, uid, _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked])), **n, 'more': False, 'veteran': _veteran(c, uid)}
 
 
 KNOW_MOVED = datetime.datetime(2026, 11, 26, tzinfo=nx.TZ).timestamp()  # 「认识」 moved to the right (60-review.js)
