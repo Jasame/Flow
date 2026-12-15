@@ -94,6 +94,25 @@ IMG_WHY = ('wrong', 'unclear', 'upsetting', 'other')  # 「这张图不合适」
 IMG_FLAG_DAY = 30  # marks a learner can make in 24 hours
 
 
+def reading_question_now(c, norm, extra, prompt):
+    """The question of a reading mistake card (norm q:<pack>:<number>) as it is today, when only its wrong options
+    were reworded since the card was made (a higher rev, content_v50.distractors_only); else None. The question as it
+    was is the card's own: its prompt (the card text), options, answer and evidence, so any other change is caught."""
+    import content_v50
+    try:
+        pack, i = norm[2:].rsplit(':', 1)
+        i = int(i)
+    except ValueError:
+        return None
+    row = c.execute('SELECT content FROM lab_packs WHERE id=?', (pack,)).fetchone()
+    qs = (json.loads(row['content']).get('questions') or []) if row else []
+    if not 0 <= i < len(qs) or qs[i].get('rev', 1) == extra.get('rev', 1):
+        return None
+    was = {**qs[i], 'prompt': prompt, 'options': extra.get('options'), 'answer': extra.get('answer'),
+           'evidence': extra.get('evidence', ''), 'rev': extra.get('rev', 1)}
+    return qs[i] if content_v50.distractors_only(was, qs[i]) else None
+
+
 def pic_name(text):
     """The name a word's or a phrase's picture and animation go by: the file (512/<name>.webp), index.tsv, the URL, a
     learner's 「这张图不合适」 and the console's takedown. Lower case, a space or a slash a hyphen, an apostrophe dropped
@@ -983,6 +1002,9 @@ def card_out(r, now=None, level=None, rich=False, c=None):
             norm = r['norm'] or ''
             if r['kind'] == 'question' and norm.startswith('q:') and c is not None:
                 out['passage'] = nx.excerpt(c, r['pack'], out['extra'].get('evidence') or r['meaning'] or '')
+                now = reading_question_now(c, norm, out['extra'], r['text'])
+                if now:  # its wrong options were reworded since (5.11): the card shows today's, and says the question changed
+                    out['extra'].update(options=now['options'], rev=now.get('rev', 1)); out['updated'] = True
             elif r['kind'] == 'question' and norm.startswith('xq:') and out['extra'].get('passage'):
                 out['passage'] = out['extra']['passage']  # 题型专练 (exam_sprint._mistake): its part of the text, kept on the card
             elif r['kind'] == 'question' and norm.startswith('wq:'):

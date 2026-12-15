@@ -1,0 +1,2668 @@
+{
+ "flaws": {
+  "graded-average-journey-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-average-journey-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-average-journey-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-average-journey-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-average-journey-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-clarify-request-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-club-budget-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-club-budget-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-club-budget-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-club-budget-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-club-budget-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-customer-delay-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-deadline-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-festival-volunteer-a2": {
+   "0": [
+    1
+   ]
+  },
+  "graded-festival-volunteer-a2-r30": {
+   "0": [
+    1
+   ]
+  },
+  "graded-festival-volunteer-b1": {
+   "0": [
+    1
+   ]
+  },
+  "graded-festival-volunteer-b1-r30": {
+   "0": [
+    1
+   ]
+  },
+  "graded-festival-volunteer-b2": {
+   "0": [
+    1
+   ]
+  },
+  "graded-food-allergy-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-group-roles-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-hotel-request-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-invitation-reply-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-lab-safety-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-lab-safety-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-lab-safety-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-lab-safety-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-lab-safety-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-library-return-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-lost-wallet-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-meeting-agenda-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-oral-history-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-oral-history-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-oral-history-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-oral-history-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-oral-history-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-pilot-tool-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-plant-log-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-plant-log-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-plant-log-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-plant-log-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-plant-log-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-quiet-room-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-repair-appointment-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-repair-appointment-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-repair-appointment-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-repair-appointment-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-repair-appointment-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-shared-kitchen-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-shopping-list-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-shopping-list-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-shopping-list-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-shopping-list-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-shopping-list-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-source-check-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-subtitle-choice-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-subtitle-choice-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-subtitle-choice-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-subtitle-choice-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-subtitle-choice-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-ticket-refund-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-ticket-refund-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-ticket-refund-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-ticket-refund-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-ticket-refund-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-walking-route-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-walking-route-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-walking-route-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-walking-route-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-walking-route-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-weather-backup-a2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-weather-backup-a2-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-weather-backup-b1": {
+   "1": [
+    1
+   ]
+  },
+  "graded-weather-backup-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "graded-weather-backup-b2": {
+   "1": [
+    1
+   ]
+  },
+  "graded-weekend-plan-b1-r30": {
+   "1": [
+    1
+   ]
+  },
+  "v5-campus-a2-choosing-a-club": {
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-a2-cleaning-rota": {
+   "2": [
+    1
+   ]
+  },
+  "v5-campus-a2-letter-to-grandma": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-a2-radio-host": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-a2-rooftop-garden": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-a2-silent-floor": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-a-new-term-1": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-a-new-term-2": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-a-new-term-3": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-a-new-term-4": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-campus-b1-a-new-term-5": {
+   "0": [
+    1
+   ]
+  },
+  "v5-campus-b1-a-new-term-6": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-choosing-electives": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-extension-email": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-failed-exam": {
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-gap-year": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-office-hours-nerves": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-part-time-job": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-peer-tutoring": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-recorded-lectures": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b1-study-group-chat": {
+   "2": [
+    1
+   ]
+  },
+  "v5-campus-b2-article-critique": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-asking-for-a-reference": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-astronomy-stall": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-compulsory-attendance": {
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-cramming-vs-spacing": {
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-failed-lab-experiment": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-grades-and-comments": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-office-hours": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-paraphrase-not-copy": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-pausing-studies": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-presentation-roles": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-projector-presentation": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-roommate-abroad": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-b2-shy-balloon": {
+   "2": [
+    1
+   ]
+  },
+  "v5-campus-b2-silent-teammate": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-c1-campus-farm": {
+   "2": [
+    1
+   ]
+  },
+  "v5-campus-c1-choosing-a-major": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-c1-final-recital": {
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-c1-first-anatomy-class": {
+   "2": [
+    1
+   ]
+  },
+  "v5-campus-c1-grading-on-a-curve": {
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-c1-harsh-feedback": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-c1-lecture-series-review": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-c1-open-book-exams": {
+   "2": [
+    1
+   ]
+  },
+  "v5-campus-c1-peer-mentor": {
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-campus-c1-seminar-silence": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-a2-calligraphy-sundays": {
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-a2-cinema-with-grandma": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-a2-dish-names": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-a2-dumpling-night": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-a2-folk-dance-class": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-a2-library-card": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-a2-nickname-pickle": {
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-a2-thank-you-note": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-a2-weather-chat": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-book-club-ending": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-cartoons-for-adults": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-double-speed": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-fish-joke": {
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-paper-cutting": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-sorry-or-excuse-me": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-theatre-first-night": {
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-thumbs-up-emoji": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-two-languages-home": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-unopened-gift": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b1-watching-films-again": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-borrowed-words": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-comic-timing": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-dinner-toast": {
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-dragon-dance-permit": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-family-stories": {
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-b2-films-and-subtitles": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-films-better-at-home": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-first-red-knot": {
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-b2-good-villains": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-how-trailers-are-built": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-b2-manuscript-in-a-box": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-b2-paper-or-screen": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-soft-no": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-street-art-wall": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-tribute-band-night": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-b2-when-to-clap": {
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-c1-authenticity-on-the-menu": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-bakery-queue": {
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-craft-of-subtitling": {
+   "0": [
+    1
+   ]
+  },
+  "v5-culture-c1-gestures-need-translation": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-in-defence-of-spoilers": {
+   "0": [
+    1
+   ]
+  },
+  "v5-culture-c1-lift-small-talk": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-lighthouse-ledger-1": {
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-lighthouse-ledger-2": {
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-lighthouse-ledger-3": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-lighthouse-ledger-4": {
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-lighthouse-ledger-5": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-lighthouse-ledger-6": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-live-commentary": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-mended-bowl": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-returning-museum-objects": {
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-soda-factory-reunion": {
+   "1": [
+    1
+   ]
+  },
+  "v5-culture-c1-song-requests": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-translating-a-dragon": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-culture-c1-two-clocks-review": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-weight-of-words": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-culture-c1-why-remakes-disappoint": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-life-a2-borrowed-ladder": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-a2-cooking-for-one": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-a2-flat-viewing": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-a2-keeping-a-plant-alive": {
+   "3": [
+    1
+   ]
+  },
+  "v5-life-a2-power-cut-evening": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-a2-returning-a-jacket": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-a2-saturday-swap-shop": {
+   "3": [
+    1
+   ]
+  },
+  "v5-life-a2-ten-minute-morning": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-life-a2-walking-to-school": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b1-adopting-an-old-dog": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b1-balcony-vegetables": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b1-customer-service-call": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-b1-dinner-party-disaster": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-b1-learning-to-swim-later": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b1-pocket-money": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-life-b1-repair-cafe-lamp": {
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b1-shared-fridge": {
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-bike-mechanic": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-car-free-centres": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-cat-sitting-mishap": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-b2-crabs-and-vinegar": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-b2-family-group-chat": {
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-flea-market-chest": {
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-food-photos": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-fossil-picture-book": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-life-b2-grandfathers-curry": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-heating-repair-email": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-house-warming-host": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-learning-to-say-no": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-phones-at-the-table": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-life-b2-small-habits": {
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-splitting-bills-fairly": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-b2-unwritten-gym-rules": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-c1-always-busy": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-life-c1-anatomy-of-an-apology": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-c1-community-cooking-class": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-c1-dad-discovers-philosophy": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-c1-good-not-just-nice": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-c1-is-journaling-worth-it": {
+   "2": [
+    1
+   ]
+  },
+  "v5-life-c1-less-screen-time": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-c1-library-as-living-room": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-life-c1-morning-routine-myth": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-c1-neighbours-and-the-hedge": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-c1-village-hall-piano": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-life-c1-what-we-keep": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-a2-balloon-static": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-a2-blue-sky": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-a2-goosebumps": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-a2-ice-floats": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-a2-lightning-before-thunder": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-science-a2-moon-phases": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-a2-onion-tears": {
+   "3": [
+    1
+   ]
+  },
+  "v5-science-a2-round-bubbles": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-a2-why-we-yawn": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b1-autumn-leaves": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b1-bee-dance": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b1-flat-bread": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b1-fridge": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b1-gps": {
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b1-how-a-flask-works": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b1-microwave": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b1-needle-compass": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b1-rainbow": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-battery": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b2-cat-landing": {
+   "0": [
+    1
+   ]
+  },
+  "v5-science-b2-echo": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-glowing-waves": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-noise-cancelling": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b2-organ-rejection": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-placebo": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b2-rock-layers": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-salty-sea": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-scale-readings": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-science-after-school": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-shaken-soda": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-science-b2-sleep-memory": {
+   "3": [
+    1
+   ]
+  },
+  "v5-science-b2-why-bread-goes-stale": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ]
+  },
+  "v5-science-c1-anchoring-lamp": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-annoying-sounds": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-science-c1-chance-of-rain": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-embarrassing-memories": {
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-erased-manuscripts": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-habits-willpower": {
+   "2": [
+    1
+   ]
+  },
+  "v5-science-c1-hydrogen-hype": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-music-chills": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-plants-gravity": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-rebuilt-memories": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-self-tickle": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-time-speeds-up": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-volcano-book-review": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-science-c1-why-cute": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-a2-asking-directions": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-a2-lost-luggage": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-a2-menu-pointing": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-a2-missed-connection": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-a2-new-beach-bus": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-a2-packing-light": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-a2-postcard-habit": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-a2-quiet-temple": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-a2-ten-words": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b1-film-locations": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b1-first-solo-trip": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b1-gate-small-talk": {
+   "0": [
+    1
+   ]
+  },
+  "v5-travel-b1-host-family-email": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b1-hostel-booking": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b1-overbooked-flight": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b1-rainy-day": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b1-shared-taxi": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b1-sleeper-train": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b1-street-food": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b1-tourist-tax": {
+   "0": [
+    1
+   ]
+  },
+  "v5-travel-b2-audio-guide": {
+   "0": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b2-city-guide-interview": {
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b2-dome-restoration": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b2-farm-stay-email": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b2-fossil-beach": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b2-friend-who-plans": {
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b2-getting-lost": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b2-hotel-complaint": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b2-jet-lag-body-clock": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b2-night-markets": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-b2-one-backpack-week": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b2-suspended-train": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-b2-visitor-limits": {
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-against-the-bucket-list": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-c1-fair-reviews": {
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-first-hour-in-a-new-city": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-glacier-guide": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-c1-guidebook-or-locals": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-homestay-empty-plate": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-journal-interview": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-c1-night-bus-over-the-pass": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ]
+  },
+  "v5-travel-c1-photographing-locals": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-sketching-course": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-slow-boat": {
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-slow-travel": {
+   "2": [
+    1
+   ]
+  },
+  "v5-travel-c1-souvenirs": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-summer-surge": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-travel-c1-walking-tour-review": {
+   "3": [
+    1
+   ]
+  },
+  "v5-work-a2-angry-customer-call": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-a2-early-baker": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-work-a2-i-will-find-out": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-a2-kitchen-small-talk": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-a2-locked-out-day-one": {
+   "3": [
+    1
+   ]
+  },
+  "v5-work-a2-my-first-mentor": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-a2-swap-shift-email": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-a2-wrong-file-sorry": {
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-brainstorm-ground-rules": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-can-we-talk-monday": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-cover-letter-your-voice": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-first-client-presentation": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-headphones-at-work": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-holiday-handover": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-job-advert": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-work-b1-resignation-email": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-ten-minute-standup": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b1-to-do-list-that-works": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-work-b2-angry-email-unsent": {
+   "2": [
+    1
+   ]
+  },
+  "v5-work-b2-chef-turned-tester": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-deadline-pushback": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-feedback-after-rejection": {
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-feedback-that-lands": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-ferry-lost-property": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-fisheries-inspector": {
+   "2": [
+    1
+   ]
+  },
+  "v5-work-b2-foley-artists": {
+   "0": [
+    1
+   ],
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ]
+  },
+  "v5-work-b2-four-day-week": {
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-harsh-review-edit": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-inside-a-dubbing-studio": {
+   "2": [
+    1
+   ]
+  },
+  "v5-work-b2-interview-curveball": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-kitchen-table-office": {
+   "2": [
+    1
+   ]
+  },
+  "v5-work-b2-meeting-end-time": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-overseas-posting-advice": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-b2-performance-review-talk": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-asking-about-pay": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-credit-where-due": {
+   "0": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-declining-extra-project": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-documentary-composer": {
+   "1": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-ethics-training-doubts": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-learning-to-delegate": {
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-medieval-guild-standards": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-meetings-worth-having": {
+   "2": [
+    1
+   ]
+  },
+  "v5-work-c1-productivity-book-review": {
+   "1": [
+    1
+   ],
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-pushing-back-on-the-boss": {
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-quiet-colleague": {
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-trading-concessions": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-unwritten-onboarding": {
+   "2": [
+    1
+   ],
+   "3": [
+    1
+   ]
+  },
+  "v5-work-c1-who-owns-your-evening": {
+   "0": [
+    1
+   ]
+  }
+ },
+ "notice": "有缺陷的题目版本（G1 12-15）：{材料 id: {题号: [rev, ...]}}。这些版本的正确答案比每个干扰项都长 30% 以上，只看长度就能猜中。在这些版本上的作答照常记录，答对只算 L2，不算独立作答（G1-rules 第 3 节，LAD-21–23）。改写干扰项后 rev 加 1，旧 rev 留在这里，不删。",
+ "rule": "answer_len >= 1.3 * max(other option lengths)"
+}

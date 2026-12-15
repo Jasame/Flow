@@ -98,6 +98,7 @@ flow/corpus_data/pilot/flow-pack-001.json
 flow/corpus_data/pilot/pilot-001-audio.json
 flow/corpus_data/pron-scorer.json
 flow/corpus_data/pron-vocab.json
+flow/corpus_data/question-flaws.json
 flow/corpus_data/revised-packs.json
 flow/corpus_data/say_samples.json
 flow/corpus_data/shadow-eval.json
@@ -359,6 +360,7 @@ flow/state_service.py
 flow/studio_setup.py
 flow/survey_service.py
 flow/teacher_service.py
+flow/tests/question_flaws_1215.txt
 flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
 flow/tests/test_access_check.py
@@ -410,6 +412,7 @@ flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
 flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
+flow/tests/test_distractor_sync.py
 flow/tests/test_evidence.py
 flow/tests/test_exam_mistakes.py
 flow/tests/test_exam_sprint.py
