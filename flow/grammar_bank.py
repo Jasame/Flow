@@ -600,8 +600,8 @@ def _contrast(c):
 
 def point_states(c, uid, now=None, graph=None):
     """({point: state}, summary) by G1-rules §6.2 and §6.4: evidence_rules.state with proof in it (what the next level
-    takes), and how many points stand where: by adds up to total; old_mastered is what 做题已验证 counted by the old rule
-    (None for a learner with nothing under it).
+    takes), and how many points stand where: by adds up to total; old_mastered is what 做题已验证 counted by the old rule,
+    from the answers before the switch (event_service.switched_at; None for a learner with nothing under it).
     graph: next_service.graph_states(c, uid), when the caller has it. An answer counts as given on one's own only with the
     contract's columns (first, seen_answer), so the ones from before them, and all of the 正式版's, reach 做对过 at most."""
     import next_service as nx, event_service as ev, evidence_rules as ER
@@ -612,7 +612,7 @@ def point_states(c, uid, now=None, graph=None):
         asked[str(q['id'])] = (q['node'], len(json.loads(q['options'])))
         if q['status'] == 'published':
             of.setdefault(q['node'], []).append(str(q['id']))
-    contrast = _contrast(c)
+    contrast, switch = _contrast(c), ev.switched_at(c)
     rows, done, shown, given = {}, set(), {}, set()
     for r in c.execute("SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' ORDER BY created, id", (uid or -1,)):
         if r['node'] not in graph:
@@ -637,7 +637,7 @@ def point_states(c, uid, now=None, graph=None):
         mine, reveals = rows.get(n, []), shown.get(n, [])
         lad = ER.ladder(mine, now, met=bool(g['met'] or g['used'] or n in given), reveals=reveals,
                         contrast=any(int(q) in contrast for q in of.get(n, ())))
-        old = ev.summarize(n, mine)
+        old = ev.summarize(n, [r for r in mine if switch is None or r['created'] < switch])
         old_solid = old['distinct'] >= nx.SOLID_DISTINCT and bool(old['delayed'] or old['transfer']) and old['state'] != '需要巩固'
         left = sum(1 for q in of.get(n, ()) if q not in done)
         last = max([r['created'] for r in mine] + reveals, default=None)
@@ -733,18 +733,21 @@ def placement_score(c, uid, data, now=None):
     gaps = [g for g in graded if not g['correct'] and BANDS.index(g['band']) <= upto]
     known = [g for g in graded if g['correct']]
     if uid:
-        day = _today(now)
+        day, support = _today(now), ER.support_level('placement')
+
+        def keep(g):
+            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', g['correct'],
+                      ev.assisted(c, uid, keys(g['id'])[1], 0, support, now), 'rule', {'via': 'placement'}, now,
+                      **answered(c, uid, g['id'], 'placement', support, now))
         for i, g in enumerate(known):
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', True, 0, 'rule', {'via': 'placement'}, now,
-                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
+            keep(g)
             schedule(c, uid, g['node'], True, now, first=1 + i % 7)  # spread the first re-checks over a week
         for g in gaps:
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', False, 0, 'rule', {'via': 'placement'}, now,
-                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
+            keep(g)
             schedule(c, uid, g['node'], False, now)
         for g in graded:  # a miss above the level is no evidence about its point, but the reply shows its answer too
             if not g['correct'] and g not in gaps:
-                answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now)
+                answered(c, uid, g['id'], 'placement', support, now)
         c.commit()
         ar = __import__('ability_radar')  # the starting check is the radar's grammar assessment
         ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores,

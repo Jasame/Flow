@@ -20,12 +20,12 @@
     "type": "main",
     "prompt": "What is the text mainly about?",
     "options": [
-     "Why directors should always make their own trailers",
-     "The history of the film industry",
-     "How to become a professional film editor",
+     "Why directors should make their own trailers instead of using other editors",
+     "How the film industry has changed since the first trailers were shown",
+     "How to become a film editor who specialises in trailers",
      "How trailers are carefully designed to make people want to see a film"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "almost everything in it has been chosen with that goal in mind"
    },
    {
@@ -44,12 +44,12 @@
     "type": "vocab",
     "prompt": "What does \"goosebumps\" refer to in \"a trailer gives you goosebumps\"?",
     "options": [
-     "a feeling of boredom",
-     "a sudden headache",
+     "a feeling of boredom during a long film",
+     "a sudden headache from loud noise",
      "small bumps on the skin caused by excitement or fear",
-     "a strong wish to laugh"
+     "a strong wish to laugh during a sad scene"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "gives you goosebumps"
    },
    {

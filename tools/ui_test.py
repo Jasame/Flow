@@ -252,6 +252,54 @@ def expand_listen_bar(pg):
     pg.wait_for_selector('#playAll', timeout=5000)
 
 
+def media_fallback_check(browser, opts, dev):
+    # ---- audio: this server sends the timings, but its sound file fails while play() is waiting. The page switches to
+    # the media domain inside the file's error event, and play() reports its failure only after that, so the report
+    # must not end the playback with a false alarm. (A context without the service worker, so requests can be held.)
+    # The page uses a recording only when its timings have one entry per sentence of the text (else the browser voice).
+    sound = (Path(__file__).with_name('ui-fixtures') / 'audio' / 'words' / 'us' / 'w000.m4a').read_bytes()  # 2 s
+    mctx = browser.new_context(**opts, locale='zh-CN', bypass_csp=True, service_workers='block')
+    mctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][dev]['token'], 'url': BASE}])
+    n = len(mctx.request.get(BASE + '/api/next/material?id=v5-culture-c1-lighthouse-ledger-3').json()['sentences'])
+    timing = json.dumps({'v': 1, 'duration': 2, 'sentences': [{'s': 2 * i / n, 'e': 2 * (i + 1) / n, 'w': [[0, 2 * i / n, 2 * (i + 1) / n]]} for i in range(n)]})
+    mp, held, alt = mctx.new_page(), [], []
+    mp.route(BASE + '/audio/**', lambda r: r.fulfill(status=200, content_type='application/json', body=timing) if '.json' in r.request.url else held.append(r))
+    mp.route('http://127.0.0.1:9/**', lambda r: (alt.append(r.request.url), r.fulfill(status=200, content_type='audio/mp4', headers={'Access-Control-Allow-Origin': '*'}, body=sound)))
+    mp.goto(BASE + '/#/m/v5-culture-c1-lighthouse-ledger-3/listen', wait_until='domcontentloaded'); settle(mp, '#view .line'); expand_listen_bar(mp)
+    # what the page says from here on is kept, so a false alarm that comes and goes is seen too
+    mp.evaluate("""() => { const t = document.getElementById('toast'); window.__said = [];
+      new MutationObserver(() => { if (t.classList.contains('show')) window.__said.push(t.textContent); }).observe(t, { attributes: true, childList: true, characterData: true, subtree: true }); }""")
+    mp.click('#playAll')
+    for _ in range(400):  # the sound is asked for, and held: play() waits
+        if held:
+            break
+        mp.wait_for_timeout(20)
+    mp.wait_for_timeout(150)
+    for r in held:
+        r.fulfill(status=404, body='')
+    ON = "[...document.querySelectorAll('audio')].some(a => a.src.startsWith('http://127.0.0.1:9/') && !a.paused)"
+    try:  # how soon it starts is the machine's business (600 ms was too short on a busy one); that it starts is the page's
+        mp.wait_for_function(ON, timeout=10000)
+    except Exception:
+        pass  # the check below says what was found
+    media = mp.evaluate(ON)
+    mp.wait_for_timeout(450)  # a report of the failure that comes late
+    toast = ' | '.join(mp.evaluate('window.__said'))
+    check(dev, "audio: this server's sound failing while play() waits, the media domain's plays on, with no false alarm",
+          held and media and '没加载出来' not in toast and '无法播放' not in toast and mp.evaluate("document.body.classList.contains('playing')"),
+          {'held': len(held), 'alt': alt[:2], 'playing from the media domain': media, 'toast': toast})
+    mctx.close()
+
+
+def say_something(pg, button, ms=900):
+    """Tap the record button, speak for ms, tap it again. The second tap counts only once the recording runs (.on): while
+    the microphone is still opening it is ignored, and the recording would go on to its time limit (30 s in a scene)."""
+    pg.click(button)
+    pg.wait_for_selector(button + '.on', timeout=15000)
+    pg.wait_for_timeout(ms)
+    pg.click(button)
+
+
 def retell_retry_check(browser):
     """A local stub keeps the learner's newer draft in place while feedback is pending."""
     ctx = browser.new_context(**DEVICES['phone'], locale='zh-CN', service_workers='block')
@@ -673,29 +721,7 @@ def run_device(pw, dev, opts):
           any('/audio/' in h and '.json?v=uitest000001' in h for h in hits) and any('/audio/' in h and '.m4a?v=uitest000001' in h for h in hits), hits[:4])
     pg.evaluate("() => { const s = document.querySelector('.mini-player .stop'); if (s && !s.closest('[hidden]')) s.click(); }")
     pg.unroute('http://127.0.0.1:9/**')
-    # ---- audio: this server sends the timings, but its sound file fails while play() is waiting. The page switches to
-    # the media domain inside the file's error event, and play() reports its failure only after that, so the report
-    # must not end the playback with a false alarm. (A context without the service worker, so requests can be held.)
-    # The page uses a recording only when its timings have one entry per sentence of the text (else the browser voice).
-    sound = (Path(__file__).with_name('ui-fixtures') / 'audio' / 'words' / 'us' / 'w000.m4a').read_bytes()  # 2 s
-    mctx = ctx.browser.new_context(**opts, locale='zh-CN', bypass_csp=True, service_workers='block')
-    mctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][dev]['token'], 'url': BASE}])
-    n = len(mctx.request.get(BASE + '/api/next/material?id=v5-culture-c1-lighthouse-ledger-3').json()['sentences'])
-    timing = json.dumps({'v': 1, 'duration': 2, 'sentences': [{'s': 2 * i / n, 'e': 2 * (i + 1) / n, 'w': [[0, 2 * i / n, 2 * (i + 1) / n]]} for i in range(n)]})
-    mp, held, alt = mctx.new_page(), [], []
-    mp.route(BASE + '/audio/**', lambda r: r.fulfill(status=200, content_type='application/json', body=timing) if '.json' in r.request.url else held.append(r))
-    mp.route('http://127.0.0.1:9/**', lambda r: (alt.append(r.request.url), r.fulfill(status=200, content_type='audio/mp4', headers={'Access-Control-Allow-Origin': '*'}, body=sound)))
-    mp.goto(BASE + '/#/m/v5-culture-c1-lighthouse-ledger-3/listen', wait_until='domcontentloaded'); settle(mp, '#view .line'); expand_listen_bar(mp)
-    mp.click('#playAll'); mp.wait_for_timeout(150)
-    for r in held:
-        r.fulfill(status=404, body='')
-    mp.wait_for_timeout(600)
-    toast = mp.evaluate("() => { const t = document.getElementById('toast'); return t && t.classList.contains('show') ? t.textContent : ''; }")
-    media = mp.evaluate("[...document.querySelectorAll('audio')].some(a => a.src.startsWith('http://127.0.0.1:9/') && !a.paused)")
-    check(dev, "audio: this server's sound failing while play() waits, the media domain's plays on, with no false alarm",
-          held and media and '没加载出来' not in toast and '无法播放' not in toast and mp.evaluate("document.body.classList.contains('playing')"),
-          {'held': len(held), 'alt': alt[:2], 'playing from the media domain': media, 'toast': toast})
-    mctx.close()
+    media_fallback_check(ctx.browser, opts, dev)
 
     # ---- read: the ✦ of every sentence sits on the same line as the sentence's last word
     go(pg, f'#/m/{PID}/read')
@@ -7646,6 +7672,64 @@ def round2_checks(browser, errs):
               not bad and got['go'] in ('看结果', 'See results'), bad[:2])
         ctx.close()
 
+    # ---- the longest questions there are (B2, a quote of two long sentences): the answer's block leaves the options that stay
+    # in sight, in large text too. The quote is whole, or whole lines of it, or not there; the text on the left has it marked
+    for w, h, en, big in ((1024, 768, False, False), (1180, 688, False, False), (1180, 820, False, False), (1024, 768, True, False), (1024, 768, False, True), (1024, 768, True, True), (1180, 688, True, True)):
+        ctx, pg = open_(w, h, '#/', en=en, big=big)
+        bad, seen, shown = [], 0, set()
+        for mid in ('graded-oral-history-b2-r30', 'graded-customer-delay-b2-r30'):
+            for again in (False, True):  # answered now; then opened again with the answers kept (drawn another way)
+                go(pg, '#/'); go(pg, f'#/m/{mid}/check'); pg.wait_for_selector('#studySide .ans, #studySide .chk-end', timeout=8000)
+                total = pg.locator('#studySide .chk-it').count()
+                for k in range(total):
+                    if again:
+                        pg.click(f'#studySide .chk-it[data-k="{k}"]')
+                    if pg.locator('#studySide .ans:not([disabled])').count():
+                        pg.evaluate("() => { const a = [...document.querySelectorAll('#studySide .ans')]; a[a.length - 1].click(); }")
+                    pg.wait_for_selector('#studySide #chkGo', timeout=6000)
+                    pg.wait_for_function("[...document.querySelectorAll('#studySide .chk-o.gone')].every(o => o.offsetHeight === 0) && !document.querySelector('#studySide').getAnimations({ subtree: true }).some(a => a.playState === 'running')", timeout=6000)
+                    got = pg.evaluate("""() => { const side = document.querySelector('#studySide'), res = side.querySelector('.chk-res').getBoundingClientRect(), ev = side.querySelector('.chk-res .evidence'), cs = getComputedStyle(ev), go = side.querySelector('#chkGo').getBoundingClientRect();
+                      const kept = [...side.querySelectorAll('.chk-o:not(.gone) .ans')].map(x => x.getBoundingClientRect().bottom), lines = ev.hidden ? 0 : (ev.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight);
+                      return { under: Math.round(Math.max(...kept) - res.top), quote: ev.hidden ? 'none' : ev.classList.contains('cut') ? 'cut' : 'whole', lines: Math.round(lines * 100) / 100,
+                        marked: document.querySelectorAll('.chk-text .sent.ev').length, go: go.bottom <= side.getBoundingClientRect().bottom, free: Math.round(res.top - Math.max(...kept)) }; }""")
+                    seen += 1; shown.add(got['quote'])
+                    whole_lines = abs(got['lines'] - round(got['lines'])) < .06 and (got['quote'] == 'none' or got['lines'] >= 2)
+                    if got['under'] > 0 or not got['marked'] or not got['go'] or not whole_lines:
+                        bad.append((mid, again, k + 1, got))
+                    if not again and k + 1 < total:
+                        pg.click('#chkGo')
+                        pg.wait_for_selector('#studySide .ans:not([disabled])', timeout=6000)
+        check(dev, f'理解 sideways, the longest questions, {w}×{h}{", English" if en else ""}{", large text" if big else ""}: the options that stay are not under the answer; its quote is cut at whole lines, or left to the text beside it, where it is marked',
+              seen >= 8 and not bad, (seen, sorted(shown), bad[:3]))
+        ctx.close()
+
+    # ---- a text whose answer breaks off half way (a reload, a weak signal): the page says the network failed and 重试 opens it;
+    # nothing is kept as the text. An empty one kept by an earlier version is not used either
+    ctx, pg = open_(1024, 768, '#/')
+    path = f'/api/next/material?id={PID}'
+    pg.add_init_script("""(() => { const real = window.fetch; window.fetch = (u, o) => real(u, o).then(r => {
+      if (sessionStorage.cutOnce && String(u && u.url || u).includes('/api/next/material?')) { delete sessionStorage.cutOnce; r.text = () => Promise.reject(new TypeError('network error')); } return r; }); })()""")
+    KEPT = "p => { const s = JSON.parse(localStorage.getItem('flow-snap') || 'null'), k = s && s.mats && s.mats[p]; return k ? !!k.m.id : null; }"
+    pg.evaluate("p => { const s = JSON.parse(localStorage.getItem('flow-snap')); delete s.mats[p]; localStorage.setItem('flow-snap', JSON.stringify(s)); sessionStorage.cutOnce = '1'; location.hash = '#/m/%s/check'; }" % PID, path)
+    pg.reload(wait_until='load'); pg.wait_for_selector('#retry, #studySide .ans, #studySide .chk-end', timeout=10000)
+    said = pg.evaluate("document.querySelector('#view').innerText"); kept = pg.evaluate(KEPT, path)
+    again = pg.locator('#retry').count() == 1
+    if again:
+        pg.click('#retry'); pg.wait_for_selector('#studySide .ans, #studySide .chk-end', timeout=10000)
+    pg.evaluate("p => { const s = JSON.parse(localStorage.getItem('flow-snap')); s.mats[p] = { at: Date.now(), m: {} }; localStorage.setItem('flow-snap', JSON.stringify(s)); }", path)
+    pg.reload(wait_until='load'); pg.wait_for_selector('#retry, #studySide .ans, #studySide .chk-end', timeout=10000)
+    opened = pg.locator('#studySide .ans, #studySide .chk-end').count() > 0
+    check(dev, 'a text cut off on the way: 网络连接失败 and 重试, not a program error, and no empty copy kept; an empty copy kept before is passed over',
+          '网络连接失败' in said and again and kept is not False and opened, (said[:80], kept, again, opened, pg.evaluate("document.querySelector('#view').innerText.slice(0, 80)")))
+    ctx.close()
+
+    # ---- an address typed by hand with a word that is no filter (and is a name every object has): 全部, no button of its own
+    for w in (1024, 390):
+        ctx, pg = open_(w, 768, '#/cards/constructor')
+        got = pg.evaluate("[...document.querySelectorAll('.wp-filt button')].map(b => [b.dataset.f, b.textContent.trim(), b.getAttribute('aria-pressed')])")
+        check(dev, f'#/cards/constructor, {w} wide: the usual filters only, 全部 chosen', [g[0] for g in got if g[2] == 'true'] == [''] and not any('function' in g[1] or g[0] == 'constructor' for g in got) and len(got) == (5 if w == 1024 else 3), got)
+        ctx.close()
+
     # ---- the word list: a filter of the wide page stays chosen, and named, when the window becomes a narrow one
     pressed = "[...document.querySelectorAll('.wp-filt [data-f]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.f)"
     for f in ('known', 'new'):
@@ -7915,6 +7999,8 @@ def shell_run(pw):
         # 练习记录 (the user, 2026-11-27: 「现在看过这个记录就消失了…留存下来，下次复习的时候还能再看一看」): after a 仿写
         # its feedback is kept: under the practice itself (之前练过), in 我的 → 进步 → 练习记录, and as a page of its own;
         # deleting says what goes and what stays, and the record is gone from all three
+        # (this learner may have feedback from another group of the same run: the week's row below counts those too)
+        kept = len(pg.evaluate("async () => (await (await fetch('/api/next/history?limit=50')).json()).items.filter(x => !x.open && x.at >= Date.now() / 1000 - 7 * 86400)"))
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#ans', timeout=8000); pg.wait_for_timeout(600)
         none_yet = pg.locator('#pane .hist-fold').count() == 0
         pg.fill('#ans', 'I think noise cancelling headphones are useful for work.'); pg.click('#go')
@@ -7939,7 +8025,7 @@ def shell_run(pw):
         check(dev, '练习记录: a record says for each correction whether it is in 错题本 (as many states as corrections)', len(added['each']) == added['total'], added)
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
-        check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
+        check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and f'这 7 天有 {kept + 1} 次 AI 反馈' in week_row, (kept, week_row))
         # 单词读音 as a record (phase 2 step 4; the record itself is a stand-in, the page's drawing is what is checked): each
         # word with 读准了 / 没读准 / 拿不准, a reference verdict never drawn as a miss, 再练一次 back to 发音入门
         say_rec = {'id': 'j77', 'kind': 'say', 'type': 'speaking', 'title': '3 个词', 'label': '单词读音', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),
@@ -9250,7 +9336,7 @@ def english_speak_walk(pw, dev):
         pg.wait_for_selector('#toast.show'); state(pg, 'IELTS Part 2 typing too little')
         pg.fill('#p2Txt', 'I like the small park near my home. ' * 4); pg.click('#p2Send')
         pg.wait_for_selector('.ielts-fb', timeout=20000); state(pg, 'IELTS Part 2 typed feedback')
-        go(pg, '#/sounds/th-s'); pg.click('#r0-0'); pg.wait_for_timeout(900); pg.click('#r0-0')
+        go(pg, '#/sounds/th-s'); say_something(pg, '#r0-0')
         pg.wait_for_selector('#o0-0 .ok-mark, #o0-0 .bad-mark', timeout=15000); state(pg, 'a word said')
         pg.click('#quiz'); pg.wait_for_selector('.review'); state(pg, 'a listening quiz round')
         for n in range(10):
@@ -9269,14 +9355,14 @@ def english_speak_walk(pw, dev):
                             ('twice, the tip in Chinese', {'confirmed': True, 'tip': '舌尖放在上下齿之间', 'note': '听起来像 sink，不像 think'})):
             res = {'heard': 'sink', 'ok': False, 'note': 'It sounded like sink.', 'tip': 'Put your tongue between your teeth.', 'tentative': False, 'confirmed': False, **extra}
             pg.route('**/api/next/say', answer(res))
-            pg.click('#r0-0'); pg.wait_for_timeout(700); pg.click('#r0-0'); pg.wait_for_selector('#toast.show'); state(pg, f'a word said wrong, {name}')
+            say_something(pg, '#r0-0', 700); pg.wait_for_selector('#toast.show'); state(pg, f'a word said wrong, {name}')
             pg.unroute('**/api/next/say'); pg.evaluate("document.querySelector('#toast').classList.remove('show')")
         # a scene's other turns: a recording that does not go through, slower and harder, a full round, a task not met
         go(pg, '#/speak/cafe-order'); pg.click('#dlgStart'); pg.wait_for_selector('.msg.ai', timeout=15000)
         pg.click('#dlgEnd'); pg.wait_for_selector('#toast.show'); state(pg, 'ending a scene before saying anything')
         held = []
         pg.route('**/api/next/dialog', lambda r: held.append(r))
-        pg.click('#dlgMic'); pg.wait_for_timeout(900); pg.click('#dlgMic'); pg.wait_for_selector('.dlg-wait'); pg.wait_for_timeout(1200); state(pg, 'waiting for a reply')
+        say_something(pg, '#dlgMic'); pg.wait_for_selector('.dlg-wait'); pg.wait_for_timeout(1200); state(pg, 'waiting for a reply')
         held.pop().fulfill(status=503, json={'error': 'The AI service is busy. Try again later'})
         pg.wait_for_selector('.dlg-wait button'); state(pg, 'a recording not sent')
         pg.unroute('**/api/next/dialog')

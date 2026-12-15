@@ -48,6 +48,20 @@ class AttemptTests(Db):
         self.answer(operation_id='lc-three-cccccc')
         self.assertEqual([r['assisted'] for r in self.rows()], [0, 1, 1])
 
+    def test_an_answer_given_away_days_ago_is_no_help(self):
+        for k, (day, support) in enumerate(((0, 0), (.5, 0), (3, 0), (6, None), (9, 2))):
+            with patch('time.time', return_value=self.now + day * DAY):
+                self.answer(operation_id=f'lc-days-{k}-aaaaaa', **({} if support is None else {'support': support}))
+        self.assertEqual([(r['assisted'], r['seen_answer']) for r in self.rows()], [(0, 0), (1, 1), (0, 1), (None, 1), (1, 1)])
+
+    def test_the_wording_they_heard_is_kept(self):
+        import practice_service as pr
+        ver = pr.rev(self.p['questions'][self.i])
+        with patch.object(pr, 'flaws', return_value={PID: {str(self.i): [ver]}}):
+            self.answer(support=0)
+        self.answer(operation_id='lc-two-bbbbbbbb', support=0)
+        self.assertEqual([json.loads(r['details']) for r in self.rows()], [{'rev': ver, 'flawed': 1}, {'rev': ver}])
+
     def test_an_older_page_says_nothing_about_help(self):
         self.answer()
         self.assertEqual([(r['support'], r['assisted'], r['ms']) for r in self.rows()], [(None, None, None)])

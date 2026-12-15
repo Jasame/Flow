@@ -101,7 +101,8 @@
       Object.keys(s.mats).sort((a, b) => s.mats[b].at - s.mats[a].at).slice(5).forEach(k => delete s.mats[k]);
     }, true);
   }
-  function snapMaterialGet(path) { const s = snapGet(); return s && s.owner === snapOwner() && s.mats[path] ? s.mats[path].m : null; }
+  // an empty one, kept by an earlier version when the connection broke (request, 00-head.js), is no copy
+  function snapMaterialGet(path) { const s = snapGet(), m = s && s.owner === snapOwner() && s.mats[path] ? s.mats[path].m : null; return m && m.id ? m : null; }
   // Copying out: navigator.clipboard where it works, else a hint to long-press. ai: the text was written by AI (kept for
   // the callers; nothing is added to the copied text while AI marks are off, 00-head.js). Every copy button uses this.
   function copyOut(text, ai, done) {

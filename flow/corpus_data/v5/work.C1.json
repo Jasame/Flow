@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "the meeting ends when the decision is made, even if that happens twenty minutes early"
       },
-      {"type": "vocab", "prompt": "What does \"abolishing\" mean in \"abolishing meetings altogether\"?", "options": ["recording", "moving online", "shortening", "getting rid of completely"], "answer": 3, "evidence": "abolishing meetings altogether"},
+      {"type": "vocab", "prompt": "What does \"abolishing\" mean in \"abolishing meetings altogether\"?", "options": ["keeping a written record of", "finding a more exciting name for", "asking outsiders to organise", "getting rid of completely"], "answer": 3, "rev": 2, "evidence": "abolishing meetings altogether"},
       {"type": "detail", "prompt": "According to the writer, which kind of meeting rarely passes the test?", "options": ["One for sharing updates", "One for resolving a disagreement", "One for building trust in a new team", "One for making a difficult decision"], "answer": 0, "evidence": "Sharing updates rarely passes that test"}
     ],
     "dictation_index": 8,
@@ -169,7 +169,7 @@
         "evidence": "I'd rather be two weeks late than spend the spring apologizing."
       },
       {"type": "inference", "prompt": "Why does Femi's comment strengthen Jae-won's argument?", "options": ["It shows customers prefer the old dashboard", "It proves the new design is bad", "It shows Femi wants a later launch date for himself", "It shows that the last redesign really did cause lasting problems"], "answer": 3, "evidence": "half my week still disappears into those support tickets"},
-      {"type": "vocab", "prompt": "What does \"in one fell swoop\" mean?", "options": ["in secret", "very slowly", "by accident", "all at once, in a single action"], "answer": 3, "evidence": "in one fell swoop"}
+      {"type": "vocab", "prompt": "What does \"in one fell swoop\" mean?", "options": ["in secret, without telling anyone", "step by step, over several weeks", "by mistake, without a proper plan", "all at once, in a single action"], "answer": 3, "rev": 2, "evidence": "in one fell swoop"}
     ],
     "dictation_index": 17,
     "vocabulary": [
@@ -301,8 +301,8 @@
         "answer": 2,
         "evidence": "I haven't said anything to him, so I'll leave it to you whether to approach him."
       },
-      {"type": "inference", "prompt": "Why does Mateo say he would rather say no clearly than say yes?", "options": ["He is hoping for a promotion", "He thinks the working group is pointless", "He does not get on with Sunita", "Accepting would mean doing the work badly and letting Sunita down"], "answer": 3, "evidence": "I'd much rather say no clearly than say yes and let you down."},
-      {"type": "vocab", "prompt": "What does \"brush-off\" mean in \"I hope this doesn't come across as a brush-off\"?", "options": ["a request for money", "a joke", "a warm thank-you", "a rude or careless refusal"], "answer": 3, "evidence": "come across as a brush-off"}
+      {"type": "inference", "prompt": "Why does Mateo say he would rather say no clearly than say yes?", "options": ["Refusing now could help him to get a better position later", "Refusing quickly is the polite thing to do in a large company", "Accepting would mean giving up the project that he leads now", "Accepting would mean doing the work badly and letting Sunita down"], "answer": 3, "rev": 2, "evidence": "I'd much rather say no clearly than say yes and let you down."},
+      {"type": "vocab", "prompt": "What does \"brush-off\" mean in \"I hope this doesn't come across as a brush-off\"?", "options": ["a polite way to ask for more", "a joke about her group", "a promise he cannot keep", "a rude or careless refusal"], "answer": 3, "rev": 2, "evidence": "come across as a brush-off"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -434,8 +434,8 @@
         "answer": 1,
         "evidence": "to answer the questions people feel too awkward to ask anyone else"
       },
-      {"type": "vocab", "prompt": "What does \"candid\" mean in \"permission to be candid\"?", "options": ["formal", "brief", "honest and open", "strict"], "answer": 2, "evidence": "explicitly given permission to be candid"},
-      {"type": "detail", "prompt": "According to the article, what is often worth more than a long induction session on day one?", "options": ["An online quiz", "A five-minute chat after a newcomer's first big meeting", "A welcome lunch with the whole team", "A thicker handbook"], "answer": 1, "evidence": "a five-minute chat after a newcomer's first big meeting is often worth more than a long induction session on day one"}
+      {"type": "vocab", "prompt": "What does \"candid\" mean in \"permission to be candid\"?", "options": ["formal and polite", "late for meetings", "honest and open", "strict with others"], "answer": 2, "rev": 2, "evidence": "explicitly given permission to be candid"},
+      {"type": "detail", "prompt": "According to the article, what is often worth more than a long induction session on day one?", "options": ["An online quiz about the rules of the workplace", "A five-minute chat after a newcomer's first big meeting", "A welcome lunch with the whole team", "A practical checklist of the rules in the handbook"], "answer": 1, "rev": 2, "evidence": "a five-minute chat after a newcomer's first big meeting is often worth more than a long induction session on day one"}
     ],
     "dictation_index": 1,
     "vocabulary": [

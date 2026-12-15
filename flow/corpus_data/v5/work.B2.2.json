@@ -27,16 +27,16 @@
         "type": "detail",
         "prompt": "Why did software testing look \"oddly familiar\" to Tomasz?",
         "options": [
-          "He had used a lot of apps while he was working as a chef",
-          "His friend had already explained it to him several times",
+          "Like a busy kitchen during the dinner rush, everything was going wrong at once",
+          "He had learned the basics on an evening course before his friend showed him an app",
           "Like following a recipe, it means checking each step to see where things fail",
-          "Testing apps also involves working long hours at weekends"
+          "Testers also work at weekends, so they rarely see their friends"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "A tester follows a recipe step by step, looking for the moment it goes wrong."
       },
-      {"type": "inference", "prompt": "What does Tomasz mean when he says useful skills are \"hiding in plain sight\"?", "options": ["People often fail to notice skills they already have", "Chefs hide their recipes", "Testers hide problems from customers", "Skills should be kept secret"], "answer": 0, "evidence": "Look for the skills you already have, not the ones you lack."},
-      {"type": "vocab", "prompt": "What does \"flag\" mean in \"learn to flag a problem immediately\"?", "options": ["fix", "cause", "hide", "point out or report"], "answer": 3, "evidence": "learn to flag a problem immediately"}
+      {"type": "inference", "prompt": "What does Tomasz mean when he says useful skills are \"hiding in plain sight\"?", "options": ["People often fail to notice skills they already have", "Chefs prefer to keep their best recipes to themselves", "Testers tend to hide small problems from their customers", "New skills should be kept secret until they are perfect"], "answer": 0, "rev": 2, "evidence": "Look for the skills you already have, not the ones you lack."},
+      {"type": "vocab", "prompt": "What does \"flag\" mean in \"learn to flag a problem immediately\"?", "options": ["solve without asking for help", "laugh about and forget", "hide from the customers", "point out or report"], "answer": 3, "rev": 2, "evidence": "learn to flag a problem immediately"}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -102,8 +102,8 @@
         "answer": 0,
         "evidence": "this felt more like a conversation than a test"
       },
-      {"type": "vocab", "prompt": "What does \"slip\" mean in \"your own deadlines slip\"?", "options": ["are cancelled", "fall on the floor", "come earlier", "are missed or pushed later"], "answer": 3, "evidence": "your own deadlines slip"},
-      {"type": "detail", "prompt": "What does Esther ask Rohan to do with new requests from now on?", "options": ["Send them to another team", "Check them against his priorities and tell her about any clash", "Do them before his own work", "Refuse all of them"], "answer": 1, "evidence": "check any new request against your priorities first"}
+      {"type": "vocab", "prompt": "What does \"slip\" mean in \"your own deadlines slip\"?", "options": ["are set by another team each month", "become easier to meet than before", "come much earlier than planned", "are missed or pushed later"], "answer": 3, "rev": 2, "evidence": "your own deadlines slip"},
+      {"type": "detail", "prompt": "What does Esther ask Rohan to do with new requests from now on?", "options": ["Help other teams whenever they ask, as nobody wants him to look unhelpful", "Check them against his priorities and tell her about any clash", "Do them before his own work, so that people find him helpful", "Write them down in the clear weekly updates that he sends to the client"], "answer": 1, "rev": 2, "evidence": "check any new request against your priorities first"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -170,7 +170,7 @@
         "evidence": "because their value lies in being there"
       },
       {"type": "inference", "prompt": "What does the writer mean by measuring work \"by what it achieves\"?", "options": ["Offices should stay open five days a week", "Everyone should simply work faster", "Workers should be paid by the hour", "Results matter more than the number of hours worked"], "answer": 3, "evidence": "it is designed around results rather than around the calendar"},
-      {"type": "vocab", "prompt": "What does \"crammed\" mean in \"the same workload is crammed into longer days\"?", "options": ["squeezed into too little space or time", "shared equally", "paid for", "removed"], "answer": 0, "evidence": "the same workload is crammed into longer days"}
+      {"type": "vocab", "prompt": "What does \"crammed\" mean in \"the same workload is crammed into longer days\"?", "options": ["squeezed into too little space or time", "spread out so that people rest more", "divided fairly between the workers", "cut down to the most important tasks"], "answer": 0, "rev": 2, "evidence": "the same workload is crammed into longer days"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -236,7 +236,7 @@
         "answer": 0,
         "evidence": "it can be forwarded, reread and quoted back to you long after you have calmed down"
       },
-      {"type": "inference", "prompt": "Why does the office manager keep her unsent drafts in a folder?", "options": ["To show them to her own manager", "To remind herself how much damage sending them could have done", "So that she can send them later", "To use them in training sessions"], "answer": 1, "evidence": "If I had sent the worst of them, I wouldn't be working with half of these people today"},
+      {"type": "inference", "prompt": "Why does the office manager keep her unsent drafts in a folder?", "options": ["To have proof of what her colleagues did if there is ever a complaint", "To remind herself how much damage sending them could have done", "To find polite phrases that she can use again in later messages", "To teach new employees how an angry message should be rewritten"], "answer": 1, "rev": 2, "evidence": "If I had sent the worst of them, I wouldn't be working with half of these people today"},
       {"type": "vocab", "prompt": "What does \"bottle up\" mean in \"not to bottle up your feelings\"?", "options": ["shout at people", "write feelings down", "keep feelings hidden inside", "share feelings with friends"], "answer": 2, "evidence": "The aim is not to bottle up your feelings"}
     ],
     "dictation_index": 8,

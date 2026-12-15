@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "I'll use full sentences for anything important"
       },
-      {"type": "inference", "prompt": "Why did Leo feel a bit hurt?", "options": ["Hana had missed a meeting", "He read the thumbs-up as a cold, uninterested reply", "Priya had criticised his design", "Hana had not read his plan"], "answer": 1, "evidence": "you had read it as \"fine, whatever\""},
-      {"type": "vocab", "prompt": "What does \"tone of voice\" mean in \"a button that showed my tone of voice\"?", "options": ["your accent", "how fast you speak", "the feeling shown by the way you say something", "how loudly you speak"], "answer": 2, "evidence": "I wish I had a button that showed my tone of voice!"}
+      {"type": "inference", "prompt": "Why did Leo feel a bit hurt?", "options": ["He was told that Hana had shared his plan with others", "He read the thumbs-up as a cold, uninterested reply", "He heard that Priya did not like his new design", "He wanted Hana to choose different colours"], "answer": 1, "rev": 2, "evidence": "you had read it as \"fine, whatever\""},
+      {"type": "vocab", "prompt": "What does \"tone of voice\" mean in \"a button that showed my tone of voice\"?", "options": ["the place you come from, heard in your voice", "the speed at which you read a message", "the feeling shown by the way you say something", "the choice of words in a formal message"], "answer": 2, "rev": 2, "evidence": "I wish I had a button that showed my tone of voice!"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -164,7 +164,7 @@
         "evidence": "A glowing screen in a dark room is surprisingly bright"
       },
       {"type": "inference", "prompt": "Why might you keep a sweet ready?", "options": ["Because food in the theatre is expensive", "To stop a cough from disturbing other people", "To give to the actors", "Because the play is very long"], "answer": 1, "evidence": "If you feel a cough coming, you might want to keep a sweet ready"},
-      {"type": "vocab", "prompt": "What does \"Latecomers\" mean in \"Latecomers may be asked to wait outside\"?", "options": ["people who arrive after the start", "ticket sellers", "people who leave early", "actors"], "answer": 0, "evidence": "Latecomers may be asked to wait outside"}
+      {"type": "vocab", "prompt": "What does \"Latecomers\" mean in \"Latecomers may be asked to wait outside\"?", "options": ["people who arrive after the start", "people who sell tickets at the door", "people who leave before the end", "actors who wait for their turn"], "answer": 0, "rev": 2, "evidence": "Latecomers may be asked to wait outside"}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -291,8 +291,8 @@
         "answer": 1,
         "evidence": "I wish the book had one more chapter."
       },
-      {"type": "inference", "prompt": "What does Ben mean when he says \"that means it worked\"?", "options": ["He wants to choose the next book", "The book club is well organised", "A book that makes readers argue has done its job", "The arguments have gone on too long"], "answer": 2, "evidence": "you two have been arguing about it for forty minutes, and that means it worked"},
-      {"type": "vocab", "prompt": "What does \"brave\" mean in \"it's a brave one\"?", "options": ["willing to take a risk", "very long", "boring", "frightening"], "answer": 0, "evidence": "it's a clever way of saying it's a brave one"}
+      {"type": "inference", "prompt": "What does Ben mean when he says \"that means it worked\"?", "options": ["An argument can help friends to choose their next book", "A book club needs people who agree about the ending", "A book that makes readers argue has done its job", "A book that is hard to understand needs a second reading"], "answer": 2, "rev": 2, "evidence": "you two have been arguing about it for forty minutes, and that means it worked"},
+      {"type": "vocab", "prompt": "What does \"brave\" mean in \"it's a brave one\"?", "options": ["willing to take a risk", "too long and too slow", "easy to understand", "likely to make people cry"], "answer": 0, "rev": 2, "evidence": "it's a clever way of saying it's a brave one"}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -419,8 +419,8 @@
         "answer": 2,
         "evidence": "If I go a week without using it, I can feel the words slipping away."
       },
-      {"type": "inference", "prompt": "What does Leila mean by \"I wish I could tell that little girl how lucky she was\"?", "options": ["She wants to go back to school", "As a child she felt embarrassed, but now she values both languages", "She has lost both languages", "She had an unlucky childhood"], "answer": 1, "evidence": "I wish I could tell that little girl how lucky she was."},
-      {"type": "vocab", "prompt": "What does \"slipping away\" mean in \"I can feel the words slipping away\"?", "options": ["falling over", "being written down", "slowly being lost or forgotten", "getting louder"], "answer": 2, "evidence": "I can feel the words slipping away"}
+      {"type": "inference", "prompt": "What does Leila mean by \"I wish I could tell that little girl how lucky she was\"?", "options": ["As a child she was happy, but now she finds life much more difficult", "As a child she felt embarrassed, but now she values both languages", "As a child she spoke well, but now she has forgotten both languages", "As a child she had few friends, but now she meets many people"], "answer": 1, "rev": 2, "evidence": "I wish I could tell that little girl how lucky she was."},
+      {"type": "vocab", "prompt": "What does \"slipping away\" mean in \"I can feel the words slipping away\"?", "options": ["becoming easier to pronounce", "changing into English words", "slowly being lost or forgotten", "getting stronger every time I speak"], "answer": 2, "rev": 2, "evidence": "I can feel the words slipping away"}
     ],
     "dictation_index": 5,
     "vocabulary": [

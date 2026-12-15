@@ -163,7 +163,7 @@
         "answer": 1,
         "evidence": "That's the easiest job."
       },
-      {"type": "vocab", "prompt": "What is a \"rota\" in \"we need a cleaning rota\"?", "options": ["a list that shows whose turn it is to do a job", "a meeting for flatmates", "a machine for cleaning", "a kind of rubbish bag"], "answer": 0, "evidence": "It's a list that tells everyone whose turn it is."},
+      {"type": "vocab", "prompt": "What is a \"rota\" in \"we need a cleaning rota\"?", "options": ["a list that shows whose turn it is to do a job", "a meeting where flatmates can talk about problems", "a machine that washes the floor and the windows", "a person who is paid to clean the flat each week"], "answer": 0, "rev": 2, "evidence": "It's a list that tells everyone whose turn it is."},
       {"type": "detail", "prompt": "Why hasn't Wei taken out the rubbish?", "options": ["He was away on holiday", "He has been very busy with exams", "He did not know it was his turn", "He does not like the kitchen"], "answer": 1, "evidence": "I've been really busy with exams."}
     ],
     "dictation_index": 11,
@@ -291,8 +291,8 @@
         "answer": 1,
         "evidence": "Jake says the silence makes him nervous"
       },
-      {"type": "inference", "prompt": "Why can Ming finish her work \"in half the time\"?", "options": ["She uses a faster computer", "She studies with a big group", "Nothing takes her attention away from her work", "The library opens very early"], "answer": 2, "evidence": "My phone stays in my bag, and I finish my work in half the time"},
-      {"type": "vocab", "prompt": "What does \"focus\" mean in \"They want to focus\"?", "options": ["give all their attention to one thing", "take a short break", "print their work", "meet new people"], "answer": 0, "evidence": "They want to focus."}
+      {"type": "inference", "prompt": "Why can Ming finish her work \"in half the time\"?", "options": ["Her friends help her with the hard parts", "The computers upstairs are much faster", "Nothing takes her attention away from her work", "She gets there before the library is busy"], "answer": 2, "rev": 2, "evidence": "My phone stays in my bag, and I finish my work in half the time"},
+      {"type": "vocab", "prompt": "What does \"focus\" mean in \"They want to focus\"?", "options": ["give all their attention to one thing", "take a short break from their work", "talk quietly with other students", "print their work and hand it in"], "answer": 0, "rev": 2, "evidence": "They want to focus."}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -405,16 +405,16 @@
         "type": "detail",
         "prompt": "Who calls the show every Friday?",
         "options": [
-          "A boy who keeps bees",
-          "A famous singer",
+          "A boy who keeps bees on the roof",
+          "A famous singer from the city",
           "The cleaner in Sara's building",
-          "Sara's first guest"
+          "A guest from Sara's first show"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "She calls in every Friday with a song request."
       },
-      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A boy who keeps bees on the roof", "Famous people on the radio", "How to fix a microphone", "Sara's experience as the host of a campus radio show"], "answer": 3, "evidence": "you host Lunch Break Live on campus radio"},
-      {"type": "vocab", "prompt": "What is \"a regular\" in \"has become a regular\"?", "options": ["someone who takes part often", "a kind of radio", "a new rule", "a famous singer"], "answer": 0, "evidence": "the cleaner in our building has become a regular"}
+      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A boy who keeps bees on the roof of a building near the campus", "The famous people who come to talk on a campus radio show", "How to use a microphone when you work on a campus radio show", "Sara's experience as the host of a campus radio show"], "answer": 3, "rev": 2, "evidence": "you host Lunch Break Live on campus radio"},
+      {"type": "vocab", "prompt": "What is \"a regular\" in \"has become a regular\"?", "options": ["someone who takes part often", "a guest who comes just once", "a paid worker at the station", "a close friend of the host"], "answer": 0, "rev": 2, "evidence": "the cleaner in our building has become a regular"}
     ],
     "dictation_index": 10,
     "vocabulary": [

@@ -21,12 +21,12 @@
     "type": "main",
     "prompt": "What is the writer's main argument?",
     "options": [
-     "People should stop making travel plans altogether",
+     "A trip should be short and cheap, so that we can visit more places in a year",
      "A trip should be judged by how it changes us, not by how many places we tick off",
-     "Famous sights are no longer worth visiting",
-     "Social media has made travel cheaper and easier"
+     "A trip should include famous sights, since we may not get another chance",
+     "A trip should be kept off social media, so that we can enjoy it in private"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "to measure a trip by what it changed in us rather than by how many places it added"
    },
    {
@@ -45,12 +45,12 @@
     "type": "vocab",
     "prompt": "What does \"obligatory\" mean in \"took the obligatory photograph\"?",
     "options": [
-     "expensive and of high quality",
-     "forbidden by local rules",
-     "taken by accident",
+     "beautiful, planned long before the trip",
+     "forbidden, done when nobody is looking",
+     "accidental, taken while doing something else",
      "expected, done because everyone does it"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "took the obligatory photograph"
    },
    {

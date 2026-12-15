@@ -36,7 +36,7 @@
         "evidence": "Expertise can be shared, through training, loans and joint research, without insisting on ownership."
       },
       {"type": "inference", "prompt": "Why does the writer say the value of seeing cultures side by side \"shrinks considerably\"?", "options": ["Because some of those cultures never agreed to be displayed", "Because objects are often damaged when they travel", "Because smaller museums have better collections", "Because visitors have lost interest in museums"], "answer": 0, "evidence": "some of those cultures were never asked whether they wished to be displayed at all"},
-      {"type": "vocab", "prompt": "What does \"decisive\" mean in \"they are not decisive\"?", "options": ["strong enough to settle the question", "rude or unkind", "recently discovered", "easy to understand"], "answer": 0, "evidence": "These concerns are real, but they are not decisive."}
+      {"type": "vocab", "prompt": "What does \"decisive\" mean in \"they are not decisive\"?", "options": ["strong enough to settle the question", "shared by people outside the museum", "the result of a careful study", "expressed clearly enough to be answered"], "answer": 0, "rev": 2, "evidence": "These concerns are real, but they are not decisive."}
     ],
     "dictation_index": 9,
     "vocabulary": [
@@ -169,8 +169,8 @@
         "answer": 1,
         "evidence": "memory, the film suggests, does not arrive in chronological order"
       },
-      {"type": "inference", "prompt": "What does the scene with the ginger and the garlic suggest about Lena and her sister?", "options": ["They both sense that something from their shared past is fading", "They are planning to return home together", "They have not spoken to each other for years", "They disagree about how to cook the dish"], "answer": 0, "evidence": "as though they had both noticed something slipping away at the same moment"},
-      {"type": "vocab", "prompt": "What does \"restrained to a fault\" mean in \"The performances are restrained to a fault\"?", "options": ["perfectly balanced", "too loud and dramatic", "full of obvious mistakes", "so controlled that it becomes a weakness"], "answer": 3, "evidence": "The performances are restrained to a fault."}
+      {"type": "inference", "prompt": "What does the scene with the ginger and the garlic suggest about Lena and her sister?", "options": ["They both sense that something from their shared past is fading", "They are planning to return home together to learn to cook from their mother", "They have not spoken to each other since Lena moved to the city", "They disagree about the dish and decide to cook it separately"], "answer": 0, "rev": 2, "evidence": "as though they had both noticed something slipping away at the same moment"},
+      {"type": "vocab", "prompt": "What does \"restrained to a fault\" mean in \"The performances are restrained to a fault\"?", "options": ["well balanced from beginning to end", "too loud and dramatic for a quiet film", "full of small mistakes that are easy to notice", "so controlled that it becomes a weakness"], "answer": 3, "rev": 2, "evidence": "The performances are restrained to a fault."}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -303,8 +303,8 @@
         "answer": 2,
         "evidence": "She came, but slowly, with an expression I could not read."
       },
-      {"type": "inference", "prompt": "What does the word \"generously\" suggest about Yara's reaction?", "options": ["She expected to be thanked for her help", "She had not noticed the gesture at all", "She chose to assume good intentions instead of taking offence", "She found the gesture flattering"], "answer": 2, "evidence": "She had decided, generously, that I could not possibly have meant it."},
-      {"type": "vocab", "prompt": "What does \"grudge\" mean in \"a private joke rather than a quiet grudge\"?", "options": ["a lasting feeling of resentment", "a secret plan", "a polite greeting", "a small present"], "answer": 0, "evidence": "it becomes a private joke rather than a quiet grudge"}
+      {"type": "inference", "prompt": "What does the word \"generously\" suggest about Yara's reaction?", "options": ["She offered to teach the writer the gestures of her home town", "She pretended that she had not seen what the writer had done", "She chose to assume good intentions instead of taking offence", "She thought the soup was worth more than an apology"], "answer": 2, "rev": 2, "evidence": "She had decided, generously, that I could not possibly have meant it."},
+      {"type": "vocab", "prompt": "What does \"grudge\" mean in \"a private joke rather than a quiet grudge\"?", "options": ["a lasting feeling of resentment", "a secret plan to leave the flat soon", "a polite greeting between friends", "a habit that is difficult to explain"], "answer": 0, "rev": 2, "evidence": "it becomes a private joke rather than a quiet grudge"}
     ],
     "dictation_index": 10,
     "vocabulary": [
@@ -417,28 +417,28 @@
         "type": "main",
         "prompt": "According to the writer, what really makes sharing a lift uncomfortable?",
         "options": [
-          "The long silence between strangers",
+          "The long silence between people who have just met",
           "Being physically close with no way to step back",
-          "The slow speed of most lifts",
-          "Not knowing which button to press"
+          "Not knowing how long the lift will take to arrive",
+          "Being asked personal questions by people you don't know"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "What makes the lift awkward is not the silence itself but the closeness."
       },
       {
         "type": "detail",
         "prompt": "Why is asking which floor someone needs described as a good opening?",
         "options": [
-          "It shows real interest in the other person's life",
-          "It allows a long conversation to develop",
+          "It shows a real interest in the other person's life",
+          "It is easy to answer and lets a long conversation develop",
           "It is practical rather than personal and leads to a simple action",
-          "It is the only polite thing people say in a lift"
+          "It is about the lift, so both people can complain together"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "because it is practical rather than personal and offers an obvious next step"
       },
-      {"type": "inference", "prompt": "What does the writer imply about people who stare at the changing floor numbers?", "options": ["They are looking for something to focus on in an awkward space", "They are hoping to start a conversation", "They are checking how late they are", "They are afraid the lift has broken down"], "answer": 0, "evidence": "there is nothing to look at except the doors and the slowly changing numbers above them"},
-      {"type": "vocab", "prompt": "What does \"ordeal\" mean in \"less of an ordeal\"?", "options": ["a lucky chance", "a formal ceremony", "a short, friendly chat", "an unpleasant experience that is hard to bear"], "answer": 3, "evidence": "can make those thirty seconds less of an ordeal"}
+      {"type": "inference", "prompt": "What does the writer imply about people who stare at the changing floor numbers?", "options": ["They are looking for something to focus on in an awkward space", "They are hoping that someone will notice them and start a conversation", "They are worried that the lift is moving more slowly than usual", "They are checking that the other person has pressed the right button"], "answer": 0, "rev": 2, "evidence": "there is nothing to look at except the doors and the slowly changing numbers above them"},
+      {"type": "vocab", "prompt": "What does \"ordeal\" mean in \"less of an ordeal\"?", "options": ["a waste of time that you could use for work", "a formal occasion with strict rules to follow", "a private moment that you shouldn't interrupt", "an unpleasant experience that is hard to bear"], "answer": 3, "rev": 2, "evidence": "can make those thirty seconds less of an ordeal"}
     ],
     "dictation_index": 2,
     "vocabulary": [

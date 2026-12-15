@@ -580,6 +580,7 @@ tools/flow-pull-rollback.sh
 tools/flow-pull.sh
 tools/gen_audio.py
 tools/gen_word_audio.py
+tools/guess_check.py
 tools/make_icons.py
 tools/narration_pack.py
 tools/release-files.txt

@@ -35,7 +35,7 @@
     "answer": 2,
     "evidence": "so a rule that makes sense in one harbor can feel unfair in the next"
    },
-   {"type": "vocab", "prompt": "What does \"skeptical\" mean in \"most of them were deeply skeptical\"?", "options": ["doubtful and not ready to trust", "friendly", "excited", "frightened"], "answer": 0, "evidence": "most of them were deeply skeptical"},
+   {"type": "vocab", "prompt": "What does \"skeptical\" mean in \"most of them were deeply skeptical\"?", "options": ["doubtful and not ready to trust", "friendly but much too busy to talk", "curious and eager to find out more", "frightened of losing their licences"], "answer": 0, "rev": 2, "evidence": "most of them were deeply skeptical"},
    {"type": "detail", "prompt": "Which rule do the crews complain about most?", "options": ["Starting before sunrise", "Keeping a logbook", "Putting back undersized crabs", "Using particular knots"], "answer": 2, "evidence": "Putting back undersized crabs is mandatory, and that's the one they complain about most"}
   ],
   "dictation_index": 6,
@@ -168,8 +168,8 @@
     "answer": 1,
     "evidence": "I suppose I got carried away."
    },
-   {"type": "inference", "prompt": "Why is Dana worried about consistency?", "options": ["The restaurant advertises in the paper", "An exception for Leo would make the paper's standards look unfair to other chefs", "Leo writes too many reviews", "She wants every review to be positive"], "answer": 1, "evidence": "if we make an exception for you, every chef we've ever reviewed will ask why"},
-   {"type": "detail", "prompt": "What does Dana let Leo keep?", "options": ["The whole review unchanged", "A new title for the piece", "The paragraph about the owner", "His two funny lines about the dressing and the bread"], "answer": 3, "evidence": "They're funny, I'll give you that, and you can keep both."}
+   {"type": "inference", "prompt": "Why is Dana worried about consistency?", "options": ["The restaurant pays for adverts in the paper and may stop", "An exception for Leo would make the paper's standards look unfair to other chefs", "A long delay would mean that the review could not be printed on Saturday", "A funny review would make readers expect jokes in the news as well"], "answer": 1, "rev": 2, "evidence": "if we make an exception for you, every chef we've ever reviewed will ask why"},
+   {"type": "detail", "prompt": "What does Dana let Leo keep?", "options": ["The first version of the review", "A new title that makes fun of the harbor restaurant", "The paragraph about the owner and his own cooking", "His two funny lines about the dressing and the bread"], "answer": 3, "rev": 2, "evidence": "They're funny, I'll give you that, and you can keep both."}
   ],
   "dictation_index": 17,
   "vocabulary": [
@@ -301,8 +301,8 @@
     "answer": 0,
     "evidence": "phoned the organizer of a walking group that had been aboard that evening"
    },
-   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A captain who punishes his crew", "A composer who lives on a ferry", "A new crew member who bends a rule to return an important lost folder", "A wedding dress left on a ferry"], "answer": 2, "evidence": "Even so, she photographed the first page"},
-   {"type": "vocab", "prompt": "What does \"bizarre\" mean in \"Some of it was frankly bizarre\"?", "options": ["dirty", "valuable", "useful", "very strange"], "answer": 3, "evidence": "Some of it was frankly bizarre"}
+   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A new crew member who loses her job for opening a passenger's private folder", "A composer who finds the courage to finish a piece of music at sea", "A new crew member who bends a rule to return an important lost folder", "A captain who teaches his new crew why the rules have to be followed"], "answer": 2, "rev": 2, "evidence": "Even so, she photographed the first page"},
+   {"type": "vocab", "prompt": "What does \"bizarre\" mean in \"Some of it was frankly bizarre\"?", "options": ["quite valuable", "badly torn", "worth selling", "very strange"], "answer": 3, "rev": 2, "evidence": "Some of it was frankly bizarre"}
   ],
   "dictation_index": 13,
   "vocabulary": [
@@ -434,8 +434,8 @@
     "answer": 3,
     "evidence": "the mandatory language course came out of my own pocket"
    },
-   {"type": "inference", "prompt": "Why does Grace mention eating lunch at your desk?", "options": ["To show how small cultural differences can catch you out", "To recommend a local restaurant", "To explain the bureaucracy", "To complain about a colleague"], "answer": 0, "evidence": "Small things like that add up"},
-   {"type": "vocab", "prompt": "What does \"ruthless\" mean in \"a good excuse to be ruthless\"?", "options": ["firm and willing to get rid of things without hesitation", "careless", "nervous", "kind"], "answer": 0, "evidence": "Moving is also a good excuse to be ruthless."}
+   {"type": "inference", "prompt": "Why does Grace mention eating lunch at your desk?", "options": ["To show how small cultural differences can catch you out", "To explain why she became lonely in her second week abroad", "To warn Tom that his new colleagues will watch what he eats", "To give Tom an example of the strict rules in the contract"], "answer": 0, "rev": 2, "evidence": "Small things like that add up"},
+   {"type": "vocab", "prompt": "What does \"ruthless\" mean in \"a good excuse to be ruthless\"?", "options": ["firm and willing to get rid of things without hesitation", "careful to wrap each thing before a long journey", "lazy and leave most of the packing to someone else", "generous and happy to give presents to your friends"], "answer": 0, "rev": 2, "evidence": "Moving is also a good excuse to be ruthless."}
   ],
   "dictation_index": 8,
   "vocabulary": [

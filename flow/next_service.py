@@ -1312,11 +1312,12 @@ def node_answer(c, uid, data):
         if kinds:
             details['support'] = kinds
         # the help it had goes by where the server gave the question out, not by what the page says (G1, 2026-12-15)
-        given = __import__('event_service').surface_of(c, uid, GB.keys(q['id'])[0], surface) if phase1() else surface
+        ev, (item, family) = __import__('event_service'), GB.keys(q['id'])
+        given = ev.surface_of(c, uid, item, surface) if phase1() else surface
         level = ER.support_level(given, ER.client_level(data))
-        __import__('event_service').record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
-                                           int(correct), ER.assisted(assisted, level), 'rule', details, now,
-                                           **GB.answered(c, uid, q['id'], given, level, now))
+        ev.record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
+                  int(correct), ev.assisted(c, uid, family, assisted, level, now), 'rule', details, now,
+                  **GB.answered(c, uid, q['id'], given, level, now))
         if not correct and surface == 'node-page':  # the rounds (review, mix, exam) already reschedule the point
             __import__('skills_service').add_mistake(c, uid, 'question', q['prompt'], f"gq:{q['id']}", '', '', 'grammar', node=q['node'],
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
@@ -1969,9 +1970,10 @@ def listen_check(c, uid, data):
         return {'error': '这个操作号已经用过'}, 409
     if uid:
         # a repeat of one operation is one answer: the same source, so attempt() keeps the first
+        ps = __import__('practice_service')
         _evidence(c, uid, 'listen:' + p['id'], 'listen:' + (key[0] or repr(time.time())), 'gist', f"lq:{p['id']}:{i}",
-                  __import__('practice_service').asked(p, i), 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
-                  support=ER.support_level('listen', ER.client_level(data)))
+                  ps.asked(p, i), 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
+                  support=ER.support_level('listen', ER.client_level(data)), details=ps.wording(c, uid, p, i, time.time()) if phase1() else None)
         c.commit()
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
 
@@ -2049,14 +2051,13 @@ def check(c, uid, data):
         assisted, kinds = _support(data)
         level = ER.support_level('check', ER.client_level(data))
         details = {'choice': choice, 'rev': q.get('rev', 1), **({'support': kinds} if kinds else {})}  # rev: which wording was answered
-        ps = __import__('practice_service')
+        ps, ev = __import__('practice_service'), __import__('event_service')
         when, late = _answered_at(data) if phase1() else (None, False)  # None: now, as ever
+        assisted = ev.assisted(c, uid, ps.asked(p, i), assisted, level, when)  # before answered() puts this reply's answer on record
         more = ps.answered(c, uid, p, i, 'check', level, when)
-        if more:  # the 内测版: the wording they were given, and whether its length gives the answer away (G1-rules LAD-21)
-            details['rev'] = ps.rev_given(c, uid, p, i, when)
-            details.update({k: 1 for k, on in (('flawed', ps.flawed(p['id'], i, details['rev'])), ('late', late)) if on})
-        __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), ER.assisted(assisted, level), 'rule', details, when, **more)
+        if more:  # the 内测版: the wording they were given
+            details.update(ps.wording(c, uid, p, i, when), **({'late': 1} if late else {}))
+        ev.record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'], int(correct), assisted, 'rule', details, when, **more)
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
         score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]

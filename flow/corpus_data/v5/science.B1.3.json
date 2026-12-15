@@ -19,12 +19,12 @@
     "type": "main",
     "prompt": "What does the text mainly explain?",
     "options": [
-     "How to make good tea",
-     "Why metal is hot",
+     "How to choose a good flask for tea",
+     "How light carries heat through walls",
      "How a flask keeps drinks hot or cold",
-     "Why tea goes cold quickly"
+     "Why tea gets cold in a cup"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "A flask is designed to stop heat from escaping, and it does this in three clever ways."
    },
    {
@@ -55,12 +55,12 @@
     "type": "detail",
     "prompt": "What do the shiny inside walls do?",
     "options": [
-     "Make the flask lighter",
-     "Keep the lid closed",
-     "Make the tea taste better",
+     "Make the flask stronger if it falls",
+     "Take the air out of the thin space",
+     "Let you see how much tea is left",
      "Reflect some heat back into the drink"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "which helps to reflect some of the heat back into the drink"
    }
   ],
