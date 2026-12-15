@@ -30,6 +30,10 @@ class OnTests(Db):
     def lit(self):
         return sum(m['have'] for m in growth_report._milestones(self.c, self.uid) if m['key'].startswith('grammar-'))
 
+    def milestone(self, level):
+        m = next(m for m in growth_report._milestones(self.c, self.uid) if m['key'] == 'grammar-' + level)
+        return m['title'], m['have'], m['need'], m['done']
+
     def learned(self, node=P):
         for n in range(3):
             self.answer(n, at=NOW + n, node=node)
@@ -61,6 +65,17 @@ class OnTests(Db):
         self.learned()
         out = self.answer(4, False, at=NOW + DAY + 9)
         self.assertEqual((out['status'], out['label'], out['state']['highest'] is not None), ('tried', '独立答对', True))
+        self.assertEqual((self.get('graph')['points']['mastered'], self.lit()), (0, 1))  # 我的进步: what was reached stays reached
+
+    def test_a_level_finished_by_the_old_rule_keeps_its_tick_and_its_name(self):
+        nodes = [n for n in nx.LEVEL_NODES['A2'] if nx.node_level(n) == 'A2'][:3]
+        with patch.dict(nx.LEVEL_NODES, {'A2': tuple(nodes)}):
+            self.passed(*nodes[:2])
+            self.assertEqual(self.milestone('A2'), ('A2 语法点全部掌握', 0, 3, False))  # one short of it at the switch
+            self.passed(nodes[2])
+            self.assertEqual(self.milestone('A2'), ('A2 语法点全部验证', 3, 3, True))
+            self.answer(4, False, node=nodes[0]); self.answer(5, False, node=nodes[0], at=NOW + 1)
+            self.assertEqual(self.milestone('A2'), ('A2 语法点全部验证', 3, 3, True))  # misses since do not take it back
 
     def test_switched_back_the_beta_counts_as_before(self):
         self.passed(OTHER); self.learned()
@@ -69,7 +84,7 @@ class OnTests(Db):
                 self.answer(n, False, at=NOW + 2 * DAY + n)
             g = self.get('graph')
             p = next(v for t in g['topics'] for v in t['nodes'] if v['id'] == P)
-            self.assertEqual((p['status'], p['label'], g['labels']['solid'], ar.retest_days()), ('watch', '需要留意', '做题已验证', 28))
+            self.assertEqual((p['status'], p['label'], g['labels']['solid'], ar.test_again(NOW - 29 * DAY, NOW)), ('watch', '需要留意', '做题已验证', True))
             old = nx.proved_states(self.c, self.uid, True)[0][OTHER]  # its state is there for the page that asks, and no more
             self.assertEqual((old['status'], old['label'], old['state']['key']), ('solid', '做题已验证', 'tried'))
 
@@ -100,6 +115,13 @@ class OnTests(Db):
         with patch.object(GB, 'due', return_value=['conditional-real']):
             nodes = GB.mix_nodes(self.c, self.uid)
             self.assertEqual((nodes[0], sorted(nodes[1:])), ('conditional-real', sorted([P, OTHER])))  # the ones to confirm come last
+            self.get('node', id=P)  # its lesson read today, then three right: 独立答对, and the next level takes a later day
+            for n in (4, 5, 6):
+                self.answer(n, at=NOW + 2 * DAY + n)
+            self.assertEqual((self.point()['label'], GB.mix_nodes(self.c, self.uid)), ('独立答对', ['conditional-real', OTHER]))
+            self.assertEqual([x['id'] for x in self.get('mix', set='recheck')['nodes']], [OTHER, P])  # asked for by name: last, not gone
+            self.clock.return_value = NOW + 3 * DAY
+            self.assertIn(P, GB.mix_nodes(self.c, self.uid))
         day = sk.daily_path(self.c, self.uid, self.get('home'))
         self.assertIn('"grammar"', json.dumps(day))
         self.beta.return_value = False
@@ -114,7 +136,7 @@ class OnTests(Db):
         self.assertEqual((out['status'], out['label']), ('solid', '做题已验证'))
         self.assertEqual({r[0] for r in self.c.execute('SELECT assisted FROM learning_events')}, {0})
         g = self.get('graph')
-        self.assertEqual((g['summary']['solid'], g['labels']['solid'], ar.retest_days()), (1, '做题已验证', 28))
+        self.assertEqual((g['summary']['solid'], g['labels']['solid'], ar.test_again(NOW - 29 * DAY, NOW)), (1, '做题已验证', True))
         self.assertEqual(next(m['title'] for m in growth_report._milestones(self.c, self.uid) if m['key'] == 'grammar-B1'), 'B1 语法点全部验证')
 
     def test_tested_again_after_45_days_wherever_it_is_said(self):
@@ -122,6 +144,8 @@ class OnTests(Db):
         self.record('reading', {'A2': (4, 4), 'B1': (8, 8), 'B2': (4, 8)}, at=NOW - 40 * DAY)
         said = lambda: (ar.retest_due(self.c, self.uid), 'reading' in ar.due_today(self.c, self.uid), next(d['due'] for d in self.get('radar')['dims'] if d['id'] == 'reading'),
                         self.dim('reading')['due'] if nx.phase1() else None)
+        self.assertEqual(said(), (0, False, False, False))
+        self.clock.return_value = NOW + 5.5 * DAY  # whole days, as the range counts them: no hours when one page says it and another does not
         self.assertEqual(said(), (0, False, False, False))
         self.clock.return_value = NOW + 6 * DAY
         self.assertEqual(said(), (1, True, True, True))
@@ -180,20 +204,54 @@ class OnTests(Db):
 
     def test_the_routes_levels_are_the_radars(self):
         self.goals(*ar.LABEL)
-        self.record('reading', {'A2': (8, 8), 'B1': (8, 8), 'B2': (4, 8)})  # in B2 by its range, its questions half right
-        stage = {'radar': {'reading': 'B2'}}
-        step = lambda: ar._milestone(self.c, self.uid, 'radar', None, stage, {}, NOW)['n']
-        self.assertEqual((self.dim('reading')['goal_status'], step()), ('maybe', 0))
-        self.clock.return_value = NOW + 60 * DAY
-        self.record('reading', {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8)}, at=NOW + 60 * DAY)
-        self.assertEqual((self.dim('reading')['goal_status'], ar._milestone(self.c, self.uid, 'radar', None, stage, {}, NOW + 60 * DAY)['n']), ('reached', 1))
+        step = lambda: ar._milestone(self.c, self.uid, 'radar', None, {'radar': {'writing': 'B2'}}, {}, NOW)['n']
+        ar.record(self.c, self.uid, 'writing', 80, {'level': 'B2'}, now=NOW - DAY)
+        self.assertEqual((self.dim('writing')['goal_status'], step()), ('maybe', 0))  # one judgement alone does not settle it
+        self.beta.return_value = False
+        self.assertEqual(step(), 1)  # the 正式版 goes by the number
+        self.beta.return_value = True
+        ar.record(self.c, self.uid, 'writing', 80, {'level': 'B2'}, now=NOW)
+        self.assertEqual((self.dim('writing')['goal_status'], step()), ('reached', 1))
 
     def test_exam_points_follow_the_new_status(self):
-        self.passed(P)
+        self.learned(OTHER); self.passed(P)
+        self.c.execute('DELETE FROM next_grammar_review'); self.c.commit()  # none due: by status alone
         order = exam_sprint.grammar_nodes(self.c, self.uid, 'cet4')
-        self.assertIn(P, order)
+        self.assertEqual(order[-2:], [P, OTHER])  # right once by the new rule, then the one that is learned
         self.beta.return_value = False
-        self.assertEqual(exam_sprint.grammar_nodes(self.c, self.uid, 'cet4')[-1] == P or P in GB.due(self.c, self.uid), True)
+        self.assertEqual(set(exam_sprint.grammar_nodes(self.c, self.uid, 'cet4')[-2:]), {P, OTHER})  # both 已验证 there
+        self.assertIsNone(exam_sprint.grammar_nodes(self.c, self.uid, 'nope') or None)
+
+    def test_the_estimate_from_practice_does_not_move_with_the_switch(self):
+        nodes = list(nx.nodes_meta(self.c))
+        self.passed(*nodes[:8])
+        before = ar._practice(self.c, self.uid, NOW)['grammar']
+        self.beta.return_value = False
+        self.assertEqual(ar._practice(self.c, self.uid, NOW)['grammar'], before)
+        self.beta.return_value = True
+        for k, n in enumerate(nodes[10:26]):  # one answer to each of sixteen points, four of them right
+            self.answer(0, k < 4, node=n)
+        self.c.execute('DELETE FROM learning_events WHERE node IN (%s)' % ','.join('?' * 8), nodes[:8]); self.c.commit()
+        g = next(s for s in sk.ability(self.c, self.uid, NOW)['skills'] if s['id'] == 'grammar')
+        self.assertEqual((g['level'], g['count']), ('A2', 4))  # a miss is a miss, though the point is only 读到过
+
+    def test_only_a_test_makes_a_weak_spot(self):
+        nx.save_profile(self.c, self.uid, {'level': 'B1', 'goal': 'abroad', 'themes': [], 'minutes': 20})
+        weak = lambda: next((s['title'].split('：')[0], s['weak']) for s in sk.daily_path(self.c, self.uid, self.get('home'))['steps'] if s.get('weak'))
+        sk.log(self.c, self.uid, 'listening', 'dictation', .2, 'A2'); sk.log(self.c, self.uid, 'listening', 'dictation', .2, 'A2'); sk.log(self.c, self.uid, 'listening', 'dictation', .2, 'A2')
+        self.assertEqual(weak(), ('加练', 'listening'))
+        self.goals(*ar.LABEL); self.record('listening', {'A2': (4, 8), 'B1': (1, 8)})
+        self.assertEqual(weak(), ('弱项', 'listening'))
+
+    def test_after_a_text_a_point_once_right_goes_to_a_round_without_its_lesson(self):
+        import progress_service as ps
+        p = next(p for _, p in nx._public_packs(self.c) if len([n for n in nx.pack_grammar(p) if n in nx.nodes_meta(self.c)]) == 1)
+        n = nx.pack_grammar(p)[0]
+        self.assertNotIn('mix', ps.grammar_next(self.c, self.uid, p))
+        self.answer(0, node=n)
+        self.assertEqual(ps.grammar_next(self.c, self.uid, p), {'id': n, 'title': nx.nodes_meta(self.c)[n]['title'], 'why': 'check', 'mix': True})
+        self.beta.return_value = False
+        self.assertNotIn('mix', ps.grammar_next(self.c, self.uid, p))
 
 
 if __name__ == '__main__':

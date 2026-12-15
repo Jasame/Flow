@@ -65,7 +65,7 @@
     '这次多一条：{x}': 'One more rule this time: {1}', '换角色：你演{x}，AI 演{x}': 'Roles swapped. You: {1}. AI: {2}',
     '和 AI 演一个情景，说四五句': 'Act out a scene with the AI, 4 or 5 lines',
     // 弱项位 (第一期): the weakest skill's exercise in 必做
-    '弱项：{x}': 'Weak spot: {1}', '辨析容易混的词': 'Tell confusing words apart', '选一组做几道题': 'Pick a set and answer a few', '4 道题混着做': '4 mixed questions',
+    '弱项：{x}': 'Weak spot: {1}', '加练：{x}': 'Extra practice: {1}', '辨析容易混的词': 'Tell confusing words apart', '选一组做几道题': 'Pick a set and answer a few', '4 道题混着做': '4 mixed questions',
     '听写三句': 'Dictation: 3 lines', '练耳朵，也练拼写': 'Trains your ear and your spelling', '今天 {n}/{n}': 'Today {1}/{2}',
     '错题和句型复习 · {n} 道': 'Review mistakes and patterns · {1} due',
     '做错过的题和收藏的句型，到期再来一次': 'Questions you missed and patterns you saved, again when due',

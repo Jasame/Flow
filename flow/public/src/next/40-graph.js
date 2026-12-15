@@ -12,16 +12,17 @@
       : p.kind === 'beat_chance' ? zhEn(`不看提示再连对 ${k} 道新题，就到「${to}」`, `Get ${k} more new question${k > 1 ? 's' : ''} right in a row, with no hints, to reach “${to}”`)
       : p.kind === 'new_next_day' ? (p.ready ? zhEn('今天再对一道没做过的题，就算掌握', 'Get one new question right today and it counts as learned')
         : zhEn('明天再对一道没做过的题，就算掌握（要隔一天）', 'Get one new question right tomorrow and it counts as learned (a day has to pass)'))
-      : p.kind === 'recover' ? (k > 1 ? zhEn(`再连对 ${k} 题就回到「${to}」`, `${k} right answers in a row bring it back to “${to}”`)
-        : zhEn(`最近答错了，再答对 1 题就回到「${to}」`, `You missed it recently. One right answer brings it back to “${to}”`))
+      : p.kind === 'recover' ? (k > 1 ? zhEn(`最近答错了，不看讲解再连对 ${k} 题，就回到「${to}」`, `You missed it recently. ${k} right in a row, without the lesson, bring it back to “${to}”`)
+        : zhEn(`最近答错了，不看讲解再答对 1 题，就回到「${to}」`, `You missed it recently. One right answer, without the lesson, brings it back to “${to}”`))
       : zhEn(`新题不够了：还要 ${k} 道没做过的题才能升到「${to}」。现有的题可以接着练，状态先不变`, `Not enough new questions: “${to}” needs ${k} more you haven't seen. Keep practicing the ones available. The status stays as it is for now`);
   }
   function stateNotes(s) {
     return (s.highest ? [zhEn('最高到过：', 'Highest so far: ') + stateName(s.highest)] : []).concat((s.notes || []).map(x => x === 'stale' ? zhEn('久未复测', 'Not checked for a while')
       : zhEn('旧标准下已验证，再用新题确认一下', 'Passed under the old rule. Confirm with new questions')));
   }
-  // The way to the next level is a round with no lesson above it (43-mix.js), never the point's own page
-  const toProve = s => !!(S.user && s && s.proof && (s.proof.kind === 'beat_chance' || s.proof.kind === 'new_next_day') && s.key !== 'untouched' && s.key !== 'met');
+  // Once a point has been right, the way on (or back, after a miss) is a round with no lesson above it (43-mix.js): answers
+  // on the point's own page move nothing. Never right yet, or no new question left: the lesson.
+  const toProve = s => !!(S.user && s && s.key !== 'untouched' && s.key !== 'met' && !(s.proof && s.proof.kind === 'no_new'));
   // The point to practise next: one flagged in their writing or a wrong answer first, then one whose spaced re-check
   // has come (any level), then at the learner's level one they have met but not yet checked, then a new one; easier first.
   function nextPoint(g) {
@@ -47,10 +48,10 @@
   async function graphView() {
     const g = await api('/api/next/graph' + guestQuery(true));
     const s = g.summary, next = nextPoint(g), P = phase1On() ? g.points : null;
-    const hint = n => n.status === 'watch' ? '你在写作或做题里在这里出过错，先补上它。' : n.due ? '按遗忘曲线该复习它了：做 4 道题，记得更牢。'
-      : P ? (n.status === 'untouched' ? '先看讲解，再做几道题。' : toProve(n.state) ? nextLevel(n.state) : '你已经读到过它，做几道题试试。')
+    const hint = n => n.status === 'watch' ? '你在写作或做题里在这里出过错，先补上它。' : n.due ? (P && toProve(n.state) ? '按遗忘曲线该复习它了：不看讲解做几道，记得更牢。' : '按遗忘曲线该复习它了：做 4 道题，记得更牢。')
+      : P ? (n.status === 'untouched' ? '先看讲解，再做几道题。' : n.status === 'met' ? '你已经读到过它，做几道题试试。' : nextLevel(n.state))
       : n.status === 'untouched' ? '先看讲解，再做几道题验证。' : n.status === 'tried' ? '你做对过它的题：隔天再做对一次，就是“已验证”。' : '你已经读到过它，做几道题把它变成“已验证”。';
-    const go = n => (P && n.status === 'tried' && !n.due && toProve(n.state) ? '#/mix/node/' : '#/graph/') + encodeURIComponent(n.id);
+    const go = n => (P && toProve(n.state) ? '#/mix/node/' : '#/graph/') + encodeURIComponent(n.id);
     const sums = P ? [['solid', '已掌握', P.mastered], ['tried', '独立答对', P.by.independent], ['tried', '做对过', P.by.tried], ['met', zhEn('读到过', 'Read'), P.by.met], ['watch', zhEn('需要巩固', 'Needs work'), P.watch]]
       : [['solid', '已验证'], ['tried', '做对过'], ['used', '用出来过'], ['met', zhEn('读到过', 'Read')], ['watch', '要留意']].map(x => x.concat(s[x[0]]));
     const legend = P ? [['solid', '已掌握'], ['tried', '做对过、独立答对'], ['met', '读到过'], ['watch', zhEn('需要巩固', 'Needs work')], ['untouched', '还没试过']] : STATUS_ORDER.map(k => [k, g.labels[k]]);
@@ -114,13 +115,13 @@
     const choice = (q, i, kind) => `<div class="q gq" data-kind="${kind}" data-i="${i}"><div class="prompt">${esc(q.prompt)}</div>
       ${q.options.map((o, j) => `<button class="ans" data-o="${q.map ? q.map[j] : j}"><span class="k">${'ABCD'[j]}</span><span>${esc(o)}</span></button>`).join('')}<div class="fb" aria-live="polite"></div></div>`;
     // how far a point is from 已验证 (next_service.SOLID_DISTINCT): two different questions right, and right again a day later
-    const proofText = (st, p, s) => P && s ? stateNotes(s).concat(nextLevel(s) || []).join(zhEn('。', '. ')) : st === 'solid' || st === 'watch' || !p || !p.right ? ''
+    const proofText = (st, p, s) => P && s ? stateNotes(s).concat(S.user && nextLevel(s) || []).join(zhEn('。', '. ')) : st === 'solid' || st === 'watch' || !p || !p.right ? ''
       : p.right < p.need ? `做对了 ${p.right} 道不同的题，再做对 ${p.need - p.right} 道${p.later_day ? '' : '，并且隔天再做对一次'}就是“已验证”`
       : p.later_day ? '' : '两道不同的题都做对了，隔天再做对一次就是“已验证”';
     const reviewText = r => !r ? '' : r.is_due ? '按遗忘曲线，今天该复习这个点了' : `下次复习：${r.in_days} 天后（第 ${r.step + 1} / ${r.rungs} 轮）`;
     view.innerHTML = `<div><a class="link small" href="#/graph">← 知识图谱</a></div>
       <div class="node-head"><span class="kicker">${esc(n.topic)} · ${esc(n.level || '')}${n.focus ? ' · 你现在的重点' : ''}</span><h1 class="h1">${esc(n.title)}</h1>
-        <div class="row"><span class="node-chip st st-${n.status}" id="nodeStatus">${esc(n.label)}</span>${n.practice.length ? `<button class="btn small" id="toPractice">${P ? `做 ${n.practice.length} 道题 ↓` : `做 ${n.practice.length} 题验证 ↓`}</button>` : ''}</div><div class="tiny muted">${stats}</div><div class="tiny muted" id="nodeProof">${esc(proofText(n.status, n.proof, n.state))}</div><div class="tiny muted" id="nodeReview">${esc(reviewText(n.review))}</div></div>
+        <div class="row"><span class="node-chip st st-${n.status}" id="nodeStatus">${esc(n.label)}</span>${P && toProve(n.state) ? `<a class="btn small" href="#/mix/node/${encodeURIComponent(n.id)}">不看讲解，混着练一轮</a>` : n.practice.length ? `<button class="btn small" id="toPractice">${P ? `做 ${n.practice.length} 道题 ↓` : `做 ${n.practice.length} 题验证 ↓`}</button>` : ''}</div><div class="tiny muted">${stats}</div><div class="tiny muted" id="nodeProof">${esc(proofText(n.status, n.proof, n.state))}</div><div class="tiny muted" id="nodeReview">${esc(reviewText(n.review))}</div></div>
       <div class="lesson section stack-s">${aiMark('讲解和练习题由 AI 辅助编写')}
         <p class="goal" data-zh>${esc(pg ? pg.goal : n.lesson)}</p>
         ${pg ? `<ol class="steps-list" data-zh>${pg.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : (n.example ? `<div class="text small">${esc(n.example)}</div>` : '')}

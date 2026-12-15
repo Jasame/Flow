@@ -119,7 +119,7 @@ def _practice(c, uid, now):
     v = ab.get('vocab') or {}
     if v.get('size'):
         out['vocab'] = (vocab_index(v['size']), 5)
-    states = nx.graph_states(c, uid)
+    states = nx.proved_states(c, uid, False)[0]  # an estimate by the old rule: switching over moves no number (G1-rules §6.5)
     checked = [n for n, s in states.items() if s['evidence']]
     if len(checked) >= 4:
         acc = {}
@@ -223,7 +223,7 @@ def radar(c, uid, now=None):
         prev = (before or {}).get('scores', {}).get(k) if before else None
         dims.append({'id': k, 'label': label, 'index': v['index'], 'level': level_of(v['index']), 'goal': g[k], 'score': _score(v['index'], g[k]),
                      'prev_score': _score(prev, g[k]) if prev is not None else None, 'confidence': v['confidence'], 'source': v['source'],
-                     'assessed': v['assessed'], 'due': not v['assessed'] or v['assessed'] < now - retest_days() * DAY,
+                     'assessed': v['assessed'], 'due': not v['assessed'] or test_again(v['assessed'], now),
                      'tip': TIPS[k][0], 'href': TIPS[k][1]})
         if nx.phase1():
             dims[-1]['change'] = change(c, uid, k, dims[-1]['score'], dims[-1]['prev_score'])
@@ -239,19 +239,19 @@ def _on():
     return __import__('event_service').on()
 
 
-def retest_days():
-    """Days after which a skill is due to be measured again, everywhere alike: the radar, its dot in the tab bar, today's
-    plan. By the new rule what a range says too (G1-rules §6.3 3: 该再测了)."""
-    return FRESH if _on() else RETEST
+def test_again(at, now):
+    """Is a test of then due to be taken again, everywhere alike: the radar, its dot in the tab bar, today's plan. By the new
+    rule as a range says it (skill_range; G1-rules §6.3 3: 该再测了), in whole days."""
+    return (now - at) // DAY > FRESH if _on() else at < now - RETEST * DAY
 
 
 def retest_due(c, uid, now=None):
-    """底栏「能力」's dot (B9, 2026-11-26): the skills measured before and due again (more than retest_days() ago). One never
+    """底栏「能力」's dot (B9, 2026-11-26): the skills measured before and due again (test_again). One never
     measured is not counted (the radar page says 去测 by it), nor anything before the radar's goals are set."""
     now = now or time.time()
     if not c.execute('SELECT 1 FROM next_goals WHERE user_id=?', (uid,)).fetchone():
         return 0
-    return sum(1 for _, at, _ in _assessed(c, uid, now).values() if at < now - retest_days() * DAY)
+    return sum(1 for _, at, _ in _assessed(c, uid, now).values() if test_again(at, now))
 
 
 def due_today(c, uid, now=None):
@@ -260,7 +260,7 @@ def due_today(c, uid, now=None):
     if not c.execute('SELECT 1 FROM next_goals WHERE user_id=?', (uid,)).fetchone():
         return None
     test = _assessed(c, uid, now)
-    stale = [k for k, _ in DIMS if k not in test or test[k][1] < now - retest_days() * DAY]
+    stale = [k for k, _ in DIMS if k not in test or test_again(test[k][1], now)]
     return stale or None
 
 
@@ -287,6 +287,11 @@ def focus_prune(c, now=None):
     n = c.execute('DELETE FROM next_focus_day WHERE day<?', (nx._day((now or time.time()) - FOCUS_DAYS * DAY),)).rowcount
     c.commit()
     return n
+
+
+def behind(c, uid, skill, now=None):
+    """Has a test put this skill below its goal? Only then may the plan call it a weak spot (G1-rules §6.5 4)."""
+    return goal_status(ranges(c, uid, now)[skill], goals(c, uid)[0][skill]) in ('not_yet', 'maybe')
 
 
 def todays_focus(c, uid, now=None):

@@ -511,7 +511,8 @@ def _interleave(items, rnd):
 def mix_nodes(c, uid, now=None):
     """The points today's mixed review is made of: those that keep coming back in what the learner writes and says
     (progress_service.recurring, 周报's 还要接着练: 明天的语法复习先练它; only when the records may pick, 按我的学习记录推荐),
-    then flagged ones, then those whose re-check has come, then those passed by the old rule only (再确认: G1-rules §6.2)."""
+    then flagged ones, then those whose re-check has come, then those passed by the old rule only (再确认: G1-rules §6.2, §6.5 3),
+    but not the ones that have to wait for tomorrow."""
     import next_service as nx
     if not uid:
         return []
@@ -520,7 +521,12 @@ def mix_nodes(c, uid, now=None):
         if nx.follows_records(nx.profile(c, uid)) else []
     watch = [n for n, s in states.items() if s['status'] == 'watch' and n not in first]
     out = first + watch + [n for n in due(c, uid, now) if n not in watch and n not in first]
-    return out + [n for n, s in states.items() if s.get('state', {}).get('recheck') and n not in out]
+    return out + [n for n, s in states.items() if s.get('state', {}).get('recheck') and n not in out and not _waits(s['state'])]
+
+
+def _waits(s):
+    """Right on one's own today, and the next level asks for a later day: nothing more to show today (G1-rules §6.5 3)."""
+    return bool(s['proof']) and s['proof']['kind'] == 'new_next_day' and not s['proof']['ready']
 
 
 def _others(node, meta, rnd):
@@ -568,7 +574,8 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
         if node:
             nodes = [node] if node in meta else []
         else:
-            nodes = [n for n, s in point_states(c, uid)[0].items() if s[{'firm': 'watch', 'recheck': 'recheck'}[only]]] if only in ('firm', 'recheck') else []
+            states = point_states(c, uid)[0] if only in ('firm', 'recheck') else {}
+            nodes = sorted((n for n, s in states.items() if s[{'firm': 'watch', 'recheck': 'recheck'}[only]]), key=lambda n: _waits(states[n]))
             left, nodes = max(0, len(nodes) - 4), nodes[:4]
         if node and not nodes or only and only not in ('firm', 'recheck'):
             return {'error': '知识点不存在'}, 404
@@ -661,6 +668,20 @@ def _contrast(c):
     return {r['id'] for r in c.execute('SELECT id FROM questions WHERE contrast=1')}
 
 
+def _old_solid(n, rows, switch):
+    import next_service as nx, event_service as ev
+    old = ev.summarize(n, [r for r in rows if switch is None or r['created'] < switch])
+    return old['distinct'] >= nx.SOLID_DISTINCT and bool(old['delayed'] or old['transfer']) and old['state'] != '需要巩固'
+
+
+def passed_before(c, uid):
+    """The points that were 做题已验证 by the old rule, from the answers before the switch (event_service.switched_at)."""
+    rows, switch = {}, __import__('event_service').switched_at(c)
+    for r in c.execute('SELECT * FROM learning_events WHERE user_id=? AND created<? ORDER BY created, id', (uid, switch or time.time() + 1)):
+        rows.setdefault(r['node'], []).append(dict(r))
+    return {n for n, mine in rows.items() if _old_solid(n, mine, switch)}
+
+
 def point_states(c, uid, now=None, graph=None):
     """({point: state}, summary) by G1-rules §6.2 and §6.4: evidence_rules.state with proof in it (what the next level
     takes), and how many points stand where: by adds up to total; old_mastered is what 做题已验证 counted by the old rule,
@@ -695,8 +716,7 @@ def point_states(c, uid, now=None, graph=None):
         mine, reveals = rows.get(n, []), shown.get(n, [])
         lad = ER.ladder(mine, now, met=bool(g['met'] or g['used'] or n in given), reveals=reveals,
                         contrast=any(int(q) in contrast for q in of.get(n, ())))
-        old = ev.summarize(n, [r for r in mine if switch is None or r['created'] < switch])
-        old_solid = old['distinct'] >= nx.SOLID_DISTINCT and bool(old['delayed'] or old['transfer']) and old['state'] != '需要巩固'
+        old_solid = _old_solid(n, mine, switch)
         left = sum(1 for q in of.get(n, ()) if q not in done)
         last = max([r['created'] for r in mine] + reveals, default=None)
         out[n] = {**ER.state(lad, g['flags'], g['clean'], old_solid, left), 'proof': ER.proof(lad, left, last is None or ER.later_day(last, now))}

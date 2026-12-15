@@ -547,7 +547,8 @@ def grammar_next(c, uid, p):
     for status, why in (('watch', 'watch'), ('used', 'check'), ('met', 'check'), ('tried', 'check'), ('untouched', 'check')):
         hit = next((n for n in points if states[n]['status'] == status), None)
         if hit:
-            return {'id': hit, 'title': meta[hit]['title'], 'why': why}
+            own = __import__('event_service').on() and states[hit]['state']['key'] not in ('untouched', 'met')  # 内测版: past its lesson, a mixed round
+            return {'id': hit, 'title': meta[hit]['title'], 'why': why, **({'mix': True} if own else {})}
     return {'all_solid': True, 'count': len(points)}
 
 

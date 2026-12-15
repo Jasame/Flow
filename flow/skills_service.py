@@ -184,7 +184,8 @@ def ability(c, uid, now=None):
     states = nx.graph_states(c, uid)
     touched = [s for s in states.values() if s['status'] != 'untouched']
     good = sum(1 for s in states.values() if s['status'] in ('solid', 'tried', 'used'))
-    watch = sum(1 for s in states.values() if s['status'] == 'watch')
+    # by the new rule one miss is 读到过, no more: it counts as not right here all the same
+    watch = sum(1 for s in states.values() if s['status'] == 'watch' or s['status'] == 'met' and s['evidence'] and __import__('event_service').on())
     # Judged on the points the learner has actually written with: how many came out right rather than flagged.
     shown = good + watch
     ratio = good / max(1, shown)
@@ -652,7 +653,9 @@ def daily_path(c, uid, home, now=None):
         if had:  # already on the list (the output step, 语法复习 …): that one is the weak spot
             step, mins = {k: v for k, v in had.items() if not k.startswith('_') and k != 'minutes'}, had['minutes'] or mins
             steps.remove(had)
-        add({**step, 'title': '弱项：' + step['title'], 'weak': focus}, mins, ('output',), 2.5, must=True)
+        # by the new rule only a test says a skill is behind; chosen by practice alone, it is just more practice
+        said = '弱项：' if not __import__('event_service').on() or __import__('ability_radar').behind(c, uid, focus, now) else '加练：'
+        add({**step, 'title': said + step['title'], 'weak': focus}, mins, ('output',), 2.5, must=True)
     if back:  # the day back: words, 复听 when it fits, a text; output, grammar and the rest from tomorrow
         steps = [s for s in steps if s['key'] in BACK_KEEP]
     # Packing: part by part in rank order, a step is 必做 if its part has its minutes left (a minute over is fine).

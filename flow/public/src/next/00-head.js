@@ -320,7 +320,7 @@
   function enter(el) { if (!el) return; el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   const ST_LABEL1 = { untouched: '还没接触', met: '读到过', used: '用出来过', watch: '需要留意', tried: '做对过', solid: '做题已验证' };  // next_service.STATUS_LABEL
   // the same dots by the new rule (next_service.proved_states; 内测版): what each colour means
-  const ST_LABEL2 = { untouched: '还没试过', met: '读到过', watch: '需要巩固', tried: '做对过', solid: '已掌握' };
+  const ST_LABEL2 = { untouched: '还没试过', met: '读到过', used: '用出来过', watch: '需要巩固', tried: '做对过', solid: '已掌握' };
   function nodeChip(n) { const st = n.status || 'untouched', ST_LABEL = phase1On() ? ST_LABEL2 : ST_LABEL1; return `<a class="node-chip st st-${esc(st)}" href="#/graph/${encodeURIComponent(n.id || n.node)}" title="${esc(ST_LABEL[st] || '')}" aria-label="${esc(n.title)}，${esc(ST_LABEL[st] || '')}">${esc(n.title)}</a>`; }
   // Input: coarse pointer = finger. Hover-only affordances and keyboard hints are adjusted for it.
   const TOUCH = matchMedia('(pointer: coarse)').matches;
