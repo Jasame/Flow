@@ -52,6 +52,7 @@
     const said = words.due && words.new ? `复习单词，${words.due} 个到期，${words.new} 个新词` : words.due ? '' : `复习单词，今天还有 ${words.new} 个新词`;
     const col = side => (side === 'left' ? reviewGroup(st) + walkGroup() : ieltsGroup()) + PRACTICE.filter(g => g[1] === side)
       .map(([name, , items]) => practiceGroup(name, items.map(x => x[4] === 'due' ? practiceRow(x, due, '', said, wordsNow) : practiceRow(x, 0)).join('') + (name === '说和写' ? reciteRow() + followRow() : ''))).join('');
+    const open = !!view.querySelector('details.pc-fold[open]');  // drawn again (fresher data): 全部练习 stays as the learner left it
     view.innerHTML = `<h1 class="h1">练习</h1>
       <div id="pSuggest">${practiceTip(null, words)}</div>
       <div class="pc-cols"><div class="pc-col">${col('left')}</div><div class="pc-col">${col('right')}</div></div>
@@ -65,7 +66,7 @@
       // x[4]: the row's second line on a tablet (practiceRow's state: a phone's rows stay names only)
       const three = [['#/easy', '轻松读', '', 'read', '读比你低一级的短文，练速度、攒阅读量'], ['#/walk', '随身听', '', 'phones', '戴上耳机听一节，锁屏也接着放'],
         ['#/speak', '口语路线', '', 'chat', '12 个生活和校园情景，和 AI 对话']].map(x => practiceRow(x, 0, '', '', x[4])).join('');
-      const fold = document.createElement('details'); fold.className = 'pc-fold';
+      const fold = document.createElement('details'); fold.className = 'pc-fold'; fold.open = open;
       fold.innerHTML = `<summary>${zhEn(`全部练习 ${n} 项`, `All practice (${n})`)}</summary>`; cols.parentNode.insertBefore(fold, cols); fold.appendChild(cols);
       fold.insertAdjacentHTML('beforebegin', `<section class="pc-card" aria-label="${zhEn('先从这几样开始', 'Start with these')}"><h2 class="pc-h">${zhEn('先从这几样开始', 'Start with these')}</h2>${three}</section>`);
     }
