@@ -195,7 +195,7 @@ const lost = said.filter(s => han.test(enText(s)));
 Object.keys(enTable.all).filter(k => k.includes('{n}') && !k.includes('{x}') && enText(k.replace(/\\{n\\}/g, '7')) === k.replace(/\\{n\\}/g, '7')).forEach(k => lost.push(k));
 console.log(JSON.stringify(lost));
 """
-        out = subprocess.run(['node', '-e', code], capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        out = subprocess.run(['node', '-'], input=code, capture_output=True, text=True, encoding='utf-8', check=True).stdout
         self.assertEqual(json.loads(out), [])
 
     def test_a_mark_left_after_bold_turns_english_and_a_learners_own_marks_do_not(self):
@@ -207,7 +207,7 @@ const ZH_CHAR = /[\\u3400-\\u9fff]/, EN_SET = new WeakMap(), enSkip = () => fals
 const said = (v, before) => { const n = { nodeValue: v, previousSibling: before && { nodeName: before } }; enTextNode(n); return n.nodeValue; };
 console.log(JSON.stringify([said('」', 'B'), said('）', 'B'), said('）', 'SPAN'), said('（'), said('」')]));
 """
-        out = subprocess.run(['node', '-e', code], capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        out = subprocess.run(['node', '-'], input=code, capture_output=True, text=True, encoding='utf-8', check=True).stdout
         self.assertEqual(json.loads(out), ['”', ')', '）', '（', '」'])
 
     def test_the_front_end_tells_the_server_its_language(self):
