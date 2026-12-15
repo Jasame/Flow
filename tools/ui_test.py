@@ -3449,6 +3449,40 @@ def recite_check(browser):
     ctx.close()
 
 
+def mix_point_check(browser):
+    """The mixed round from a grammar point (40-graph.js, 43-mix.js; the 内测版 only), one phone: off, the point's page has
+    no way to it; on, the button opens six questions on four points, the page never names the point before an answer, and
+    the end lists the four; 巩固 and 再确认 ask for their own points and say so when there are none."""
+    dev, title, asked = 'mix-point', '完成时与时间线索', []
+    ctx = browser.new_context(**LS_SIZES['phone'][1], locale='zh-CN', service_workers='block', bypass_csp=True)
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][LS_SIZES['phone'][0]]['token'], 'url': BASE}])
+    pg = ctx.new_page(); errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.on('request', lambda r: asked.append(r.url.split('/api/next/')[1]) if '/api/next/mix' in r.url else None)
+    link = '#view a[href="#/mix/node/tense-perfect"]'
+    pg.goto(BASE + '/#/graph/tense-perfect', wait_until='networkidle'); pg.wait_for_selector('#practice', timeout=10000)
+    off = (pg.query_selector(link) is None, '随机抽' in pg.evaluate("document.querySelector('#again').textContent"))
+    ctx.add_cookies([PHASE1_COOKIE]); pg.reload(wait_until='networkidle'); pg.wait_for_selector(link, timeout=10000)
+    check(dev, '混着练一轮: on a point\'s page on the 内测版 only, where 再来一组 is not said to be random',
+          off == (True, True) and '随机抽' not in pg.evaluate("document.querySelector('#again').textContent"), off)
+    pg.click(link); pg.wait_for_selector('#mixQ .ans', timeout=8000)
+    before = pg.inner_text('#view'); n = 0
+    while n < 9 and pg.query_selector('#mixQ .ans'):
+        pg.click('#mixQ .ans >> nth=0'); pg.wait_for_selector('#mixNext', timeout=5000); pg.click('#mixNext'); pg.wait_for_timeout(250); n += 1
+    pg.wait_for_selector('.mix-done', timeout=5000)
+    rows = pg.evaluate("[...document.querySelectorAll('.mix-done .nrow b')].map(b => b.textContent)")
+    check(dev, '混着练一轮: six questions on four points, the point not named before an answer, all four at the end',
+          (n, len(rows), title in rows, title in before, '6 道题，4 个点' in before) == (6, 4, True, False, True), (n, rows, before[:80]))
+    pg.route('**/api/next/mix?set=*', lambda route: route.fulfill(json={'items': [], 'kind': route.request.url.split('set=')[1], 'nodes': [], 'left': 0, 'note': None}))
+    said = []
+    for kind in ('firm', 'recheck'):
+        pg.goto(BASE + '/#/mix/' + kind); pg.wait_for_selector('#view a[href="#/radar"]', timeout=8000); said.append(pg.inner_text('#view h1'))
+    check(dev, '巩固, 再确认: each asks for its own points, and with none left says so',
+          said == ['现在没有要巩固的点', '现在没有要确认的点'] and asked == ['mix?node=tense-perfect', 'mix?set=firm', 'mix?set=recheck'], (said, asked))
+    check(dev, 'no script errors', not errors, errors[:3])
+    ctx.close()
+
+
 def walk_check(browser):
     """随身听's player (27-walk.js) with a made-up lesson: the lesson's two calls are answered here (a silent file), the
     听过 report goes to the server. One phone only (the group's time)."""
@@ -10789,11 +10823,12 @@ def main():
             except Exception:
                 print(traceback.format_exc())
                 check('swipe', 'run finished', False, traceback.format_exc()[-600:])
-        if not ONLY or 'recite' in ONLY:  # 背稿: its own group (UI share 2)
+        if not ONLY or 'recite' in ONLY:  # 背稿 and a point's mixed round: their own group (UI share 2)
             try:
                 browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
                 try:
                     recite_check(browser)
+                    mix_point_check(browser)
                 finally:
                     browser.close()
             except Exception:

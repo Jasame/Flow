@@ -2,13 +2,21 @@
   // Questions on different points mixed together make the learner decide which rule applies first: that decision is
   // what real use asks for, and it is what one-point-at-a-time practice never trains.
   async function mixView(kind, arg) {
-    const q = kind === 'pair' ? '?pair=' + encodeURIComponent(arg) : kind === 'topic' ? '?topic=' + encodeURIComponent(arg) : kind === 'exam' ? '?exam=' + encodeURIComponent(arg) : kind === 'more' ? '?n=4' : guestQuery(true);  // more: 4 questions once 今日's plan is done (r28)
+    const q = kind === 'pair' ? '?pair=' + encodeURIComponent(arg) : kind === 'topic' ? '?topic=' + encodeURIComponent(arg) : kind === 'exam' ? '?exam=' + encodeURIComponent(arg) : kind === 'more' ? '?n=4' : kind === 'node' ? '?node=' + encodeURIComponent(arg) : kind === 'firm' || kind === 'recheck' ? '?set=' + kind : guestQuery(true);  // more: 4 questions once 今日's plan is done (r28)
     const m = await api('/api/next/mix' + q);
-    const TITLE = { due: '今天的语法复习', practice: '语法混合练习', pair: '辨析练习', topic: '这一类混着练', exam: '考点语法' };
+    const TITLE = { due: '今天的语法复习', practice: '语法混合练习', pair: '辨析练习', topic: '这一类混着练', exam: '考点语法', point: '混合练习', firm: '巩固练习', recheck: '再确认一下' };
     const intro = m.kind === 'due' ? `${m.nodes.length} 个点混在一起出题：先想清楚这题考的是哪条规则，再选。${m.left ? `还有 ${m.left} 个点明天接着练。` : ''}`
       : m.kind === 'pair' ? '两个容易混的点交替出题，做的时候先判断是哪一个。'
       : m.kind === 'practice' ? '今天没有到期要复习的点。先混着练几个你这个级别的，做对的会点亮。'
+      : m.kind === 'point' ? '几个点混在一起出题，题上不说考的是哪个。先想清楚用哪条规则，再选。'  // its name is in the answer's feedback only
+      : m.kind === 'firm' ? '要巩固的点混在一起出题，没做过的题先出。'
+      : m.kind === 'recheck' ? '以前验证过的点，再用没做过的题确认一下。'
       : m.kind === 'exam' ? '这个考试常考的语法点混在一起出题，要你标出来的和到期该复习的排在前面。' : '这一类里的每个点各出一题。';
+    if (!m.items.length && (m.kind === 'firm' || m.kind === 'recheck')) {  // done since the page that led here was drawn
+      view.innerHTML = `<div class="stack mix"><div><span class="kicker">${esc(TITLE[m.kind])}</span><h1 class="h1">${m.kind === 'firm' ? '现在没有要巩固的点' : '现在没有要确认的点'}</h1></div>
+        <div class="row"><a class="btn primary" href="#/radar">回到能力</a><a class="btn" href="#/graph">语法地图</a></div></div>`;
+      return;
+    }
     const items = m.items, before = Object.fromEntries(m.nodes.map(n => [n.id, n.status])), after = {}, per = {};
     let i = 0, right = 0, streak = 0;
     view.innerHTML = `<div class="stack mix"><div><span class="kicker">${esc(TITLE[m.kind])}</span><h1 class="h1">${m.kind === 'pair' ? esc(m.nodes.map(n => zhEn(n.title, enText(n.title))).join(zhEn(' vs ', ' vs. '))) : `${items.length} 道题，${m.nodes.length} 个点`}</h1>

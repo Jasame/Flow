@@ -1281,9 +1281,10 @@ def node_level(nid):
     return next((lv for lv in ('A2', 'B1', 'B2', 'C1') if nid in LEVEL_NODES.get(lv, ())), 'B2')
 
 
-def practice(c, nid, limit=4):
-    """A round of verification questions on a point: drawn at random from its ten, options shuffled, no answers."""
-    return GB.draw(c, nid, limit)
+def practice(c, nid, limit=4, uid=None):
+    """A round of verification questions on a point: drawn at random from its ten, options shuffled, no answers. uid: the
+    内测版 leaves half of them new for the rounds that have no lesson above them."""
+    return GB.draw(c, nid, limit, uid=uid, keep=True)
 
 
 def node_answer(c, uid, data):
@@ -1363,7 +1364,7 @@ def node(c, uid, nid, level=None):
     l1 = GL.L1.get(nid)
     related = {'confusable': [{'id': o, 'title': meta[o]['title'], 'how': how, 'status': states_all[o]['status']} for o, how in GL.confusable(nid) if o in meta],
                'together': [{'id': o, 'title': meta[o]['title'], 'materials': k, 'status': states_all[o]['status']} for o, k in together(c, nid) if o in meta]}
-    drill = practice(c, nid)
+    drill = practice(c, nid, uid=uid)
     __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
@@ -2835,7 +2836,7 @@ def get(c, uid, path, q):
     if path == '/api/next/mix':
         n = one('n')
         return GB.mix(c, uid, pair=one('pair') or None, topic=one('topic') or None, level=one('level') or None, exam=one('exam') or None,
-                      most=int(n) if n.isdigit() else None)
+                      most=int(n) if n.isdigit() else None, node=one('node') or None, only=one('set') or None)
     if path == '/api/next/exam':
         return __import__('exam_service').overview(c, uid)
     if path == '/api/next/exam/type':

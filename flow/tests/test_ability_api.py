@@ -1,6 +1,6 @@
 """能力页新版's data (G1-rules §6.4): GET /api/next/radar?v=2, and the new state of a grammar point in the graph, on its
 page and after an answer. The 内测版 only, and only for a page that asks; the rules themselves are in test_ability_rules."""
-import json, os, sys, tempfile, time, unittest
+import itertools, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -152,7 +152,7 @@ class RadarTests(Db):
         self.record('reading', {'A2': (3, 4), 'B1': (1, 4)}, NOW + 1)
         for n in (0, 1):
             self.answer(n, right=False, at=NOW + 9 + n)
-        self.assertEqual(self.radar()['next'], [{'kind': 'firm', 'dim': 'grammar', 'count': 1, 'href': '#/mix'}, {'kind': 'practice', 'dim': 'reading', 'count': None, 'href': '#/easy'}])
+        self.assertEqual(self.radar()['next'], [{'kind': 'firm', 'dim': 'grammar', 'count': 1, 'href': '#/mix/firm'}, {'kind': 'practice', 'dim': 'reading', 'count': None, 'href': '#/easy'}])
 
 
 class PointTests(Db):
@@ -178,7 +178,7 @@ class PointTests(Db):
                          [('independent', 'later_day', False, False, 1), ('tried', 'later_day', True, False, 2)])
 
     def test_the_lesson_opened_that_day_makes_it_no_later_day(self):
-        for way in ('node', 'mix', 'read', 'given'):
+        for way in ('node', 'mix', 'exam', 'read', 'given'):
             with self.subTest(way):
                 for t in ('learning_events', 'item_ledger', 'item_exposures'):
                     self.c.execute(f'DELETE FROM {t}')
@@ -193,6 +193,8 @@ class PointTests(Db):
                     import graph_links as GL
                     other = next(b if a == P else a for a, b, _ in GL.CONFUSABLE if P in (a, b))
                     self.get('mix', pair=f'{P},{other}')
+                elif way == 'exam':  # the answer to another of its questions, shown on an exam's result page (Q1)
+                    ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(self.questions()[9][0])], NOW + DAY); self.c.commit()
                 elif way == 'given':  # given in a round and left there
                     ev.issue(self.c, self.uid, 'mix', [GB.keys(self.questions()[9][0])])
                 else:  # reading a text that has it is not touching the rule
@@ -205,23 +207,24 @@ class PointTests(Db):
         for n in range(3):
             self.answer(n, at=NOW + n, support=['explain'])
         self.assertEqual((self.state()['key'], self.state()['proof']['need']), ('tried', 3))
-        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(self.questions()[k][0]) for k in (3, 4, 5)], NOW + 9)
+        of = len(self.questions())
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q, _ in self.questions()[3:of - 4]], NOW + 9)
         for n in range(3, 6):
             self.answer(n, at=NOW + 10 + n)
         self.assertEqual(self.state()['key'], 'tried')
-        self.assertEqual(self.state()['proof'], {'to': 'independent', 'kind': 'beat_chance', 'need': 3})  # four of the ten are left
-        for n in (6, 7):
+        self.assertEqual(self.state()['proof'], {'to': 'independent', 'kind': 'beat_chance', 'need': 3})  # four of its questions are left
+        for n in (of - 4, of - 3):
             self.answer(n, False, at=NOW + 30 + n)
         self.assertEqual(self.state()['proof']['kind'], 'no_new')
 
     def test_new_questions_are_the_published_ones_whose_answer_was_not_seen(self):
-        eight = [q for q, _ in self.questions()[:8]]
-        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in eight], NOW); self.c.commit()
+        most = [q for q, _ in self.questions()[:-2]]
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in most], NOW); self.c.commit()
         self.assertEqual(self.state()['proof']['kind'], 'no_new')  # two left, and it takes three
         for t in ('item_ledger', 'item_exposures'):
             self.c.execute(f'DELETE FROM {t}')
         self.assertEqual(self.state()['proof']['kind'], 'beat_chance')
-        self.c.executemany("UPDATE questions SET status='retired' WHERE id=?", [(q,) for q in eight]); self.c.commit()
+        self.c.executemany("UPDATE questions SET status='retired' WHERE id=?", [(q,) for q in most]); self.c.commit()
         self.assertEqual(self.state()['proof']['kind'], 'no_new')
 
     def test_the_route_says_the_same_as_the_topics(self):
@@ -261,7 +264,7 @@ class PointTests(Db):
         self.assertEqual(old(), (None, False, []))
 
     def test_questions_done_stay_done_after_the_records_are_deleted(self):
-        for n in range(10):
+        for n in range(len(self.questions())):
             self.answer(n, right=n % 2 == 0, at=NOW + n)
         self.assertEqual(self.state()['proof']['kind'], 'no_new')
         self.assertEqual(hs.delete_all(self.c, self.uid, {'mistakes': False})[1], 200)
@@ -277,7 +280,7 @@ class PointTests(Db):
         self.assertEqual((s['key'], s['notes'], s['recheck'], s['mastered']), ('tried', ['old_solid'], True, False))
         r = self.radar()
         self.assertEqual((r['grammar']['old_mastered'], r['grammar']['recheck'], r['grammar']['mastered']), (1, 1, 0))
-        self.assertEqual(r['next'][1], {'kind': 'recheck', 'dim': 'grammar', 'count': 1, 'href': '#/mix'})
+        self.assertEqual(r['next'][1], {'kind': 'recheck', 'dim': 'grammar', 'count': 1, 'href': '#/mix/recheck'})
         self.assertFalse(self.answer(0)['state']['key'] == 'independent')
         for n in range(3, 6):
             self.answer(n, at=NOW + n)
@@ -307,6 +310,197 @@ class PointTests(Db):
         for n in range(3):
             self.answer(n, at=NOW + n)
         self.assertEqual((self.state()['key'], self.get('graph', uid=2)['points']['by']['independent']), ('untouched', 1))
+
+
+class RoundTests(Db):
+    """Where a point can be proved (G1-rules §6.2 题不够用): its page has the lesson above and keeps half its questions back;
+    a round from the point, and what 能力 sends people to, has none and asks other points too."""
+
+    def ids(self, node=P):
+        return [q for q, _ in self.questions(node)]
+
+    def had(self, qs):
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in qs], self.clock.return_value - 1); self.c.commit()
+
+    def mark(self, qs):
+        if not any(r['name'] == 'contrast' for r in self.c.execute('PRAGMA table_info(questions)')):
+            self.c.execute('ALTER TABLE questions ADD COLUMN contrast INTEGER')
+        self.c.execute('UPDATE questions SET contrast=0 WHERE node=?', (P,))
+        self.c.executemany('UPDATE questions SET contrast=1 WHERE id=?', [(q,) for q in qs]); self.c.commit()
+
+    def drawn(self, k=4, times=12, **how):
+        return [[x['id'] for x in GB.draw(self.c, P, k, uid=self.uid, **how)] for _ in range(times)]
+
+    def test_new_questions_first_then_the_others(self):
+        ids = self.ids(); self.had(ids[:-2])
+        for got in self.drawn():
+            self.assertEqual((len(set(got)), set(ids[-2:]) <= set(got)), (4, True))
+        self.assertGreater(len({tuple(x) for x in self.drawn()}), 1)  # in no fixed order
+        self.had(ids)
+        self.assertEqual([len(set(x)) for x in self.drawn()], [4] * 12)  # none new: old ones rather than none
+        self.assertGreater(len({q for x in self.drawn() for q in x}), 4)  # and not the same four every time
+
+    def test_only_the_learners_own_and_only_on_the_beta(self):
+        self.had(self.ids()[:-4])
+        left = set(self.ids()[-4:])
+        self.assertEqual({frozenset(x) for x in self.drawn()}, {frozenset(left)})
+        for uid, beta in ((None, True), (self.uid, False)):
+            self.beta.return_value = beta
+            self.assertTrue(any(set(x['id'] for x in GB.draw(self.c, P, 4, uid=uid)) != left for _ in range(12)), (uid, beta))
+
+    def test_a_points_page_never_uses_up_more_than_half(self):
+        for day in range(8):
+            self.clock.return_value = NOW + day * DAY
+            page = self.get('node', id=P)['practice']
+            self.assertEqual(len({x['id'] for x in page}), 4)
+            for x in page:
+                nx.node_answer(self.c, self.uid, {'question': x['id'], 'choice': dict(self.questions())[x['id']], 'assisted': False})
+        self.assertEqual(len(GB.seen(self.c, self.uid)), len(self.ids()) // 2)
+        self.assertEqual(self.state()['proof']['kind'], 'beat_chance')  # there is a way on, where no lesson is above the questions
+        new = [q for q in self.ids() if str(q) not in GB.seen(self.c, self.uid)]
+        self.had(new[:2])  # elsewhere too many are gone already: the page takes no new one
+        self.assertFalse(set(new[2:]) & {q for x in self.drawn(keep=True) for q in x})
+
+    def test_a_pairs_note_is_help_so_it_leaves_half_too(self):
+        pair = P + ',tense-past'
+        for _ in range(6):
+            r = self.get('mix', pair=pair)
+            self.assertTrue(r['note'])
+            self.had([x['id'] for x in r['items']])
+        self.assertEqual([len(set(map(str, self.ids(n))) - GB.seen(self.c, self.uid)) for n in pair.split(',')], [len(self.ids(n)) // 2 for n in pair.split(',')])
+
+    def test_contrast_questions_are_asked_and_half_of_them_kept(self):
+        ids = self.ids(); self.mark(ids[:4])
+        two = [len(set(x) & set(ids[:4])) for x in self.drawn(k=2, times=60)]
+        self.assertEqual(set(two), {1, 2})  # always one, and no more than chance brings
+        self.assertEqual({len(set(x) & set(ids[:4])) for x in self.drawn(k=1, times=60)}, {0, 1})  # a single question: no rule
+        for _ in range(8):  # however often the page is opened and done
+            self.had(self.drawn(keep=True, times=1)[0])
+        self.assertEqual((len(set(map(str, ids[:4])) - GB.seen(self.c, self.uid)), len(set(map(str, ids[4:])) - GB.seen(self.c, self.uid))), (2, (len(ids) - 4) // 2))
+
+    def test_a_mistakes_other_questions_take_turns_and_never_use_up_the_new(self):
+        """G1's walks: one mistake reviewed eight times, the point named above each, had left one new question of nine; with
+        old ones only, twelve reviews all asked the same one."""
+        ids = self.ids(); missed, asked = ids[0], []
+        pick = lambda k: GB.variant(self.c, P, missed, k, self.uid)['id']
+        self.mark(ids[1:3]); self.had([missed])
+        for k in range(12):
+            q = pick(k); self.had([q]); asked.append(q)
+            self.assertEqual(pick(k), q)  # loaded again after the answer: the same one
+        self.assertEqual((asked, set(asked) & {missed, *ids[1:3]}), (asked[:3] * 4, set()))  # three in turn, not the one missed nor a contrast one
+        self.assertEqual((len(set(asked)), len(set(map(str, ids)) - GB.seen(self.c, self.uid))), (3, len(ids) - 4))
+        self.had(ids[6:8])
+        self.assertEqual(sorted({pick(k) for k in range(10)}), sorted({*asked, *ids[6:8]}))  # enough old ones: those, and no new one
+        self.c.execute('DELETE FROM item_ledger'); self.had([missed, ids[8]])
+        self.assertEqual(len({pick(k) for k in range(9)}), 3)  # one old one: two new ones join it
+        self.c.executemany("UPDATE questions SET status='draft' WHERE id=?", [(q,) for q in ids[3:8] + ids[9:]]); self.c.commit()
+        self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # four left to the point, two of them new: those stay
+        self.c.execute('DELETE FROM item_ledger'); self.had([missed])
+        self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # nothing old at all, two of four stay: no contrast one
+        self.c.execute("UPDATE questions SET status='draft' WHERE id IN (?,?)", ids[1:3]); self.c.commit()
+        self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # a point of two: something is asked all the same
+        self.c.execute("UPDATE questions SET status='published' WHERE node=?", (P,)); self.c.commit()
+        self.beta.return_value = False
+        self.assertEqual([GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(len(ids) - 1)], ids[1:])  # the 正式版: as it was
+
+    def test_the_exams_paper_takes_new_questions_first(self):
+        import exam_service as es, random
+        nodes = [n for n in nx.nodes_meta(self.c) if nx.node_level(n) == 'A2']
+        for n in nodes:
+            self.had(self.ids(n)[:-1])
+        new = lambda uid: [q['id'] == self.ids(q_node)[-1] for q in es._grammar(self.c, uid, random.Random(7), ('A2',), 8)
+                           for q_node in [self.c.execute('SELECT node FROM questions WHERE id=?', (q['id'],)).fetchone()[0]]]
+        self.assertEqual(new(self.uid), [True] * 8)
+        self.assertNotEqual(new(None), [True] * 8)  # nobody signed in: at random
+
+    def test_the_review_asks_for_the_learners_own(self):
+        import vocab_service as vs
+        ids = self.ids(); self.answer(0, False, **{'from': None}); self.had(ids[7:8])  # missed on the point's page: into 错题
+        self.clock.return_value = NOW + 2 * DAY
+        card = lambda: next(x for x in vs.queue(self.c, self.uid, part='other')['items'] if x.get('variant'))
+        asked = []
+        for n in range(6):  # six reviews, each missed, as the page does them
+            now = card(); q = now['variant']['id']; asked.append(q)
+            nx.node_answer(self.c, self.uid, {'question': q, 'choice': (dict(self.questions())[q] + 1) % 4, 'from': 'review', 'assisted': False})
+            self.assertEqual(card()['variant'], now['variant'])  # loaded again between the answer and the rating
+            self.clock.return_value += 1
+            vs.rate(self.c, self.uid, {'id': now['id'], 'rating': 'again'})
+            if n == 3:  # more done elsewhere before the next review: the turns shift, here right back to the one asked last
+                k = self.c.execute('SELECT reps FROM next_cards WHERE id=?', (now['id'],)).fetchone()[0]
+                self.had(next(e for m in (1, 2, 3) for e in itertools.combinations([i for i in ids[1:] if i not in asked], m)
+                              if sorted({*asked, *e})[k % len({*asked, *e})] == q))
+                self.assertEqual(GB.variant(self.c, P, ids[0], k, self.uid)['id'], q)
+            self.clock.return_value += 3 * DAY
+        self.assertEqual([a for a, b in zip(asked, asked[1:]) if a == b], [])
+        self.assertTrue(len(set(asked)) >= 3 and ids[7] in asked and ids[0] not in asked, asked)
+
+    def test_the_one_asked_last_is_not_asked_twice_running(self):
+        ids = self.ids(); self.had(ids[1:4])
+        turn = [GB.variant(self.c, P, ids[0], k, self.uid)['id'] for k in range(3)]
+        self.answer(ids.index(turn[2]), False, at=NOW - DAY); self.answer(ids.index(turn[1]), False, at=NOW)  # the last two reviews
+        for k in range(3):
+            q = GB.variant(self.c, P, ids[0], k, self.uid, NOW)['id']
+            self.assertEqual(q, turn[2] if k == 1 else turn[k])
+        self.assertEqual(GB.variant(self.c, P, ids[0], 1, self.uid, NOW - 1)['id'], turn[1])  # answered since the last review: this one's own
+        self.beta.return_value = False
+        self.assertEqual(GB.variant(self.c, P, ids[0], ids.index(turn[1]) - 1, self.uid, NOW)['id'], turn[1])  # the 正式版: in turn, as it was
+
+    def test_a_round_from_a_point_hides_it_among_others(self):
+        self.had(self.ids()[:-3])
+        self.assertEqual({b for b, _ in __import__('graph_links').confusable(P)}, {'tense-past', 'tense-present', 'tense-perfect-continuous'})
+        for _ in range(6):
+            r = self.get('mix', node=P)
+            by = [x['node'] for x in r['items']]
+            self.assertEqual((r['kind'], len(by), by.count(P), len(set(by)), r['note']), ('point', 6, 3, 4, None))
+            self.assertEqual({x['id'] for x in r['items'] if x['node'] == P}, set(self.ids()[-3:]))  # its three new ones
+            self.assertLess({'tense-past', 'tense-present'}, set(by))  # the ones easily taken for it, and not the B2 one
+            self.assertNotIn('tense-perfect-continuous', by)
+            self.assertEqual({x['id'] for x in r['nodes']}, set(by))
+        rows = {(r[0], r[1]) for r in self.c.execute("SELECT item, surface FROM item_exposures WHERE event='issued'")}
+        self.assertEqual({s for _, s in rows}, {'mix'})  # no lesson, no note: an answer there is one's own
+        self.assertEqual(nx.get(self.c, self.uid, '/api/next/mix', {'node': ['nope']})[1], 404)
+
+    def test_every_point_has_others_to_hide_among(self):
+        meta = nx.nodes_meta(self.c)
+        for n in meta:
+            by = [x['node'] for x in self.get('mix', node=n)['items']]
+            self.assertEqual((by.count(n), len(set(by) - {n})), (3, 3), n)
+            up = ('A2', 'B1', 'B2', 'C1').index
+            self.assertLess(max(up(nx.node_level(x)) for x in by) - up(nx.node_level(n)), 2, n)
+
+    def test_what_ability_sends_people_to_is_made_of_those_points(self):
+        self.assertEqual([self.get('mix', set=s)['items'] for s in ('firm', 'recheck')], [[], []])
+        self.beta.return_value = False  # two points passed by the old rule
+        for node in (P, 'tense-past'):
+            for n, at in ((0, NOW - 9 * DAY), (1, NOW - 9 * DAY), (2, NOW - 5 * DAY)):
+                self.answer(n, at=at, node=node)
+        self.beta.return_value = True; self.clock.return_value = NOW
+        r = self.get('mix', set='recheck')
+        self.assertEqual((r['kind'], sorted({x['node'] for x in r['items']}), len(r['items'])), ('recheck', sorted([P, 'tense-past']), 6))
+        self.assertFalse({str(x['id']) for x in r['items']} & GB.seen(self.c, self.uid))
+        for n in (3, 4):
+            self.answer(n, False, at=NOW + n)
+        r = self.get('mix', set='firm')  # one point alone would give its rule away
+        by = [x['node'] for x in r['items']]
+        self.assertEqual((r['kind'], by.count(P), len(set(by))), ('firm', 3, 4))
+        self.assertEqual(nx.get(self.c, self.uid, '/api/next/mix', {'set': ['all']})[1], 404)
+        self.beta.return_value = False
+        self.assertIn(self.get('mix', set='firm')['kind'], ('due', 'practice'))  # the 正式版: today's round, as ever
+
+    def test_many_points_make_a_round_of_eight(self):
+        meta = list(nx.nodes_meta(self.c))[:6]
+        with patch.object(GB, 'point_states', return_value=({n: {'watch': True, 'recheck': False} for n in meta}, {})):
+            r = self.get('mix', set='firm')
+        self.assertEqual((len(r['items']), len({x['node'] for x in r['items']}), r['left']), (8, 4, 2))
+
+    def test_two_days_of_rounds_get_there(self):
+        """G1's walk: ten days on the page alone and all right stays 做对过; the round from the point gets to 隔天换题也对."""
+        for day in range(2):
+            self.clock.return_value = NOW + day * DAY
+            for x in self.get('mix', node=P)['items']:
+                key = self.c.execute('SELECT answer FROM questions WHERE id=?', (x['id'],)).fetchone()[0]
+                nx.node_answer(self.c, self.uid, {'question': x['id'], 'choice': key, 'from': 'mix', 'assisted': False})
+        self.assertEqual(self.state()['key'], 'later_day')
 
 
 if __name__ == '__main__':

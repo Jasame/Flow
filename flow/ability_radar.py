@@ -490,7 +490,7 @@ def skills(c, uid, now=None):
                     'goal_status': goal_status(dims[k], g[k]), 'change': moved, 'prev_range': before['range'] if moved else None, 'test': TEST_HREF[k]})
     points = GB.point_states(c, uid, now)[1]
     switch = __import__('event_service').switched_at(c)  # the old radar is what they knew before it
-    href = lambda kind, k: TEST_HREF[k] if kind in ('test', 'retest') else '#/mix' if kind in ('firm', 'recheck') else TIPS[k][1]
+    href = lambda kind, k: TEST_HREF[k] if kind in ('test', 'retest') else '#/mix/' + kind if kind in ('firm', 'recheck') else TIPS[k][1]
     return {'v': 2, 'bands': list(BANDS), 'goal_levels': list(GOALS), 'goals_chosen': chosen, 'dims': out, 'focus': focus_of(dims, g), 'grammar': points,
             'next': [{'kind': kind, 'dim': k, 'count': n, 'href': href(kind, k)} for kind, k, n in next_steps(dims, g, points['watch'], points['recheck'])],
             'had_scores': bool(c.execute('SELECT 1 FROM next_radar WHERE user_id=? AND created<? LIMIT 1', (uid, switch or now + 1)).fetchone())}
