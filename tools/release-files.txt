@@ -220,6 +220,7 @@ flow/evidence_rules.py
 flow/exam_service.py
 flow/exam_sprint.py
 flow/exam_types.py
+flow/experiments.py
 flow/feedback_digest.py
 flow/feedback_service.py
 flow/field_service.py
@@ -416,6 +417,7 @@ flow/tests/test_evidence.py
 flow/tests/test_evidence_contract.py
 flow/tests/test_exam_mistakes.py
 flow/tests/test_exam_sprint.py
+flow/tests/test_experiments.py
 flow/tests/test_feedback.py
 flow/tests/test_feedback_digest.py
 flow/tests/test_field.py
@@ -469,6 +471,7 @@ flow/tests/test_package.py
 flow/tests/test_paragraphs.py
 flow/tests/test_pedagogy.py
 flow/tests/test_personalize.py
+flow/tests/test_phone_bar.py
 flow/tests/test_practice.py
 flow/tests/test_practice_hub.py
 flow/tests/test_privacy.py

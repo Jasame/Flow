@@ -176,7 +176,7 @@ class TabletB5Tests(unittest.TestCase):
         self.assertNotRegex(body, r'pane|mePane|meSheet')
         want = {'02-shell.js': ['shortcutHelp'], '10-welcome-today.js': ['habitSheet'], '11-progress.js': ['weeklyMailSheet'],
                 '81-me.js': ['moreSheet', 'remindMailSheet', 'soundSheet', 'voiceSheet', 'remindSheet', 'installSheet', 'bindEmailSheet',
-                             'changePasswordSheet', 'dataSheet', 'deleteAccountSheet', 'signOutEverywhere'],
+                             'changePasswordSheet', 'dataSheet', 'deleteAccountSheet', 'signOutSheet'],
                 '81-privacy.js': ['ageSheet', 'permissionsSheet', 'storageSheet'], '81-switch.js': ['forgetSheet', 'addAccount'], '82-class.js': ['classMemberSheet']}
         later = {'42-sprint.js': ['examGoalSheet'], '81-me.js': ['aiUsageSheet', 'remindAllSheet'], '81-switch.js': ['switchSheet'], '82-class.js': ['classSheet']}
         got, got_later, opened = {}, {}, {}
