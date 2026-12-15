@@ -57,6 +57,10 @@ class Installed(unittest.TestCase):
         every = G.all_questions(self.c)
         self.assertEqual(len(every), 44)
         self.assertEqual({n: len(q) for n, q in every.items()}, {n: 20 if n in new else 10 for n in every})
+        # the point's page says how many it draws from
+        import next_service as nx
+        for n in (next(iter(new)), next(n for n in every if n not in new)):
+            self.assertEqual(nx.node(self.c, None, n)[0]['bank'], len(every[n]))
         prompts = [(n, p) for n, p in self.c.execute("SELECT node, prompt FROM questions WHERE node IS NOT NULL")]
         self.assertEqual(len(prompts), len(set(prompts)))
 

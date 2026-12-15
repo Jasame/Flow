@@ -1279,7 +1279,7 @@ def node_level(nid):
 
 
 def practice(c, nid, limit=4):
-    """A round of verification questions on a point: drawn at random from its ten, options shuffled, no answers."""
+    """A round of verification questions on a point: drawn at random from its ten or twenty, options shuffled, no answers."""
     return GB.draw(c, nid, limit)
 
 
@@ -1361,7 +1361,7 @@ def node(c, uid, nid, level=None):
     __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': drill, 'review': GB.review_of(c, uid, nid),
+            'practice': drill, 'bank': GB.bank_size(c, nid), 'review': GB.review_of(c, uid, nid),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,

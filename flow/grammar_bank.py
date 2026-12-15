@@ -527,6 +527,11 @@ def answered(c, uid, qid, surface, level, now):
     return {'support': level, 'first': first, 'family': family, 'format': 'choice', 'seen_answer': seen}
 
 
+def bank_size(c, node):
+    """How many published questions a point has: ten, or twenty once install_more has added to it."""
+    return c.execute("SELECT COUNT(*) FROM questions WHERE node=? AND status='published'", (node,)).fetchone()[0]
+
+
 def draw(c, node, k=4, seed=None):
     """k published questions on a point in random order, each with its options shuffled. The client sends back the
     original option index (map[j]), so the stored answer never leaves the server."""
