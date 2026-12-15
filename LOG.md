@@ -3121,3 +3121,10 @@
   - #973 全英文补漏：练习记录和句子解释的看中文位置、提醒与安装文案、服务报错英文（单词、开局和考试、后台和班级）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49618581621
+
+### b383 · 2026-12-16 03:07
+- main `d7cd027`，构建 `be08985`
+- 新合并的 PR（自 b382 起）：
+  - #975 语法题库：14 道有两个正确答案的旧题改好（测试）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49623065388
