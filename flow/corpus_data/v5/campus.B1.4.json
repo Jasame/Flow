@@ -193,35 +193,35 @@
     "prompt": "What does the writer mean by 'the decisions are still waiting a year later'?",
     "options": [
      "Taking a year off does not make difficult choices go away",
-     "Universities take a year to reply",
-     "Students forget their decisions",
-     "Parents decide for them"
+     "Universities often take a year to reply to students who apply late",
+     "Students have usually forgotten their plans after a year away",
+     "Parents will make the choices if a student waits long enough"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "may find that the decisions are still waiting a year later"
    },
    {
     "type": "vocab",
     "prompt": "What does \"structure\" mean in \"a gap year without any structure\"?",
     "options": [
-     "a building",
+     "enough money for long trips",
      "a clear plan or organisation",
-     "a group of friends",
-     "a long holiday"
+     "help or advice from parents",
+     "time to rest and have fun"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "a gap year without any structure"
    },
    {
     "type": "detail",
     "prompt": "Which practical skills can students learn in a gap year, according to the writer?",
     "options": [
-     "Driving and cooking",
+     "Driving a car and cooking healthy meals for a large group",
      "Managing money and solving problems without a teacher's help",
-     "Writing essays and passing exams",
-     "Speaking in public"
+     "Writing better essays and staying calm during long exams",
+     "Speaking in public and making friends with people from abroad"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "managing money and solving problems without a teacher's help"
    }
   ],

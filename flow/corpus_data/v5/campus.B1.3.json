@@ -274,12 +274,12 @@
         "type": "main",
         "prompt": "What did Lin learn from Priya?",
         "options": [
-          "Tom didn't really like her",
+          "Tom was only being polite and didn't really want to be her friend",
           "\"We should grab a coffee sometime\" is friendly, but it isn't a real plan",
-          "People never drink coffee after class",
-          "She should wait for Tom to call her"
+          "People in Tom's country don't usually invite friends for coffee",
+          "She should be patient, because Tom will soon suggest a time and a place to meet"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "It means 'I like you', not 'I've made a plan'."
       },
       {
@@ -294,8 +294,8 @@
         "answer": 1,
         "evidence": "Are you free for a coffee on Thursday after class?"
       },
-      {"type": "inference", "prompt": "Why did Lin feel confused and a little hurt on Monday?", "options": ["She had missed the coffee", "She thought Tom had made a real plan", "Tom had been rude to her", "Priya had laughed at her"], "answer": 1, "evidence": "She checked her phone all weekend, waiting for a message with a time and place."},
-      {"type": "vocab", "prompt": "What does \"grab a coffee\" mean in \"We should grab a coffee sometime\"?", "options": ["buy coffee beans", "take someone's coffee", "have a quick, informal coffee together", "make coffee at home"], "answer": 2, "evidence": "We should grab a coffee sometime."}
+      {"type": "inference", "prompt": "Why did Lin feel confused and a little hurt on Monday?", "options": ["She had missed Tom's message at the weekend", "She thought Tom had made a real plan", "Tom had been rude when he said hello", "Tom had met someone else for coffee"], "answer": 1, "rev": 2, "evidence": "She checked her phone all weekend, waiting for a message with a time and place."},
+      {"type": "vocab", "prompt": "What does \"grab a coffee\" mean in \"We should grab a coffee sometime\"?", "options": ["buy some good coffee to take home", "learn how to make coffee properly", "have a quick, informal coffee together", "stop drinking so much coffee"], "answer": 2, "rev": 2, "evidence": "We should grab a coffee sometime."}
     ],
     "dictation_index": 2,
     "vocabulary": [

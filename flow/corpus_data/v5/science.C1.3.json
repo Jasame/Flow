@@ -429,16 +429,16 @@
         "type": "detail",
         "prompt": "According to the email, why do many shops show a crossed-out 'original' price?",
         "options": [
-          "To prove that the product is authentic",
-          "Because the law requires it during a sale",
-          "To show customers how much prices have risen",
+          "Because it proves that the product was made by a famous company",
+          "Because a small difference in price helps them to sell old stock faster",
+          "Because customers have a right to know how prices have changed",
           "Because a high first number makes the real price seem smaller"
         ],
-        "answer": 3,
+        "answer": 3, "rev": 2,
         "evidence": "which is precisely why sellers like to name it first and why so many shops advertise a crossed-out 'original' price"
       },
-      {"type": "main", "prompt": "What is the main purpose of Ruth's email?", "options": ["To ask Sam to buy a lamp for her", "To complain about a dishonest seller", "To share an example of anchoring and suggest teaching a lesson on it together", "To describe her grandmother's house"], "answer": 2, "evidence": "Would you be up for teaching it with me?"},
-      {"type": "vocab", "prompt": "What does \"inflated\" mean in \"even when we suspect it is inflated\"?", "options": ["written down", "made higher than it should be", "hidden", "reduced"], "answer": 1, "evidence": "An anchor works even when we suspect it is inflated"}
+      {"type": "main", "prompt": "What is the main purpose of Ruth's email?", "options": ["To describe a week by the coast and invite Sam to come along on the next trip", "To warn Sam about a dishonest seller and suggest a better place to buy lamps", "To share an example of anchoring and suggest teaching a lesson on it together", "To apologise for teaching anchoring badly and ask Sam to explain it to her pupils"], "answer": 2, "rev": 2, "evidence": "Would you be up for teaching it with me?"},
+      {"type": "vocab", "prompt": "What does \"inflated\" mean in \"even when we suspect it is inflated\"?", "options": ["based on what the item is worth", "made higher than it should be", "copied from another seller's list", "lower than the usual market price"], "answer": 1, "rev": 2, "evidence": "An anchor works even when we suspect it is inflated"}
     ],
     "dictation_index": 6,
     "vocabulary": [

@@ -19,12 +19,12 @@
     "type": "main",
     "prompt": "What is the conversation mainly about?",
     "options": [
-     "A student complaining about a low essay grade",
+     "A student explaining why she is struggling with the reading for her next essay on cities",
      "A student discovering that office hours can be used to explore ideas, not only to fix problems",
-     "A lecturer cancelling her office hours for the term",
-     "Two students planning a group presentation"
+     "A lecturer complaining that students visit her mainly to ask for better grades",
+     "A lecturer helping a student to choose an essay topic that the whole class will like"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "I thought office hours were only for students who were struggling."
    },
    {
@@ -43,24 +43,24 @@
     "type": "vocab",
     "prompt": "What does \"skimmed\" mean in \"I've skimmed it\"?",
     "options": [
-     "copied it out carefully",
-     "lost it somewhere",
-     "translated it into Chinese",
+     "copied it out carefully into my own notebook",
+     "read it slowly and looked up the new words",
+     "given it to a friend to read and explain to me",
      "read it quickly without looking at every detail"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "I've skimmed it"
    },
    {
     "type": "detail",
     "prompt": "Why does Dr Shaw recommend the second book on the list?",
     "options": [
-     "It is the newest book",
-     "She wrote it herself",
+     "It is new and has the most recent examples",
+     "She wrote it herself and knows it well",
      "It is short and covers the main debates",
-     "It will be tested in the exam"
+     "It is easy to find in the library"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "because it's short and it'll give you the main debates in an afternoon"
    }
   ],

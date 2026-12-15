@@ -19,12 +19,12 @@
     "type": "main",
     "prompt": "What is the conversation mainly about?",
     "options": [
-     "A legal dispute over a garden wall",
-     "Planning a lunch party for the street",
+     "Two neighbours arguing about who should have cut a hedge",
+     "Two neighbours asking a lawyer to settle a garden problem",
      "Two neighbours calmly agreeing how to deal with an overgrown hedge",
-     "Protecting birds in the city"
+     "Two neighbours planning how to keep birds off their tomatoes"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "I wanted to talk to you about the hedge before it turns into one of those disputes"
    },
    {
@@ -32,35 +32,35 @@
     "prompt": "Why does Tomasz thank Clara for coming round rather than writing?",
     "options": [
      "A written note might have made him react badly before he understood her",
-     "He cannot read her handwriting",
-     "He prefers to get emails",
-     "He wanted to invite her for lunch"
+     "A written note might have been lost before he had time to read it properly",
+     "He would have preferred an email with clear photos of the problem",
+     "He thinks that angry people write notes instead of talking to their neighbours"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "I suspect a note would have made me defensive before I'd even finished reading it"
    },
    {
     "type": "vocab",
     "prompt": "What does \"ominous\" mean in \"That sounds ominous\"?",
     "options": [
-     "funny",
-     "boring",
+     "amusing, like the start of a good joke",
+     "too complicated to explain in a minute",
      "suggesting that something bad is coming",
-     "perfectly reasonable"
+     "sensible, because it will save you both money"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "That sounds ominous"
    },
    {
     "type": "detail",
     "prompt": "What does Clara suggest about paying for the work?",
     "options": [
-     "Tomasz should pay for everything",
+     "Tomasz should pay, because the hedge belongs to him",
      "They should share the cost of someone who knows what they are doing",
-     "She will cut the hedge herself",
-     "They should ask the council to pay"
+     "She will pay for everything if Tomasz makes lunch for the workers",
+     "They should save money by cutting the hedge themselves"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "why don't we split the cost of someone who knows what they're doing"
    }
   ],
@@ -175,24 +175,24 @@
     "type": "main",
     "prompt": "What is the writer's main point?",
     "options": [
-     "People are busier now than ever before",
+     "People say \"busy\" because they are ashamed, so friends should stop asking",
      "Saying \"busy\" tends to end conversations, so sharing a specific detail is more useful",
-     "We should all work fewer hours",
-     "Being busy is a sign of success"
+     "Modern life is too full, so people should work less and see their friends more",
+     "Saying \"busy\" is dishonest, so we should admit it when our week has been slow"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "A more useful habit might be to replace the label with a detail"
    },
    {
     "type": "inference",
     "prompt": "Why might admitting to a slow week \"feel almost like a confession\"?",
     "options": [
-     "Slow weeks are against the rules at work",
-     "Friends might ask to borrow money",
-     "It is impolite to talk about weekends",
+     "A slow week can mean that we will earn less money",
+     "Friends may ask us to help if we have free time",
+     "Resting on Sundays is seen as bad manners",
      "Being busy is linked to feeling important and needed"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "busy also carries a quiet message about status"
    },
    {
@@ -200,11 +200,11 @@
     "prompt": "What does \"spare capacity\" mean in \"no spare capacity\"?",
     "options": [
      "extra time or energy that could be used",
-     "a large storage room",
-     "a quiet place to rest",
-     "money that has not been spent"
+     "close friends who could give them some advice",
+     "good reason to refuse when someone asks for help",
+     "money left to spend at the end of a busy month"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "they have no spare capacity"
    },
    {

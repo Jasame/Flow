@@ -417,28 +417,28 @@
         "type": "main",
         "prompt": "According to the writer, what really makes sharing a lift uncomfortable?",
         "options": [
-          "The long silence between strangers",
+          "The long silence between people who have just met",
           "Being physically close with no way to step back",
-          "The slow speed of most lifts",
-          "Not knowing which button to press"
+          "Not knowing how long the lift will take to arrive",
+          "Being asked personal questions by people you don't know"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "What makes the lift awkward is not the silence itself but the closeness."
       },
       {
         "type": "detail",
         "prompt": "Why is asking which floor someone needs described as a good opening?",
         "options": [
-          "It shows real interest in the other person's life",
-          "It allows a long conversation to develop",
+          "It shows a real interest in the other person's life",
+          "It is easy to answer and lets a long conversation develop",
           "It is practical rather than personal and leads to a simple action",
-          "It is the only polite thing people say in a lift"
+          "It is about the lift, so both people can complain together"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "because it is practical rather than personal and offers an obvious next step"
       },
-      {"type": "inference", "prompt": "What does the writer imply about people who stare at the changing floor numbers?", "options": ["They are looking for something to focus on in an awkward space", "They are hoping to start a conversation", "They are checking how late they are", "They are afraid the lift has broken down"], "answer": 0, "evidence": "there is nothing to look at except the doors and the slowly changing numbers above them"},
-      {"type": "vocab", "prompt": "What does \"ordeal\" mean in \"less of an ordeal\"?", "options": ["a lucky chance", "a formal ceremony", "a short, friendly chat", "an unpleasant experience that is hard to bear"], "answer": 3, "evidence": "can make those thirty seconds less of an ordeal"}
+      {"type": "inference", "prompt": "What does the writer imply about people who stare at the changing floor numbers?", "options": ["They are looking for something to focus on in an awkward space", "They are hoping that someone will notice them and start a conversation", "They are worried that the lift is moving more slowly than usual", "They are checking that the other person has pressed the right button"], "answer": 0, "rev": 2, "evidence": "there is nothing to look at except the doors and the slowly changing numbers above them"},
+      {"type": "vocab", "prompt": "What does \"ordeal\" mean in \"less of an ordeal\"?", "options": ["a waste of time that you could use for work", "a formal occasion with strict rules to follow", "a private moment that you shouldn't interrupt", "an unpleasant experience that is hard to bear"], "answer": 3, "rev": 2, "evidence": "can make those thirty seconds less of an ordeal"}
     ],
     "dictation_index": 2,
     "vocabulary": [

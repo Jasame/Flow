@@ -155,16 +155,16 @@
         "type": "detail",
         "prompt": "What does Rosa say about red leaves?",
         "options": [
-          "They only appear on very old trees",
+          "Red leaves appear mostly on old trees, which have less chlorophyll left",
           "Some trees make red colour in autumn, but the reason is not fully clear",
-          "The red was hidden under the green all summer",
-          "They stay on the tree longer than yellow ones"
+          "Red was in the leaves all summer, but the green covered it until autumn",
+          "Red leaves stay on the tree longer because they make more food from sunlight"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "some trees actually produce red colour in autumn"
       },
-      {"type": "inference", "prompt": "Why does Jake say \"Oh, right\" at the end?", "options": ["He realises he can take a photo with his phone", "He wants to go home", "He finally understands chlorophyll", "He disagrees with Rosa"], "answer": 0, "evidence": "You have a phone, Jake."},
-      {"type": "vocab", "prompt": "What does \"fades\" mean in \"As the green fades\"?", "options": ["grows stronger", "falls off", "slowly becomes weaker and disappears", "turns red"], "answer": 2, "evidence": "As the green fades"}
+      {"type": "inference", "prompt": "Why does Jake say \"Oh, right\" at the end?", "options": ["He realises he can take a photo with his phone", "He remembers that he has a camera in his bag", "He understands at last why the green disappears", "He realises he has left his phone at home"], "answer": 0, "rev": 2, "evidence": "You have a phone, Jake."},
+      {"type": "vocab", "prompt": "What does \"fades\" mean in \"As the green fades\"?", "options": ["suddenly becomes darker and thicker", "moves down into the roots of the tree", "slowly becomes weaker and disappears", "slowly spreads to the other leaves"], "answer": 2, "rev": 2, "evidence": "As the green fades"}
     ],
     "dictation_index": 10,
     "vocabulary": [

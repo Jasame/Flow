@@ -163,8 +163,8 @@
         "answer": 1,
         "evidence": "so I have time to ask someone else"
       },
-      {"type": "inference", "prompt": "Why does Aisha offer to do the cleaning at closing time too?", "options": ["She enjoys cleaning", "Tomás is ill", "To make the swap fairer for Tomás", "The manager asked her to"], "answer": 2, "evidence": "I know Sunday evenings are busy, so I'm happy to do the cleaning at closing time too."},
-      {"type": "vocab", "prompt": "What does \"In return\" mean in \"In return, I can work your Sunday evening shift\"?", "options": ["next year", "by mistake", "to give something back for his help", "at the same time"], "answer": 2, "evidence": "In return, I can work your Sunday evening shift."}
+      {"type": "inference", "prompt": "Why does Aisha offer to do the cleaning at closing time too?", "options": ["To finish work early on Saturday", "To get paid for some extra hours that week", "To make the swap fairer for Tomás", "To show Rosa she is a hard worker"], "answer": 2, "rev": 2, "evidence": "I know Sunday evenings are busy, so I'm happy to do the cleaning at closing time too."},
+      {"type": "vocab", "prompt": "What does \"In return\" mean in \"In return, I can work your Sunday evening shift\"?", "options": ["after I come back from the wedding", "if our manager says that it is okay", "to give something back for his help", "before we both start work on Monday"], "answer": 2, "rev": 2, "evidence": "In return, I can work your Sunday evening shift."}
     ],
     "dictation_index": 5,
     "vocabulary": [

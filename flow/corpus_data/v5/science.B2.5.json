@@ -174,12 +174,12 @@
     "type": "main",
     "prompt": "What is the talk mainly about?",
     "options": [
-     "How to climb cliffs safely",
+     "How geologists use maps to predict where cliffs will change next",
      "How geologists learn about the past from layers of rock",
-     "Why the sea is getting higher",
-     "How fossils are cleaned and stored"
+     "Why the sea has slowly risen and covered many of the old cliffs",
+     "How fossils are removed from rock, cleaned and kept in museums"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "how geologists read a cliff the way you might read a book"
    },
    {
@@ -187,35 +187,35 @@
     "prompt": "Why does the speaker say that the Earth does not always keep its pages in order?",
     "options": [
      "Because movements in the ground can fold or break the layers",
-     "Because fossils are often missing",
-     "Because some cliffs are too high to study",
-     "Because books about rocks are often wrong"
+     "Because the same fossils can appear in cliffs far apart",
+     "Because mud and sand settle at different speeds",
+     "Because the sea slowly washes away the oldest layers"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Layers can be folded, tilted or broken by movements in the ground"
    },
    {
     "type": "vocab",
     "prompt": "What does \"coarse\" mean in \"coarse sand and pebbles\"?",
     "options": [
-     "wet and heavy",
+     "mixed with salt and old shells",
      "made of large, rough grains",
-     "very old",
-     "brightly coloured"
+     "carried from a distant place",
+     "pressed into very thin lines"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "coarse sand and pebbles suggest fast rivers or waves"
    },
    {
     "type": "detail",
     "prompt": "What can the same kind of fossil in two distant cliffs suggest?",
     "options": [
-     "The cliffs were once joined together",
-     "The fossils were moved by people",
+     "The layers were formed by the same fast-moving river",
+     "The fossils were moved from one cliff to the other",
      "The layers were formed at approximately the same time",
-     "The cliffs are the same height"
+     "The cliffs have been folded in the same way"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "were probably formed at approximately the same time"
    }
   ],

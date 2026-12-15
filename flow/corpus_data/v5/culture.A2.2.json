@@ -144,12 +144,12 @@
         "type": "main",
         "prompt": "What is the writer's main advice?",
         "options": [
-          "Never tell people the real name of a dish",
-          "Translate every dish name word by word",
+          "Teach people the real name first, then explain the food",
+          "Translate the name word by word, as exactly as you can",
           "Explain what the food is first, then share the fun name",
-          "Only order dishes with simple names"
+          "Change the name so that it sounds better in English"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "A good idea is to say what the food is, not what the name says."
       },
       {
@@ -164,8 +164,8 @@
         "answer": 1,
         "evidence": "In English, it sounds strange, and some people may not want to try it."
       },
-      {"type": "inference", "prompt": "Why should you tell the fun name \"later, like a small story\"?", "options": ["The name is a secret", "People enjoy it more once they know what the food is", "It is rude to say the name first", "Nobody can remember the name"], "answer": 1, "evidence": "Then add the fun name later, like a small story."},
-      {"type": "vocab", "prompt": "What does \"translate\" mean in \"hard to translate\"?", "options": ["write by hand", "say in another language", "cook", "remember"], "answer": 1, "evidence": "Some dish names are hard to translate."}
+      {"type": "inference", "prompt": "Why should you tell the fun name \"later, like a small story\"?", "options": ["The cook wants to keep the name a secret", "People enjoy it more once they know what the food is", "People may feel it is rude to say the name early", "The name is too long to remember before a meal"], "answer": 1, "rev": 2, "evidence": "Then add the fun name later, like a small story."},
+      {"type": "vocab", "prompt": "What does \"translate\" mean in \"hard to translate\"?", "options": ["spell without mistakes", "say in another language", "find on an English menu", "remember for a long time"], "answer": 1, "rev": 2, "evidence": "Some dish names are hard to translate."}
     ],
     "dictation_index": 4,
     "vocabulary": [

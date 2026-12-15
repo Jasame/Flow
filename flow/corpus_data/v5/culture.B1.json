@@ -15,12 +15,12 @@
         "type": "main",
         "prompt": "What is the main difference between the two phrases, according to the text?",
         "options": [
-          "\"Excuse me\" is more polite than \"sorry\" in every situation",
-          "\"Excuse me\" is for strangers, while \"sorry\" is for friends",
+          "\"Excuse me\" is the polite phrase, while \"sorry\" can sound a little rude",
+          "\"Excuse me\" is mainly for strangers, while \"sorry\" is mainly for friends",
           "\"Excuse me\" usually comes before an action, while \"sorry\" usually comes after",
-          "\"Sorry\" should only be used for serious mistakes"
+          "\"Excuse me\" is for small problems, while \"sorry\" is for serious mistakes"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "\"Excuse me\" usually comes before you do something that might bother someone."
       },
       {
@@ -35,8 +35,8 @@
         "answer": 3,
         "evidence": "it's more like a quick way of keeping the peace"
       },
-      {"type": "inference", "prompt": "What does the rule \"excuse me opens a door, and sorry closes one\" mean?", "options": ["\"Excuse me\" starts an interaction, and \"sorry\" ends a small problem", "You should say sorry when you leave a room", "You should say excuse me at every door", "Both phrases are only used at doors"], "answer": 0, "evidence": "\"Excuse me\" usually comes before you do something that might bother someone."},
-      {"type": "detail", "prompt": "How can you ask someone to repeat what they said, according to the text?", "options": ["Say \"Sorry?\" with a rising voice", "Wave your hand", "Say \"Pardon me\" slowly", "Say \"Excuse me\" loudly"], "answer": 0, "evidence": "you say \"Sorry?\" with a rising voice"}
+      {"type": "inference", "prompt": "What does the rule \"excuse me opens a door, and sorry closes one\" mean?", "options": ["\"Excuse me\" starts an interaction, and \"sorry\" ends a small problem", "\"Excuse me\" is for entering a room, and \"sorry\" is for leaving it", "\"Excuse me\" begins a long conversation, and \"sorry\" means you don't want to talk", "\"Excuse me\" is a polite question, and \"sorry\" is a rude answer"], "answer": 0, "rev": 2, "evidence": "\"Excuse me\" usually comes before you do something that might bother someone."},
+      {"type": "detail", "prompt": "How can you ask someone to repeat what they said, according to the text?", "options": ["Say \"Sorry?\" with a rising voice", "Say \"Excuse me\" and come closer", "Say \"Pardon?\" very slowly", "Say \"Please repeat\" with a smile"], "answer": 0, "rev": 2, "evidence": "you say \"Sorry?\" with a rising voice"}
     ],
     "dictation_index": 2,
     "vocabulary": [

@@ -20,24 +20,24 @@
     "type": "main",
     "prompt": "What is the writer's main argument?",
     "options": [
-     "Cinemas should close down",
-     "Action films are boring at home",
+     "Films should be watched in a cinema, with a big screen and strangers in the dark",
+     "Most films, including action films, can be better watched at home than in a cinema",
      "Some films, especially quiet ones, can be better watched at home",
-     "Watching at home is always better"
+     "Cinemas should copy living rooms if they want to keep their audience"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "some films are actually better at home"
    },
    {
     "type": "inference",
     "prompt": "Why does the writer mention music at the end?",
     "options": [
-     "To recommend film soundtracks",
+     "To suggest that the sound in a film matters most",
      "To show that the place should depend on what you are watching",
-     "To complain about loud cinemas",
-     "To compare the prices of music and films"
+     "To remind readers that loud cinemas can be unpleasant",
+     "To explain why quiet dramas need better music"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "choose the right room for each story"
    },
    {
@@ -45,23 +45,23 @@
     "prompt": "What does \"rustling\" mean in \"rustling snack bags\"?",
     "options": [
      "making a soft, crackling noise",
-     "shining brightly",
-     "smelling strongly",
-     "falling to the floor"
+     "shining brightly in the dark cinema",
+     "giving off a strong, sweet smell",
+     "filled with warm and very salty food"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "rustling snack bags"
    },
    {
     "type": "detail",
     "prompt": "What does the writer say a cinema protects you from?",
     "options": [
-     "Expensive snacks",
-     "Bad subtitles",
-     "Noisy neighbours at home",
+     "The boredom of watching a film alone",
+     "The need to read subtitles too quickly",
+     "The noise of your neighbours' music",
      "The temptation to look at your own phone"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "a cinema protects you from the temptation to look at your own phone"
    }
   ],

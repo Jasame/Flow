@@ -226,16 +226,16 @@
         "type": "detail",
         "prompt": "What role do the grains of starch play?",
         "options": [
-          "They feed the root so that it can grow longer",
-          "They protect the root tip from damage",
-          "They carry water up to the shoot",
+          "They dissolve in the fluid and give the root the energy that it needs to bend",
+          "They block the growth hormone and stop the upper side of the root from growing",
+          "They float to the top of the cell and show the plant where light comes from",
           "They sink to the lowest side of the cell and show the plant where down is"
         ],
-        "answer": 3,
+        "answer": 3, "rev": 2,
         "evidence": "Their position tells the plant where down is."
       },
-      {"type": "inference", "prompt": "What does the writer mean by \"In a sense it is, just in a far cleverer script\"?", "options": ["Plants grow properly only in the dark", "Seeds have instructions printed on them", "The writer's teacher had been wrong", "The direction of growth is built into the plant, through a clever mechanism"], "answer": 3, "evidence": "just in a far cleverer script than I had imagined"},
-      {"type": "vocab", "prompt": "What does \"denser\" mean in \"Being denser than the fluid around them\"?", "options": ["smaller", "heavier for their size", "brighter", "warmer"], "answer": 1, "evidence": "Being denser than the fluid around them"}
+      {"type": "inference", "prompt": "What does the writer mean by \"In a sense it is, just in a far cleverer script\"?", "options": ["The direction of growth depends on light, which the plant senses with its roots", "The plant learns which way to grow by copying the other seedlings around it", "The writer was wrong, since plants can grow in whichever direction they like", "The direction of growth is built into the plant, through a clever mechanism"], "answer": 3, "rev": 2, "evidence": "just in a far cleverer script than I had imagined"},
+      {"type": "vocab", "prompt": "What does \"denser\" mean in \"Being denser than the fluid around them\"?", "options": ["lighter and smaller", "heavier for their size", "more brightly coloured", "softer and stickier"], "answer": 1, "rev": 2, "evidence": "Being denser than the fluid around them"}
     ],
     "dictation_index": 5,
     "vocabulary": [

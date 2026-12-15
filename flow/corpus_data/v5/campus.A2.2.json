@@ -405,16 +405,16 @@
         "type": "detail",
         "prompt": "Who calls the show every Friday?",
         "options": [
-          "A boy who keeps bees",
-          "A famous singer",
+          "A boy who keeps bees on the roof",
+          "A student with an unusual hobby",
           "The cleaner in Sara's building",
-          "Sara's first guest"
+          "A guest from Sara's first show"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "She calls in every Friday with a song request."
       },
-      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A boy who keeps bees on the roof", "Famous people on the radio", "How to fix a microphone", "Sara's experience as the host of a campus radio show"], "answer": 3, "evidence": "you host Lunch Break Live on campus radio"},
-      {"type": "vocab", "prompt": "What is \"a regular\" in \"has become a regular\"?", "options": ["someone who takes part often", "a kind of radio", "a new rule", "a famous singer"], "answer": 0, "evidence": "the cleaner in our building has become a regular"}
+      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A boy who keeps bees on the roof of a building near the campus", "The famous people who come to talk on a campus radio show", "How to use a microphone when you work on a campus radio show", "Sara's experience as the host of a campus radio show"], "answer": 3, "rev": 2, "evidence": "you host Lunch Break Live on campus radio"},
+      {"type": "vocab", "prompt": "What is \"a regular\" in \"has become a regular\"?", "options": ["someone who takes part often", "a guest who comes just once", "a paid worker at the station", "a close friend of the host"], "answer": 0, "rev": 2, "evidence": "the cleaner in our building has become a regular"}
     ],
     "dictation_index": 10,
     "vocabulary": [

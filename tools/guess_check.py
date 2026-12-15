@@ -5,7 +5,7 @@ Four guessers who only know test tricks answer every question: the longest optio
 length (neither longest nor shortest, at random), and the option sharing the most words with the text. The first three
 pass when they hit no more than chance (1/k a question) plus 1.96 standard errors; word overlap is reported only, since
 a right answer often restates the text. A guesser facing several equal options picks one at random, so a tie counts as a
-share of a hit.
+share of a hit. --rewritten checks each question type too: a whole batch can be even while its main-idea questions are not.
 
   python3 tools/guess_check.py                  the whole bank, by group
   python3 tools/guess_check.py --rewritten      only the questions with a rev above 1 (a batch)
@@ -53,6 +53,12 @@ def report(rows):
     return {g: (sum(h[g] for h in got) / n, limit) for g in ('longest', 'shortest', 'middle', 'overlap')}
 
 
+def by_type(rows):
+    """{question type: its rows}"""
+    kinds = sorted({r[2].get('type') or '?' for r in rows})
+    return {t: [r for r in rows if (r[2].get('type') or '?') == t] for t in kinds}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--rewritten', action='store_true')
@@ -60,13 +66,17 @@ def main():
     if not rows:
         sys.exit('no such question')
     bad = False
-    for name, part in (('all', rows), ('v5', [r for r in rows if r[0].startswith('v5-')]), ('earlier', [r for r in rows if not r[0].startswith('v5-')])):
+    rewritten = all(r[2].get('rev', 1) > 1 for r in rows)
+    parts = [('all', rows), ('v5', [r for r in rows if r[0].startswith('v5-')]), ('earlier', [r for r in rows if not r[0].startswith('v5-')])]
+    if rewritten:
+        parts += by_type(rows).items()
+    for name, part in parts:
         if not part:
             continue
         print(f'{name}: {len(part)} questions')
         for g, (rate, limit) in report(part).items():
             ok = g == 'overlap' or rate <= limit
-            bad |= name == 'all' and not ok
+            bad |= (rewritten or name == 'all') and not ok
             print(f'  {g:<9}{rate:6.1%}' + ('  (reported only)' if g == 'overlap' else f'  limit {limit:.1%}  {"ok" if ok else "OVER"}'))
     sys.exit(bad)
 

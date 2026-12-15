@@ -20,24 +20,24 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "Why streaming services are expensive",
+     "Why streaming services offer so many new films today",
      "Why many people enjoy watching the same film again",
-     "How to choose a new film",
-     "Why old films are better than new ones"
+     "How to choose a good new film after a long day",
+     "Why films from the past are better than modern ones"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "but many people still choose one they have seen ten times before"
    },
    {
     "type": "inference",
     "prompt": "Why might a new film feel like \"hard work\" after a long day?",
     "options": [
-     "New films are always longer",
+     "New films are usually longer and have more difficult words in them",
      "You need energy to learn new characters and follow the story",
-     "New films are harder to find",
-     "Tired people cannot see the screen"
+     "You have to spend a long time choosing from thousands of films",
+     "You may worry that the people next to you won't enjoy the film"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "because you have to learn the characters and follow the story"
    },
    {
@@ -56,12 +56,12 @@
     "type": "detail",
     "prompt": "According to the article, what can a film you loved as a child remind you of?",
     "options": [
-     "The price of the ticket",
-     "The actors' names",
+     "The cinema you went to and the food you ate",
+     "The actors you liked and the songs they sang",
      "The sofa you sat on and the people next to you",
-     "Your first job"
+     "The toys you had and the school you went to"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "can remind you of the sofa you sat on and the people who sat next to you"
    }
   ],
