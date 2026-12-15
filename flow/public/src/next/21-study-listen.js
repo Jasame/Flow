@@ -557,7 +557,7 @@
           const k = st.bf.k, qi = m.listen_qs[k], pick = Number(b.dataset.bf);
           pane.querySelectorAll('[data-bf]').forEach(x => { x.disabled = true; });
           let r;
-          try { r = await api('/api/next/listen-check', { pack: id, index: qi, choice: pick }); }
+          try { r = await api('/api/next/listen-check', { pack: id, index: qi, choice: pick, operation_id: rid('lc'), support: st.blind ? 0 : 2 }); }
           catch (e) { toast(e.network ? '没联网：先看原文' : e.message); return bfOpen(null); }
           pane.querySelectorAll('[data-bf]').forEach(x => { if (Number(x.dataset.bf) === r.answer) x.classList.add('right'); });
           if (!r.correct) b.classList.add('wrong'); else st.bf.right++;
@@ -832,7 +832,7 @@
           const target = stripLabel(ls[i]), ws = wordDiff(target, inp.value), got = ws.filter(w => w.ok).length;
           score.got += got; score.total += ws.length;
           if (inp.value.trim()) written().add(i); if (enough()) markStep('listen');
-          if (S.user && ws.length) api('/api/next/skill', { kind: 'dictation', score: got / ws.length, pack: id }).catch(() => {});
+          if (S.user && ws.length) api('/api/next/skill', { kind: 'dictation', score: got / ws.length, pack: id, target, typed: inp.value, operation_id: rid('dic') }).catch(() => {});
           const missed = [...new Set(ws.filter(w => !w.ok).map(w => w.w))].filter(w => w.length > 3);
           pane.querySelector('#dOut').innerHTML = `<div class="stack-s enter">${wordsHTML(ws)}<div class="muted tiny">写对 ${got} / ${ws.length} 个词</div>
             <div class="row">${missed.length ? `<button class="btn small" id="dAdd">把听错的 ${missed.length} 个词加入复习</button>` : ''}<button class="btn small primary" id="dNext">${i + 1 < ls.length ? '下一句' : '完成'}</button></div></div>`;
