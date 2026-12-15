@@ -128,9 +128,13 @@ class RadarTests(Db):
                                **{k: ('untested', None) for k in ('listening', 'vocab', 'grammar', 'speaking')}})
 
     def test_the_next_steps_carry_where_to_go(self):
+        lists = ('core', 'mid', 'high', 'adv', 'ext', 'beyond')
+        ar.record(self.c, self.uid, 'vocab', 90, {'per': {k: [8, 8] for k in lists}, 'fake': [0, 6], 'sizes': {k: 3000 for k in lists}})
         for k in SKILLS:
-            self.record(k, {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8), 'C1': (8, 8)}) if k not in ar.AI_JUDGED else \
+            if k in ar.AI_JUDGED:
                 [ar.record(self.c, self.uid, k, 90, {'level': 'C1'}) for _ in range(2)]
+            elif k != 'vocab':
+                self.record(k, {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8), 'C1': (8, 8)})
         self.assertEqual((self.radar()['focus'], self.radar()['next']), (None, []))
         self.record('reading', {'A2': (3, 4), 'B1': (1, 4)}, NOW + 1)
         for n in (0, 1):
