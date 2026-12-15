@@ -212,6 +212,8 @@
     '{x}，有 {n} 项到期': '{1}, {2} due',
     // 81-privacy.js: 按我的学习记录推荐 (a description of the feature; D2 2026-11-26: English is fine, the name matches the privacy notes)
     '按我的学习记录推荐': 'Recommend from my learning records',
+    '参加效果对比（内测版）': 'Join practice comparisons (beta)',
+    '随机分组试不同的练法，只看各组汇总，不看个人。': 'Learners are grouped at random to try different ways of practising. Only group totals are looked at, never one person.',
     '关掉「按我的学习记录推荐」以后，推荐只按你选的水平和新旧排，不看你的学习记录。': "Turn off “Recommend from my learning records” and suggestions follow only the level you picked and what's new, not your records.",
     '了解更多': 'Learn more',
     '打开时，语流按你的学习记录给你挑内容：今日的「今天这篇」和「也可以读」（看你学过哪些、哪些语法要补、收藏和在背的词）、今日好句、今日计划里练哪一项，以及级别建议和周报里的建议。':
@@ -224,7 +226,7 @@
     '逐句听写和精听': 'Dictation drills', '轻松读，读得多一点': 'Read more easy texts', '提高每天新词数': 'More new words a day',
     '语法混合复习': 'Mixed grammar review', '口语路线的情景对话': 'Speaking scenes',
     // 81-me.js after 我的's new look (tiles, folds)
-    '这周学了 {n} 天 · 累计 {n} 篇 · 单词本 {n} 个': 'This week: {1} {1|day|days} · {2} {2|text|texts} in total · Word list: {3} {3|item|items}',
+    '这周学了 {n} 天 · 累计 {n} 篇 · 单词本现有 {n} 个': 'This week: {1} {1|day|days} · {2} {2|text|texts} in total · Word list now: {3} {3|item|items}',
     '这周学了 {n} 天 · 累计 {n} 篇': 'This week: {1} {1|day|days} · In total: {2} {2|text|texts}',
     '达标 {n} 周': 'Goal met {1} {1|week|weeks}', '最近 7 天': 'Last 7 days', '{n} 道': '{1}', '还没有': 'None yet',
     '提醒和每周邮件': 'Reminders and weekly email', '账号和隐私': 'Account and privacy', '导出、注销、数据存放': 'Export, delete, data storage',

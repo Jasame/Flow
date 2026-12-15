@@ -222,6 +222,39 @@ class NextServiceTests(unittest.TestCase):
         self.assertIn('check', nx.material(self.c, 1, pid)[0]['steps'])
         self.assertEqual(nx.check(self.c, 1, {'pack': pid, 'index': 99, 'choice': 0})[1], 400)
 
+    def test_check_records_help_the_page_reported_and_unknown_when_it_reported_nothing(self):
+        # G1 review 2026-12-15: assisted used to be written as 0 here, so 独立完成 had no data behind it
+        pid = self.pid()
+        pack = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])
+        qs = pack['questions']; self.assertGreaterEqual(len(qs), 3)
+        nx.check(self.c, 1, {'pack': pid, 'index': 0, 'choice': qs[0]['answer']})  # an older page, or queued before the update
+        nx.check(self.c, 1, {'pack': pid, 'index': 1, 'choice': qs[1]['answer'], 'assisted': False, 'support': []})
+        nx.check(self.c, 1, {'pack': pid, 'index': 2, 'choice': qs[2]['answer'], 'assisted': True, 'support': ['zh', 'lookup', 'made-up']})
+        rows = {r['source']: r for r in self.c.execute("SELECT source, assisted, evaluator, details FROM learning_events WHERE user_id=1 AND kind='next-check'")}
+        q = lambda i: rows[f"next:{pid}:q{i}"]
+        self.assertEqual([q(i)['assisted'] for i in range(3)], [None, 0, 1])
+        self.assertEqual({q(i)['evaluator'] for i in range(3)}, {'rule'})  # still rule-checked answers
+        self.assertEqual(json.loads(q(2)['details'])['support'], ['lookup', 'zh'])
+        self.assertNotIn('support', json.loads(q(1)['details']))
+        st = __import__('event_service').state(self.c, 1, 'skill:reading')
+        self.assertEqual((st['verified'], st['independent']), (3, 1))  # only the one answered with nothing seen
+
+    def test_check_records_the_help_level_on_the_beta_only(self):
+        # G1's contract batch 1: support is the level (reading the text is the task: 0), kept on the 内测版 only
+        pid = self.pid()
+        qs = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['questions']
+        bodies = [{}, {'assisted': False, 'support': []}, {'assisted': True, 'support': ['lookup']}, {'assisted': True, 'support': ['zh']}]
+        with patch.object(nx, 'phase1', return_value=True):
+            for i, extra in enumerate(bodies[:3]):
+                nx.check(self.c, 1, dict({'pack': pid, 'index': i, 'choice': qs[i]['answer']}, **extra))
+        other = nx.home(self.c, None, 'B2')['today'][1]['id']
+        oq = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (other,)).fetchone()[0])['questions']
+        with patch.object(nx, 'phase1', return_value=False):
+            nx.check(self.c, 1, dict({'pack': other, 'index': 0, 'choice': oq[0]['answer']}, **bodies[3]))
+        got = {r['source']: (r['support'], r['assisted']) for r in self.c.execute("SELECT source, support, assisted FROM learning_events WHERE user_id=1 AND kind='next-check'")}
+        self.assertEqual([got[f"next:{pid}:q{i}"] for i in range(3)], [(None, None), (0, 0), (1, 1)])  # an older page: unknown in both (G1 SUP-04)
+        self.assertEqual(got[f"next:{other}:q0"], (None, 1))  # 正式版: no level kept, assisted as before
+
     def test_check_round_out_of_order_replay_and_retake(self):
         pid = self.pid()
         m = nx.material(self.c, 1, pid, offline=True)[0]
@@ -504,15 +537,70 @@ class NextGraphTests(unittest.TestCase):
         self.assertEqual(code, 200); self.assertTrue(guest['correct']); self.assertNotIn('status', guest)  # a guest is told, nothing stored
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM learning_events WHERE node=?', ('voice-basic',)).fetchone()[0], 0)
         wrong = (right[qs[0]['id']] + 1) % len(qs[0]['options'])
-        r, _ = nx.node_answer(self.c, 1, {'question': qs[0]['id'], 'choice': wrong})
+        r, _ = nx.node_answer(self.c, 1, {'question': qs[0]['id'], 'choice': wrong, 'assisted': False})
         self.assertFalse(r['correct']); self.assertEqual(r['status'], 'watch')
         card = self.c.execute("SELECT kind, node, source FROM next_cards WHERE user_id=1 AND norm=?", (f"gq:{qs[0]['id']}",)).fetchone()
         self.assertEqual((card['kind'], card['node'], card['source']), ('question', 'voice-basic', 'mistake'))
-        r, _ = nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': right[qs[1]['id']]})
+        r, _ = nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': right[qs[1]['id']], 'assisted': False})
         self.assertTrue(r['correct']); self.assertEqual(r['status'], 'tried')  # right after a wrong one: 做对过 (已验证: test_grammar_proof)
         self.assertEqual(r['proof'], {'right': 1, 'need': 2, 'later_day': False})
         self.assertEqual(nx.node_answer(self.c, 1, {'question': 999999, 'choice': 0})[1], 404)
         self.assertEqual(nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': 9})[1], 400)
+
+    def test_point_answers_record_help_as_the_page_said_and_unknown_when_it_said_nothing(self):
+        # G1 review 2026-12-15: assisted used to be written as 0 here, so 独立完成 had no data behind it
+        right = {r['id']: r['answer'] for r in self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic'")}
+        ids = sorted(right)[:4]
+        ev = lambda q: self.c.execute("SELECT assisted, evaluator, details FROM learning_events WHERE user_id=1 AND source LIKE ?", (f"next-node:{q}:%",)).fetchone()
+        r, _ = nx.node_answer(self.c, 1, {'question': ids[0], 'choice': right[ids[0]]})  # an older page
+        self.assertEqual((ev(ids[0])['assisted'], ev(ids[0])['evaluator']), (None, 'rule'))
+        self.assertEqual(r['proof'], {'right': 0, 'need': 2, 'later_day': False})
+        self.assertNotEqual(r['status'], 'tried')  # right, but not known to be unaided: not 做对过 yet
+        r, _ = nx.node_answer(self.c, 1, {'question': ids[1], 'choice': right[ids[1]], 'assisted': False})
+        self.assertEqual(ev(ids[1])['assisted'], 0); self.assertEqual((r['status'], r['proof']['right']), ('tried', 1))
+        nx.node_answer(self.c, 1, {'question': ids[2], 'choice': right[ids[2]], 'assisted': True, 'support': ['hint']})
+        self.assertEqual((ev(ids[2])['assisted'], json.loads(ev(ids[2])['details'])['support']), (1, ['hint']))
+        nx.node_answer(self.c, 1, {'question': ids[3], 'choice': right[ids[3]], 'assisted': 'no'})  # malformed: not known
+        self.assertIsNone(ev(ids[3])['assisted'])
+
+    def test_point_answers_record_the_help_level_of_where_they_were_answered_on_the_beta_only(self):
+        # G1's contract batch 1 (evidence_rules.SURFACE_DEFAULT): a point's page shows its lesson beside the question (1),
+        # 辨析 its 「怎么区分」 (1), a mistake back as another question names its point (1); mix and exam show neither (0)
+        right = {r['id']: r['answer'] for r in self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic'")}
+        ids = sorted(right)[:6]
+        row = lambda q: tuple(self.c.execute("SELECT support, assisted FROM learning_events WHERE user_id=1 AND source LIKE ?", (f"next-node:{q}:%",)).fetchone())
+        froms = [None, 'mix', 'mix-pair', 'review', 'exam']
+        with patch.object(nx, 'phase1', return_value=True):
+            for q, f in zip(ids, froms):
+                r, _ = nx.node_answer(self.c, 1, dict({'question': q, 'choice': right[q], 'assisted': False}, **({'from': f} if f else {})))
+        self.assertEqual([row(q) for q in ids[:5]], [(1, 0), (0, 0), (1, 0), (1, 0), (0, 0)])  # assisted as before: the page's states do not move
+        self.assertEqual(r['status'], 'tried')
+        with patch.object(nx, 'phase1', return_value=False):
+            nx.node_answer(self.c, 1, {'question': ids[5], 'choice': right[ids[5]], 'assisted': False})
+        self.assertEqual(row(ids[5]), (None, 0))  # 正式版: no level kept
+        d = json.loads(self.c.execute("SELECT details FROM learning_events WHERE source LIKE ?", (f"next-node:{ids[2]}:%",)).fetchone()[0])
+        self.assertEqual(d['from'], 'mix-pair')
+
+    def test_once_the_owner_decides_assisted_follows_the_level(self):
+        # G1.md §7 item 1, not yet decided (evidence_rules.ASSISTED_FROM_SUPPORT): then a point's page is not unaided
+        q, a = self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic' ORDER BY id").fetchone()
+        import evidence_rules as ER
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', True), patch.object(nx, 'phase1', return_value=True):
+            r, _ = nx.node_answer(self.c, 1, {'question': q, 'choice': a, 'assisted': False})
+        self.assertEqual(tuple(self.c.execute("SELECT support, assisted FROM learning_events WHERE user_id=1").fetchone()), (1, 1))
+        self.assertNotEqual(r['status'], 'tried')
+
+    def test_a_question_whose_answer_came_back_within_a_day_is_not_unaided(self):
+        q, a = self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic' ORDER BY id").fetchone()
+        t0 = (int(time.time() // 86400) - 3) * 86400 + 86100  # five minutes before a UTC midnight
+        rows = lambda: [tuple(r) for r in self.c.execute("SELECT source, assisted FROM learning_events WHERE user_id=1 AND source LIKE ? ORDER BY created", (f"next-node:{q}:%",))]
+        for at in (t0, t0 + 600, t0 + 600 + 86400 + 60):  # then ten minutes later (a new UTC day), then over a day after that
+            with patch('time.time', return_value=at):
+                nx.node_answer(self.c, 1, {'question': q, 'choice': a, 'assisted': False})
+        day = t0 // 86400
+        self.assertEqual(rows(), [(f"next-node:{q}:{day}", 0), (f"next-node:{q}:{day + 1}", 1), (f"next-node:{q}:{day + 2}", 0)])
+        d = json.loads(self.c.execute("SELECT details FROM learning_events WHERE source=?", (f"next-node:{q}:{day + 1}",)).fetchone()[0])
+        self.assertEqual(d['support'], ['answer'])
 
     def test_a_point_got_wrong_becomes_a_short_step_in_todays_plan_and_stays_ticked(self):
         nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'work', 'themes': ['work'], 'minutes': 15})
@@ -1064,7 +1152,8 @@ class ZhHelpPageTests(IntroStepsTests):
         import re as _re
         src = (self.SRC / '21-study-listen.js').read_text(encoding='utf-8')
         fns = _re.search(r'    const sentZh = .*?\n    const zhHelpNote = .*?\n.*?\n', src, _re.S).group(0)
-        js = ('const esc = s => s; let on = false; const zhHelp = () => on; const m = {sentence_zh: {"A b.": "甲乙。"}};' + fns +
+        js = ('const esc = s => s; let on = false; const zhHelp = () => on; const m = {sentence_zh: {"A b.": "甲乙。"}};'
+              'const id = "pack", HELP = {use() {}};' + fns +
               'const off = [sentZh("A b.", "line-zh"), zhHelpNote(["A b.", "C d."])]; on = true;'
               'console.log(JSON.stringify([off, sentZh("A b.", "line-zh"), sentZh("C d.", "sent-zh"), zhHelpNote(["A b.", "C d."]), zhHelpNote(["A b."])]));')
         off, one, none, note, full = self.node(js)

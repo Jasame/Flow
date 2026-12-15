@@ -38,6 +38,26 @@
     if (form && form.disposeQuickLogin) form.disposeQuickLogin();
     if (form && form.langUndo) form.langUndo.hidden = false;
   }
+  // A dialog over the page (a sheet, 81-privacy.js's document layer): everything else on the page is put out of reach
+  // while it is open — no focus, no tap, not read out (inert; aria-hidden for a screen reader on Safari before 15.5) —
+  // and given back as it was when it closes (handoff 5.13). The toast stays: it says what just happened. What is already
+  // out of reach (a dialog under this one, the closing sheet's copy) is left to whoever put it there.
+  function isolateBehind(keep) {
+    const done = [];
+    [...document.body.children].forEach(c => {
+      if (c === keep || c.contains(keep) || c.id === 'toast' || c.hasAttribute('inert') || /^(SCRIPT|STYLE|LINK|NOSCRIPT|TEMPLATE)$/.test(c.tagName)) return;
+      done.push([c, c.getAttribute('aria-hidden')]);
+      c.setAttribute('inert', ''); c.setAttribute('aria-hidden', 'true');
+    });
+    return () => done.forEach(([c, was]) => { c.removeAttribute('inert'); if (was == null) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', was); });
+  }
+  // the sheet's own: on while a sheet (not the side panel beside a text) is open
+  let sheetFree = null;
+  function sheetIsolate() {
+    const on = !sheetEl.hidden && !sheetEl.classList.contains('side');
+    if (on && !sheetFree) sheetFree = isolateBehind(sheetEl);
+    else if (!on && sheetFree) { sheetFree(); sheetFree = null; }
+  }
   function openSheet(html, onMount, opts) {
     cancelLogin();
     if (sheetEl.hidden) sheetReturn = document.activeElement;
@@ -45,6 +65,8 @@
     sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
     document.body.classList.toggle('side-sheet', side);
     sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
+    if (sheetFree) { sheetFree(); sheetFree = null; }  // a side column turned into a sheet, or the other way: as it is now
+    sheetIsolate();
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
     const content = sheetCard.firstElementChild;
@@ -75,6 +97,7 @@
     if (sheetEl.hidden || !sheetEl.classList.contains('side') || SIDE.matches) return;
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
     document.body.classList.remove('side-sheet'); document.body.classList.add('sheet-open');
+    sheetIsolate();
   }
   if (SIDE.addEventListener) SIDE.addEventListener('change', sideToSheet); else if (SIDE.addListener) SIDE.addListener(sideToSheet);
   // Both delayed layout passes must yield to the same scroll gesture, even before the first scroll event.
@@ -246,6 +269,7 @@
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
+    sheetIsolate();
     if (sheetReturn && document.contains(sheetReturn) && sheetReturn.focus) sheetReturn.focus({ preventScroll: true });
     sheetReturn = null;
   }
@@ -864,7 +888,7 @@
   function roleTabs() { const t = document.querySelector('[data-nav="today"] span'); if (t) t.textContent = S.user && S.user.teacher ? '班级' : '今日'; }
 
   /* ---------- router ---------- */
-  function setNav(name) { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); homeBack(name); }
+  function setNav(name) { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); homeBack(name); pendingShow(); }
   // The skip link targets the current main region. Changing the hash would start a new route.
   const skipMain = document.querySelector('a.skip[href="#view"]');
   if (skipMain) skipMain.addEventListener('click', e => {
@@ -1070,8 +1094,10 @@
   let lastY = 0;
   window.addEventListener('scroll', () => {
     const y = window.scrollY, reading = /^#\/m\//.test(location.hash);
-    bar.classList.toggle('hide', reading && y > 140 && y > lastY + 2);
-    if (y < lastY - 2) bar.classList.remove('hide');
+    // a move of 2 px or less changes nothing (a finger resting on the glass, a rubber-band settling): before, it showed
+    // the bar again, and the next scroll hid it, so it flickered (handoff 5.16)
+    if (!reading || y <= 140 || y < lastY - 2) bar.classList.remove('hide');
+    else if (y > lastY + 2) bar.classList.add('hide');
     lastY = y;
   }, { passive: true });
 

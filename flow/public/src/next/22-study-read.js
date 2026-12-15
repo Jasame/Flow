@@ -137,7 +137,8 @@
       });
       bindParasSwitch(pane, read);
       const zg = pane.querySelector('#zhGuide');
-      if (zg) zg.onclick = () => { const t = pane.querySelector('#zhText'), open = t.hidden; t.hidden = !open; zg.setAttribute('aria-expanded', String(open)); };
+      if (zg) zg.onclick = () => { const t = pane.querySelector('#zhText'), open = t.hidden; t.hidden = !open; zg.setAttribute('aria-expanded', String(open)); if (open) HELP.use('zh', id); };
+      if (zg && zhHelp()) HELP.use('zh', id);  // 中文辅助 on: the guide is open from the start
       const mk = pane.querySelector('#mkVar');
       if (mk) mk.onclick = async () => {
         if (!S.user) return needLogin('登录后可以让 AI 把这篇改写成适合你的难度（每天的 AI 次数有上限）。');

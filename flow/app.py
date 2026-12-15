@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   learning.schema(c)
   account.schema(c)
   __import__('auth_service').schema(c)
+  __import__('experiments').schema(c)
   lab.schema(c)
   daily.schema(c)
   adaptive.schema(c)
@@ -982,7 +983,7 @@ if __name__=='__main__':
  elif args.create_admin:
   name=input('管理员用户名: ').strip();p=getpass.getpass('密码（至少10位）: ')
   if not 3<=len(name)<=40 or not 10<=len(p)<=200:raise SystemExit('用户名或密码长度不符合要求')
-  with db() as c:c.execute('INSERT INTO users(username,password,admin,created) VALUES(?,?,1,?)',(name,password(p),time.time()))
+  with db() as c:c.execute('INSERT INTO users(id,username,password,admin,created) VALUES('+__import__('auth_service').NEW_ID+',?,?,1,?)',(name,password(p),time.time()))
   print('管理员已创建')
  else:
   import ai_jobs

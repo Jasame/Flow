@@ -52,6 +52,16 @@ class DictionaryTests(Base):
         self.assertEqual(ranks, sorted(ranks))
         self.assertEqual(wl.suggest('自'), []); self.assertEqual(wl.suggest(''), [])
 
+    def test_offered_words_carry_one_line_of_english(self):
+        with patch.object(nx, '_english_meanings', return_value={'receive': 'v. get something\nv. welcome'}):
+            row = next(x for x in self.find('recieve')[0]['near'] if x['word'] == 'receive')
+            self.assertEqual(row['meaning_en'], 'v. get something')
+            self.assertTrue(row['brief'])
+            row = next(x for x in wl.suggest('receiv') if x['word'] == 'receive')
+            self.assertEqual(row['meaning_en'], 'v. get something')
+        with patch.object(nx, '_english_meanings', return_value={}):
+            self.assertNotIn('meaning_en', wl.suggest('receiv')[0])
+
     def test_a_misspelling_gets_near_words_and_no_entry(self):
         o = self.find('recieve')[0]
         self.assertIsNone(o['entry'])

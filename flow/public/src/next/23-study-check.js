@@ -89,7 +89,7 @@
       const result = k => { const g = got[k];
         if (g.resumed) return `<p class="chk-h"><b>${g.correct ? zhEn('上次答对了', 'Previously correct') : zhEn('上次答错了', 'Previously incorrect')}</b></p>
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`;
-        return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[g.answer]}</b>${g.evidence ? `<span class="tiny muted">${aside() ? '左边原文已经标出来' : '答案在原文这里'}</span>` : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
+        return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[optionOrder(id + ':' + k, m.questions[k].options.length).indexOf(g.answer)]}</b>${g.evidence ? `<span class="tiny muted">${aside() ? '左边原文已经标出来' : '答案在原文这里'}</span>` : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`; };
       // The question goes to the top of the screen (the material's title scrolls away), so that on a short phone the two
       // options that stay and the block under them are all on screen; the first question is left where the step opened.
@@ -153,7 +153,7 @@
         H().innerHTML = `<div class="stack-s chk1">${note}<div class="q" data-q="${k}"><div class="chk-top"><span class="tiny muted">第 ${k + 1} / ${n} 题${q.type ? ` · ${esc(q.type)}` : ''}</span>
           ${aside() ? '' : `<span class="chk-dots" aria-hidden="true">${m.questions.map((x, i) => `<i${i <= k || got[i] ? ' class="on"' : ''}></i>`).join('')}</span>`}</div>
           <div class="prompt">${esc(q.prompt)}</div>
-          ${q.options.map((o, j) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}
+          ${optionOrder(id + ':' + k, q.options.length).map((j, pos) => [q.options[j], j, pos]).map(([o, j, pos]) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[pos]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}
           ${aside() ? '<nav class="chk-nav"></nav>' : ''}<div class="fb card flat chk-res" aria-live="polite">${g ? result(k) : ''}</div></div></div>`;
         onward(); navOn(k);
         const box = H().querySelector('.q');
@@ -179,7 +179,8 @@
           const j = Number(b.dataset.o);
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
-            const body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version };
+            // help used on this text before the answer (20-study.js HELP): 查词, AI 讲解, 中文
+            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version, assisted: help.length > 0, support: help };
             validateAnswer(k);
             // Keep a second attempt behind the first answer during a reconnect.
             const pendingAnswer = () => OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&

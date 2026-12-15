@@ -143,8 +143,8 @@ def typing(pg):
 
 
 def answer_all(pg, pick=0):
-    """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option, -1 = the last), then 下一题,
-    and 看结果 after the last. Returns what each screen showed after its answer."""
+    """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option on screen, -1 = the last),
+    then 下一题, and 看结果 after the last. Returns what each screen showed after its answer."""
     seen = []
     for _ in range(12):
         opts = pg.query_selector_all('#pane .q .ans:not([disabled])')
@@ -154,8 +154,11 @@ def answer_all(pg, pick=0):
         seen.append(pg.evaluate("""() => { const b = document.getElementById('chkGo').getBoundingClientRect(), tabs = document.querySelector('nav.tabs'), t = tabs ? tabs.getBoundingClientRect() : null;
           return { qs: document.querySelectorAll('#pane .q').length, left: document.querySelectorAll('#pane .chk-o:not(.gone)').length, right: document.querySelectorAll('#pane .ans.right').length,
                    mine: document.querySelectorAll('#pane .ans .me').length, wrong: document.querySelectorAll('#pane .ans.wrong').length, go: document.getElementById('chkGo').textContent,
-                   head: document.querySelector('#pane .chk-h b').textContent, dots: document.querySelectorAll('#pane .chk-dots i').length, on: document.querySelectorAll('#pane .chk-dots i.on').length,
+                   head: document.querySelector('#pane .chk-h b').textContent, rightK: (document.querySelector('#pane .ans.right .k') || {}).textContent, dots: document.querySelectorAll('#pane .chk-dots i').length, on: document.querySelectorAll('#pane .chk-dots i.on').length,
                    goBottom: Math.round(b.bottom), floor: t && getComputedStyle(tabs).position === 'fixed' && t.top > innerHeight / 2 ? Math.round(t.top) : innerHeight }; }"""))
+        h = seen[-1]['head']
+        if h[-1:] in 'ABCD' and h[-2:-1] == ' ':  # 「正确答案是 X」 names the letter shown on the right answer (5.11: options shown in their own order)
+            assert h[-1] == seen[-1]['rightK'], seen[-1]
         pg.click('#chkGo'); pg.wait_for_timeout(300)
     return seen
 
@@ -1123,8 +1126,9 @@ def run_device(pw, dev, opts):
           return { title: (p.querySelector('h1,h2') || {}).textContent, on: on.map(e => e.id || e.getAttribute('href')), fill: Math.round(100 * (p.firstElementChild ? p.firstElementChild.getBoundingClientRect().bottom : 0) / innerHeight), right: r.left >= l.right && r.width > l.width, sheet: !document.getElementById('sheet').hidden,
             x: [...p.querySelectorAll('button[data-close]')].filter(b => getComputedStyle(b).display !== 'none').length, keys: getComputedStyle(document.getElementById('meKeys')).display !== 'none',
             low: [...document.querySelectorAll('.me-main .grow, .me-side .grow, .me-main .me-tile')].filter(e => e.getBoundingClientRect().height < 56).length, wide: document.documentElement.scrollWidth > innerWidth }; }""")
-        check(dev, 'me on a tablet: the groups all open on the left, 使用习惯 open on the right with its row lit (the column is not left bare), no sheet and no ✕, rows 56 high',
-              box == '#mePane' and shut == [['account', True], ['help', True]] and pg.is_visible('#chPw') and pg.is_visible('[data-tap="me-guide"]') and tb['title'] == '使用习惯' and tb['on'] == ['#/me/habits'] and tb['fill'] >= 55
+        # upright, 账号和隐私 starts folded as on a phone (A0 2026-12-15: 退出登录 not two screens down); 帮助 is a heading
+        check(dev, 'me on a tablet: 帮助 open on the left, 账号和隐私 folded (upright), 使用习惯 open on the right with its row lit (the column is not left bare), no sheet and no ✕, rows 56 high',
+              box == '#mePane' and shut == [['account', False], ['help', True]] and not pg.is_visible('#chPw') and pg.is_visible('[data-tap="me-guide"]') and tb['title'] == '使用习惯' and tb['on'] == ['#/me/habits'] and tb['fill'] >= 55
               and tb['right'] and not tb['sheet'] and tb['x'] == 0 and tb['keys'] and tb['low'] == 0 and not tb['wide'], (box, shut, tb))
         pg.click('#meKeys'); pg.wait_for_selector('#mePane dl.keys', timeout=4000)
         keys = pg.evaluate("() => [document.querySelector('#mePane h2').textContent, document.querySelectorAll('#mePane dl.keys dt').length, [...document.querySelectorAll('.me-cols .me-on')].map(e => e.id), !document.getElementById('sheet').hidden]")
@@ -1142,7 +1146,9 @@ def run_device(pw, dev, opts):
         check(dev, 'me on a tablet: a sheet that is not a row\'s (了解更多) stays a sheet right after a tap on a row', q['sheet'] == '按我的学习记录推荐' and q['pane'] == '每周目标', q)
         pg.click('#sheetCard [data-close]'); pg.wait_for_timeout(300); q = pg.evaluate(ME_PANE)
         check(dev, 'me on a tablet: closing that sheet leaves the column as it was', q['sheet'] is None and q['pane'] == '每周目标' and q['on'] == ['meHabit'], q)
-        # 修改密码 opened by a tap: no field focused (a finger would get the keyboard over the page)
+        # 修改密码 opened by a tap: no field focused (a finger would get the keyboard over the page); 账号和隐私 is folded at
+        # first (A0 2026-12-15), so it is tapped open first; it stays open from here on
+        pg.click('#meFold-account summary'); pg.wait_for_timeout(300)
         pg.click('#chPw'); pg.wait_for_selector('#mePane #cp', timeout=4000); q = pg.evaluate(ME_PANE)
         check(dev, 'me on a tablet: 修改密码 opens in the column, focus on the column itself (no field), nothing to close', q['pane'] == '修改密码' and not q['field'] and q['act'] == 'DIV#' and q['close'] == 0 and not q['nested'] and q['sheet'] is None, q)
         # what is opened from inside the column has its 完成, which leads back to the row's own; focus back on the row
@@ -1198,10 +1204,13 @@ def run_device(pw, dev, opts):
           document.querySelector('#mePane [data-hb=look][data-v=std]').click(); return { was, now, back: row(), low }; }""")
         check(dev, 'me on a tablet: 使用习惯 opens on the right under one h1, its switches 56 to tap', q['pane'] == '使用习惯' and q['h1'] == 1 and q['sheet'] is None and pg.evaluate('location.hash') == '#/me' and not hb['low'], (q, hb['low']))
         check(dev, 'me on a tablet: 显示 changed on the right, the row on the left says so at once', hb['was'] != hb['now'] and hb['back'] == hb['was'], hb)
-        # the groups are headings there: not a Tab stop, and a click does not fold them
-        pg.evaluate("document.querySelector('#meFold-help summary').click()")
+        # 帮助 is a heading there: not a Tab stop, and a click does not fold it; 账号和隐私 (upright) a fold a tap opens
+        pg.evaluate("document.querySelector('#meFold-help summary').click()"); pg.wait_for_timeout(300)
         fs = pg.evaluate("() => [...document.querySelectorAll('#view details.me-fold')].map(d => [d.open, d.querySelector('summary').getAttribute('tabindex')])")
-        check(dev, 'me on a tablet: the groups stay open, their headings are no Tab stop', fs == [[True, '-1'], [True, '-1']], fs)
+        check(dev, 'me on a tablet: 帮助 stays open and is no Tab stop; 账号和隐私, tapped open above, is still open and is one', fs == [[True, None], [True, '-1']] and pg.is_visible('#chPw'), fs)
+        # 常用 under who (A0 2026-12-15): 设置、AI 用量、切换账号、退出登录 on the first screen
+        qk = pg.evaluate("() => [...document.querySelectorAll('.me-quick .me-q')].filter(b => b.getBoundingClientRect().bottom <= innerHeight).map(b => b.textContent.trim())")
+        check(dev, 'me on a tablet: 设置、AI 用量、切换账号、退出登录 on the first screen', qk == ['设置', 'AI 用量', '切换账号', '退出登录'], qk)
         # turned with a form half filled in: nothing is drawn again; at a phone's width the form goes on in a sheet
         vp = pg.viewport_size
         pg.click('#chPw'); pg.wait_for_selector('#mePane #cp', timeout=4000); pg.fill('#cp [name=old]', 'old one'); pg.fill('#cp [name=new]', 'half typed'); pg.focus('#cp [name=new]')
@@ -1226,6 +1235,8 @@ def run_device(pw, dev, opts):
     else:
         check(dev, 'me: 账号和隐私 and 帮助 are two folds, shut until tapped', shut == [['account', False], ['help', False]] and not pg.is_visible('#chPw'), shut)
         check(dev, 'me: no column on the right, no 键盘快捷键 row', box == '#sheetCard' and not pg.is_visible('#meKeys') and not pg.is_visible('#mePane'), box)
+        qk = pg.evaluate("() => [...document.querySelectorAll('.me-quick .me-q')].filter(b => b.getBoundingClientRect().bottom <= innerHeight).map(b => b.textContent.trim())")
+        check(dev, 'me: 设置、AI 用量、切换账号、退出登录 on the first screen (A0 2026-12-15)', qk == ['设置', 'AI 用量', '切换账号', '退出登录'], qk)
         pg.click('#meFold-help summary'); pg.wait_for_timeout(300)
         check(dev, 'me: a tap on 帮助 opens it in place', pg.is_visible('[data-tap="me-guide"]') and not pg.is_visible('#chPw'))
     go(pg, '#/me/account'); pg.wait_for_function("() => !document.querySelector('#acctEmail .spin')", timeout=5000)
@@ -1533,7 +1544,28 @@ def platform_run(pw):
         if link:
             link.dispatch_event('pointerdown'); pg.wait_for_timeout(250)
         check(dev, 'preload: touching a material link starts its request before the tap ends', link is not None and any(a.startswith('/api/next/material?id=') for a in asked), asked[:5])
-        go(pg, '#/me'); pg.click('#out'); pg.wait_for_timeout(800)
+        # 退出登录 asks first, with 「也清掉这台设备上的学习设置」 (handoff 5.14). Left unticked, signing out is as before: the
+        # settings stay. (A page of its own, its /api/logout answered here, so the learner's session is still there below.)
+        SEED = """() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
+          localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }"""
+        uctx, up = page(IPHONE_UA)
+        up.route('**/api/logout', lambda r: r.fulfill(json={'ok': True}))
+        up.evaluate(SEED); go(up, '#/me'); up.click('#out'); up.wait_for_selector('#sheet #soGo', timeout=4000)
+        up.click('#soGo'); up.wait_for_timeout(800)
+        kept = up.evaluate("() => [(document.getElementById('toast') || {}).textContent || ''].concat(['flow-next-guest', 'flow-next-lib-theme'].map(k => localStorage.getItem(k) !== null))")
+        check(dev, 'sign out: left unticked, it only signs out (已退出); this device\'s learning settings (goal and level, topic) stay', kept == ['已退出', True, True], kept)
+        uctx.close()
+        # ticked, what a signed-out visitor would see of this learner goes (the device's own voice stays)
+        pg.evaluate("""() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
+          localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }""")
+        go(pg, '#/me'); voice = pg.evaluate("() => localStorage.getItem('flow-next-voice')")  # this device's voice, as it is now
+        pg.click('#out'); pg.wait_for_selector('#sheet #soGo', timeout=4000)
+        ask = pg.evaluate("() => [document.getElementById('sheetTitle').textContent, !!document.querySelector('#sheet input[name=clear]:not(:checked)'), !!document.getElementById('out')]")
+        check(dev, 'sign out: asks first (退出登录？), the box to clear this device unticked, still signed in until confirmed', ask == ['退出登录？', True, True], ask)
+        pg.check('#sheet input[name=clear]'); pg.click('#soGo'); pg.wait_for_timeout(800)
+        kept = pg.evaluate("() => ['flow-next-guest', 'flow-next-lib-theme', 'flow-next-review-other', 'flow-next-voice'].map(k => localStorage.getItem(k))")
+        check(dev, 'sign out: ticked, this device\'s learning settings go (goal and level, topic, both review copies), its voice stays',
+              kept[:3] == [None, None, None] and kept[3] == voice and voice is not None, (kept, voice))
         left = pg.evaluate("() => localStorage.getItem('flow-snap') || ''")
         check(dev, 'preload: signing out clears the copy kept on the phone (a guest\'s 今日 may follow, nothing of the account)',
               '"owner":"u' not in left and 'username' not in left, left[:120])
@@ -4895,7 +4927,7 @@ def privacy_run(pw):
         val = (pg.text_content('#meAgeV') or '').strip()
         check(dev, '老账号: asked once, Esc and the backdrop do not dismiss it, answered it is not asked again', stays and gone and not again and val == '18 岁及以上',
               (stays, gone, again, val))
-        pg.click('#meFold-account summary'); pg.wait_for_timeout(300)  # 我的 → 账号和隐私 → 隐私说明: three taps from the tab (D2)
+        pg.evaluate("() => { const d = document.getElementById('meFold-account'); if (!d.open) d.querySelector('summary').click(); }"); pg.wait_for_timeout(300)  # 我的 → 账号和隐私 → 隐私说明: three taps from the tab (D2); a fold opened earlier stays open
         pg.click('#meFold-account a[href="#/guide/privacy"]'); pg.wait_for_timeout(1200)
         text = pg.text_content('#view') or ''
         check(dev, '我的 → 账号和隐私 → 隐私说明 opens the chapter', '香港的服务器' in text and '阿里云百炼' in text, text[:60])
@@ -6976,9 +7008,9 @@ def review_side_run(pw):
         check(dev, '查词: a misspelling asks AI by itself once Enter or 查 opened it (typing asked nothing): just the word goes, the explanation (no AI mark: marks off) with 这条不对, the near words under it',
               'receive' in near and asked == [{'q': 'comm'}, {'q': 'recieve'}] and 'AI生成' not in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')) and below and not pg.query_selector('#lkAsk'), [near, asked, ai[:120], below])
         pg.unroute('**/api/next/lookup/ai')
-        pg.route('**/api/next/lookup/ai', lambda r: r.fulfill(status=429, json={'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}))
+        pg.route('**/api/next/lookup/ai', lambda r: r.fulfill(status=429, json={'error': '今天的 AI 解释次数用完了，北京时间 00:00 重置', 'code': 'lookup_day'}))
         go(pg, '#/lookup/recieev'); pg.wait_for_selector('#lkAsk', timeout=8000)
-        check(dev, '查词: today\'s AI explanations used up: back to 让 AI 解释 with why', '明天可以再点' in (pg.text_content('#lkAi') or ''), pg.text_content('#lkAi'))
+        check(dev, '查词: today\'s AI explanations used up: back to 让 AI 解释 with why', '北京时间 00:00 以后可以再点' in (pg.text_content('#lkAi') or ''), pg.text_content('#lkAi'))
         go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
         zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
@@ -7498,8 +7530,8 @@ def shell_run(pw):
         go(pg, '#/me')
         ml = pg.evaluate("""async () => { const h = await (await fetch('/api/next/home')).json(), o = await (await fetch('/api/next/vocab')).json(), st = h.stats;
           return { line: [...document.querySelectorAll('#view .me-head .me-line')].map(e => e.textContent.trim())[1], days: st.habit.done, texts: st.materials_done, words: st.word_cards, total: o.total, cards: st.cards }; }""")
-        check(dev, '我的: 「这周学了 N 天 · 累计 N 篇 · 单词本 N 个」, the words as many as the word page says (not every card)',
-              ml['words'] == ml['total'] and ml['line'] == f"这周学了 {ml['days']} 天 · 累计 {ml['texts']} 篇 · 单词本 {ml['words']} 个", ml)
+        check(dev, '我的: 「这周学了 N 天 · 累计 N 篇 · 单词本现有 N 个」 (现有: the word list now, not a running total — it goes down when a word is deleted), the words as many as the word page says (not every card)',
+              ml['words'] == ml['total'] and ml['line'] == f"这周学了 {ml['days']} 天 · 累计 {ml['texts']} 篇 · 单词本现有 {ml['words']} 个", ml)
         # 练习记录 (the user, 2026-11-27: 「现在看过这个记录就消失了…留存下来，下次复习的时候还能再看一看」): after a 仿写
         # its feedback is kept: under the practice itself (之前练过), in 我的 → 进步 → 练习记录, and as a page of its own;
         # deleting says what goes and what stays, and the record is gone from all three
