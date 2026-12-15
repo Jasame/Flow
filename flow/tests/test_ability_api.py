@@ -434,6 +434,25 @@ class RoundTests(Db):
         self.assertEqual([a for a, b in zip(asked, asked[1:]) if a == b], [])
         self.assertTrue(len(set(asked)) >= 3 and ids[7] in asked and ids[0] not in asked, asked)
 
+    def test_mistakes_on_one_point_never_ask_the_same_in_one_round(self):
+        """G1: two mistakes on a point, reviewed as often, were given the same other question in half of the rounds."""
+        import vocab_service as vs
+        for beta, missed in ((True, (1, 4)), (True, (7, 0, 3)), (False, (4, 1)), (False, (2, 3, 9))):
+            with self.subTest(beta=beta, missed=missed):
+                for t in ('next_undo', 'next_reviews', 'next_cards', 'learning_events', 'item_ledger', 'item_exposures'):
+                    self.c.execute(f'DELETE FROM {t}')
+                self.c.commit(); self.beta.return_value = beta; self.clock.return_value = NOW
+                for n in missed:
+                    self.answer(n, False, **{'from': None})
+                for _ in range(6):
+                    self.clock.return_value += 3 * DAY
+                    cards = [x for x in vs.queue(self.c, self.uid, part='other')['items'] if x.get('variant')]
+                    asked = [x['variant']['id'] for x in cards]
+                    self.assertEqual((len(cards), len(set(asked))), (len(missed), len(missed)), asked)
+                    for x, q in zip(cards, asked):
+                        nx.node_answer(self.c, self.uid, {'question': q, 'choice': (dict(self.questions())[q] + 1) % 4, 'from': 'review', 'assisted': False})
+                        vs.rate(self.c, self.uid, {'id': x['id'], 'rating': 'again'})
+
     def test_the_one_asked_last_is_not_asked_twice_running(self):
         ids = self.ids(); self.had(ids[1:4])
         turn = [GB.variant(self.c, P, ids[0], k, self.uid)['id'] for k in range(3)]
