@@ -3020,3 +3020,10 @@
   - #974 指南：一天之内看过答案只在题目页和练习里查；能力雷达语法分不限没做过测评（操作指南）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49508910416
+
+### b370 · 2026-12-15 17:55
+- main `e8300ad`，构建 `099d55e`
+- 新合并的 PR（自 b369 起）：
+  - #955 单词复习页：数据库忙时不再等 15 秒后打不开（内测版）（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49512562791
