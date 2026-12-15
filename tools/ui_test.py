@@ -4331,7 +4331,18 @@ def speak_bar_check(browser):
     pg.wait_for_timeout(1700); by = pg.evaluate('window.__by'); x = pg.evaluate(READ)
     check(dev, '口语情景, the finger has just moved and a new line comes: the page waits (0.4 s) before it goes to it, then follows',
           len(by) >= 1 and by[0][1] >= 380 and x['stuck'] and clear(x) and not errors, {'asked to scroll (by what, ms after the finger)': by, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
-    finish(pg); ctx.close()
+    finish(pg)
+    # An answer that fails half way is taken off the page again: 「有新回答」, shown for its first sentence, goes with it (A1)
+    cdp = ctx.new_cdp_session(pg)
+    pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000); pg.wait_for_timeout(1300)
+    moved = go_back(); y1 = pg.evaluate('scrollY'); n = pg.evaluate("document.querySelectorAll('#chat .msg.ai').length")
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]})); pg.wait_for_timeout(700); m1 = pg.evaluate(MORE)
+    pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('error', {'error': 'The answer did not come through.'}))
+    pg.wait_for_function("n => !document.getElementById('dlgSend').disabled && document.querySelectorAll('#chat .msg.ai').length === n", arg=n, timeout=8000); pg.wait_for_timeout(500)
+    m2 = pg.evaluate(MORE); y2 = pg.evaluate('scrollY')
+    check(dev, '口语情景, reading back with 「有新回答」 shown and the answer fails half way: its line is taken away and the key with it, the page stays where it is',
+          moved and m1 and m1['shown'] and m2 and not m2['shown'] and m2['back'] == '1' and abs(y2 - y1) <= 1 and not errors, {'scrolled back': moved, 'key at the first sentence': m1, 'key after the failure': m2, 'before': y1, 'after': y2, 'errors': errors[:1]})
+    ctx.close()
     # English, the answers written out: with each correction 「看中文」 leaves the line before for the new one. What is taken
     # away above the screen the browser takes off the place too (scroll anchoring): the number is smaller, nothing on the
     # screen has moved, and nobody is reading back (B8, an iPad: 3 answers of 12 stayed under the bar). No hand touches
