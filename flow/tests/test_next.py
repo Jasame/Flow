@@ -848,6 +848,18 @@ class NextAudioTests(unittest.TestCase):
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.ielts_use(''); self.assertFalse(nx.ielts())
 
+    def test_a_request_without_the_test_cookie_leaves_no_answer_behind(self):
+        """The channel is asked each time: a request (or a test's clean-up) on one channel does not decide for what runs
+        next on the same thread (test_exam_mistakes failed after test_ability_radar this way, 2026-12-15)."""
+        from unittest.mock import patch
+        for use, on in ((nx.phase1_use, nx.phase1), (nx.ielts_use, nx.ielts)):
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                use(''); self.assertFalse(on())
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                self.assertTrue(on())
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                self.assertFalse(on())
+
     def test_who_the_learner_is_on_the_beta_only(self):
         """你现在是…… (第一期 1a): kept with the account on the 内测版 only, optional (null = 不想说), the 年级段 with the day
         it was chosen, so it moves up in September (no year of entry, D2); a year past 大四 it is not known any more;

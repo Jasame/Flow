@@ -23,6 +23,7 @@ tests/test_ci.py fails when a group of ui_test.py is in none of them. Each UI pr
 Everything CI runs is still run by CI on every pull request; this only makes the same runs shorter.
 """
 import os, re, shutil, subprocess, sys, time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -197,6 +198,15 @@ def jobs(argv):
     return max(1, min(8, os.cpu_count() or 2))
 
 
+# In CI a test that skips because the machine lacks a program it needs is a test that did not run: it fails the share
+MISSING_TOOL = re.compile(r'\bnode\b|\bno (?:age|ssh-keygen)\b', re.I)
+
+
+def skip_reasons(out):
+    """The reasons of the tests unittest -v reports as skipped."""
+    return [m[1] if m[1] is not None else m[2] for m in re.finditer(r"""\bskipped (?:'([^']*)'|"([^"]*)")""", out)]
+
+
 def run_files(names, workers):
     """Each file in its own process; prints one line per file as it finishes and the full output of a failed one."""
     def one(m):
@@ -205,18 +215,27 @@ def run_files(names, workers):
                            cwd=FLOW, capture_output=True, text=True)
         out = r.stdout + r.stderr
         ran = re.search(r'^Ran (\d+) tests?', out, re.M)
-        return m, r.returncode, time.time() - t, int(ran.group(1)) if ran else 0, out
+        return m, r.returncode, time.time() - t, int(ran.group(1)) if ran else 0, out, skip_reasons(out)
     t0, results = time.time(), []
     order = sorted(names, key=lambda m: -SECONDS.get(m, DEFAULT_SECONDS))  # the long ones first, so none is left for last
+    ci = os.environ.get('GITHUB_ACTIONS') == 'true'
     with ThreadPoolExecutor(workers) as ex:
-        for m, rc, dt, ran, out in ex.map(one, order):
-            results.append((m, rc, ran))
-            print(f"{'ok  ' if rc == 0 else 'FAIL'} {m:<28} {ran:4d} tests {dt:6.1f}s", flush=True)
+        for m, rc, dt, ran, out, skipped in ex.map(one, order):
+            missing = [why for why in skipped if ci and MISSING_TOOL.search(why)]
+            bad = bool(rc or ran == 0 or missing)
+            results.append((m, bad, ran, skipped))
+            print(f"{'FAIL' if bad else 'ok  '} {m:<28} {ran:4d} tests {dt:6.1f}s"
+                  + (f'  {len(skipped)} skipped' if skipped else ''), flush=True)
+            if missing:
+                print(f'     {len(missing)} skipped for a missing tool, which fails in CI: {", ".join(sorted(set(missing)))}')
             if rc or ran == 0:
                 print(out[-12000:], flush=True)
-    failed = [m for m, rc, ran in results if rc or ran == 0]
-    total = sum(ran for _, _, ran in results)
-    print(f'\n{total} tests in {len(results)} files, {time.time() - t0:.0f}s with {workers} at once; '
+    failed = [m for m, bad, _, _ in results if bad]
+    total = sum(ran for _, _, ran, _ in results)
+    reasons = Counter(why for *_, skipped in results for why in skipped)
+    if reasons:
+        print('\nskipped: ' + '; '.join(f'{n} × {why}' for why, n in reasons.most_common()))
+    print(f'\n{total} tests in {len(results)} files ({sum(reasons.values())} skipped), {time.time() - t0:.0f}s with {workers} at once; '
           + (f'FAILED: {" ".join(failed)}' if failed else 'all passed'), flush=True)
     return 1 if failed else 0
 

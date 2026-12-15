@@ -107,9 +107,9 @@ ERRORS = {
     'AI 服务这会儿太忙，请稍后再试；草稿还在。': 'The AI is too busy right now. Try again shortly; your draft is still here.',
     'AI 服务暂时繁忙，请稍后重试或先练习内置材料。': 'The AI is busy for the moment. Try again later, or practice with the built-in texts.',
     # chat_service.reserve: the day's AI use is full (the site's, or this account's; a paused account is below)
-    '今天的 AI 用量已满，北京时间早上 {n} 点恢复。': "Today's AI use is full. It comes back at {1} a.m. Beijing time.",
-    '本站今日 AI 调用额度已用完，北京时间早上 8 点重置。': "The site's AI use for today is full. It starts again at 8:00 Beijing time.",
-    '你今天的 {n} 次 AI 调用已用完，北京时间早上 {n} 点重置。': 'You have used your {1} AI {1|call|calls} for today. The limit resets at {2} a.m. Beijing time.',
+    '今天的 AI 用量已满，北京时间 00:00 恢复。': "Today's AI use is full. It comes back at midnight Beijing time.",
+    '本站今日 AI 调用额度已用完，北京时间 00:00 重置。': "The site's AI use for today is full. It starts again at midnight Beijing time.",
+    '你今天的 {n} 次 AI 调用已用完，北京时间 {n}:{n} 重置。': 'You have used your {1} AI {1|call|calls} for today. The limit resets at midnight Beijing time.',
     # next_service.py: settings kept with the account
     '没有这个主题色': 'No such accent color',
     '没有这个语言': 'No such language',
@@ -395,7 +395,7 @@ ERRORS = {
     '这段文字不能朗读': 'This passage cannot be read aloud',
     '登录后可以用 AI 朗读': 'Sign in to use the AI voice',
     '今天导入文章的 AI 朗读用完了，北京时间 00:00 重置；先用浏览器的声音': "Today's AI voice for your own texts is used up. It resets at midnight Beijing time; using the browser's voice for now",
-    '今天的 AI 用量已满，北京时间早上 8 点恢复；先用浏览器的声音': "Today's AI use is full. It comes back at 8 a.m. Beijing time; using the browser's voice for now",
+    '今天的 AI 用量已满，北京时间 00:00 恢复；先用浏览器的声音': "Today's AI use is full. It comes back at midnight Beijing time; using the browser's voice for now",
     '你的 AI 功能暂停中，先用浏览器的声音': "Your AI features are paused. Using the browser's voice for now",
     '今天用 AI 朗读的人多，导入的文章先用浏览器的声音，北京时间 00:00 重置': "Many people are using the AI voice today. Your own texts use the browser's voice for now. It resets at midnight Beijing time",
     '今天的 AI 朗读用完了，先用浏览器的声音': "Today's AI voice is used up. Using the browser's voice for now",

@@ -131,6 +131,7 @@ def _base(t, cid, current):
     """FROM … WHERE for the study rows of table t made by members inside their membership (the teacher and 员工 left out)."""
     sql = (f'FROM class_members m JOIN users u ON u.id=m.user_id JOIN classes k ON k.id=m.class_id JOIN "{t}" s ON s.user_id=m.user_id '
            'WHERE COALESCE(u.admin,0)=0 AND u.storage_no IS NULL AND m.user_id IS NOT k.teacher AND s.created>=m.joined_at AND (m.left_at IS NULL OR s.created<m.left_at)')
+    sql += __import__('progress_service').not_own(t, 's.')  # not study of their own
     args = []
     if t == 'next_heard':  # a 快速回想 question passed over is nothing (progress_service.study_day_kinds)
         sql += " AND (s.kind!='recall' OR s.count>=0)"

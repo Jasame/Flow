@@ -54,7 +54,7 @@ def activity(c, uid=None, since=0, until=None):
     out = {}
     for table, at, extra in sources:
         for u, d, n in c.execute(f'SELECT user_id, CAST((created+{ps.CN})/86400 AS INTEGER), COUNT(*) FROM {table} '
-                                 f'WHERE {" AND ".join(where + extra)} GROUP BY 1, 2', args):
+                                 f'WHERE {" AND ".join(where + extra)}{ps.not_own(table)} GROUP BY 1, 2', args):
             cell = out.setdefault(u, {}).setdefault(ps.EPOCH + datetime.timedelta(days=d), [0, 0, 0, 0])
             cell[at] += n
     return out
@@ -322,7 +322,7 @@ def ai_people(c):
     status = tts_service.site_status(c, day, {env: limits[key] for env, key in console_ops.TTS_KEYS.items()})
     return {'items': items, 'lookup': console_ops.lookup_limits(), 'tts': limits, 'voice_status': status, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
             'factor': [ai_quota.FACTOR_MIN, ai_quota.FACTOR_MAX], 'reason_max': ai_quota.REASON_MAX,
-            'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按 UTC 日算（北京时间早上 8 点换日）。'}
+            'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按北京时间的日期算（00:00 换日）。'}
 
 
 # ---------- onboarding funnel and weekly cohorts ----------
@@ -485,9 +485,8 @@ def exams(c):
 def ai(c, days=14, people=False):
     import console_ops
     days = 30 if int(days or 14) >= 30 else 14
-    now, td = time.time(), today()
-    utc_today = datetime.datetime.utcfromtimestamp(now).date()
-    by_day = dict(c.execute('SELECT day, SUM(count) FROM ai_usage WHERE day>=? GROUP BY day', ((utc_today - datetime.timedelta(days=days - 1)).isoformat(),)).fetchall())
+    now, td = time.time(), today()  # ai_usage's day is Beijing's too
+    by_day = dict(c.execute('SELECT day, SUM(count) FROM ai_usage WHERE day>=? GROUP BY day', ((td - datetime.timedelta(days=days - 1)).isoformat(),)).fetchall())
     kinds = {}
     for kind, status, n, wait in c.execute('SELECT kind, status, COUNT(*), AVG(updated-created) FROM lab_jobs WHERE created>? GROUP BY kind, status', (now - days * DAY,)):
         k = kinds.setdefault(kind, {'kind': kind, 'label': KIND_LABEL.get(kind, kind), 'complete': 0, 'failed': 0, 'other': 0, 'seconds': None})
@@ -502,32 +501,32 @@ def ai(c, days=14, people=False):
         tot = k['complete'] + k['failed']
         k['fail_pct'] = round(100 * k['failed'] / tot) if tot else None
     lim = console_ops.limits()
-    day = utc_today.isoformat()
+    day = td.isoformat()
     out = {
         'days': days, 'today': by_day.get(day, 0),
-        'by_day': [{'day': (utc_today - datetime.timedelta(days=i)).isoformat(), 'count': by_day.get((utc_today - datetime.timedelta(days=i)).isoformat(), 0)}
+        'by_day': [{'day': (td - datetime.timedelta(days=i)).isoformat(), 'count': by_day.get((td - datetime.timedelta(days=i)).isoformat(), 0)}
                    for i in range(days - 1, -1, -1)],
         'kinds': sorted(kinds.values(), key=lambda k: -(k['complete'] + k['failed'] + k['other'])),
         'limits': lim, 'users_at_limit': __import__('ai_quota').users_at_limit(c, day, now),
         'models': {'main': os.getenv('FLOW_AI_MODEL', ''), 'text': os.getenv('FLOW_TEXT_AI_MODEL', '')},
-        'note': '次数按 UTC 日计（北京时间早上 8 点换日），和额度重置一致；按功能的统计来自学习页面的 AI 请求。',
+        'note': '次数按北京时间的日期计（00:00 换日；改之前的旧数据是早上 8 点换日），和额度重置一致；按功能的统计来自学习页面的 AI 请求。',
     }
     if people:
         out['top'] = [{'id': r[0], 'username': r[1], 'staff': bool(r[2]), 'count': r[3]} for r in c.execute(
             'SELECT u.id, u.username, u.admin, SUM(a.count) n FROM ai_usage a JOIN users u ON u.id=a.user_id WHERE a.day>=? GROUP BY u.id ORDER BY n DESC LIMIT 15',
-            ((utc_today - datetime.timedelta(days=days - 1)).isoformat(),))]
+            ((td - datetime.timedelta(days=days - 1)).isoformat(),))]
         out['failures'] = [{'kind': KIND_LABEL.get(r[0], r[0]), 'error': (r[1] or '')[:160], 'created': r[2]} for r in c.execute(
             "SELECT kind, error, created FROM lab_jobs WHERE status='failed' AND created>? ORDER BY id DESC LIMIT 8", (now - days * DAY,))]
     import ai_routes, chat_service
     # today's site ceiling as grown with the learners (chat_service.site_limit; lim['site_limit'] is its floor), and the
-    # learners' hard stop (ai_routes.stop_line / day_full: the learners' day from 08:00 Beijing, every paid call)
+    # learners' hard stop (ai_routes.stop_line / day_full: the learners' day from 00:00 Beijing, every paid call)
     out['site_today'] = chat_service.site_limit(c)
     line = ai_routes.stop_line()
     out['stop'] = {'line': line, 'source': 'console' if console_ops.settings().get('ai_stop') is not None else 'default',
                    'spent': round(ai_routes.spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(line) and ai_routes.day_full(c)}
     bline = ai_routes.batch_line()  # tonight's batch ceiling (ai_routes.batch_line / batch_full, console key ai_batch, default ¥15)
     out['batch'] = {'line': bline, 'source': 'console' if console_ops.settings().get('ai_batch') is not None else 'default',
-                    'spent': round(ai_routes.batch_spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(bline) and ai_routes.batch_full(c)}
+                    'spent': round(ai_routes.batch_spent_since(c, ai_routes.batch_night_start()), 4), 'full': bool(bline) and ai_routes.batch_full(c)}
     out['costs'] = ai_routes.summary(c, days)
     out['evals'] = ai_routes.eval_reports()
     out['nightly'] = ai_routes.nightly_on()

@@ -105,6 +105,7 @@ def check(browser, assets, lang, case, mail):
         else:
             page.goto('https://flow.invalid/#/me')
             page.click('#lg')
+        tab(page, 'pw')  # a device never signed in opens on 注册 (handoff 5.15); the cases below start from 登录
         user.wait_for()
         assert page.locator('html').get_attribute('lang').split('-')[0] == lang
         page.evaluate("""() => {

@@ -66,7 +66,7 @@
     async function turn(body, on) {
       busy(true);
       try {
-        const req = { scenario: sid, history: hist, request_id: (lastRid = rid('sp')), ...body };
+        const req = { scenario: sid, history: hist, request_id: (lastRid = sameRid('sp', [sid, hist, body])), ...body };
         const response = on && !body.end ? await requestStream('/api/next/dialog', req, on) : await api('/api/next/dialog', req);
         if (on && response.replayed) on('replay', response.replay_audio || []);
         return response.result;
@@ -94,7 +94,7 @@
       if (!r) { if (live.ai) live.ai.remove(); if (!btn.isConnected) { chat.insertAdjacentElement('afterbegin', btn.parentNode || btn); } btn.disabled = false; btn.textContent = '开始对话'; return; }
       live.done = true; live.voice = r.voice;
       if (btn.isConnected) btn.parentNode.remove();
-      const note = `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`;
+      const note = `<div class="scene small"${r.scene ? ' data-ex' : ''}>${esc(r.scene || '')}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`;
       if (live.ai) { live.ai.insertAdjacentHTML('beforebegin', note); live.ai.querySelector('.b').textContent = r.reply; }
       else { chat.insertAdjacentHTML('beforeend', note); bubble('ai', r.reply); }
       if (live.sounded) pump(); else speakReply(r.reply, r.voice);

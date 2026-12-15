@@ -330,7 +330,7 @@ def set_ai_budget(data, by):
     """The daily AI budget in yuan (0 or empty: none), the nightly marking check on or off, platform discounts
     ({'bailian': 0.65}: the share of the list price actually paid) and prices set by hand ({model: {in, cached, out,
     platform}} yuan per million tokens at list price; a new model name adds a row; null: back to the built-in table).
-    stop: the yuan a learners' day may cost before their AI stops until 08:00 Beijing (ai_routes.stop_line; 0 = no stop,
+    stop: the yuan a learners' day may cost before their AI stops until 00:00 Beijing (ai_routes.stop_line; 0 = no stop,
     empty = the default ¥10). batch: the yuan a night's batch work (今日一读, examples and AI voice made ahead, the
     nightly check) may cost (ai_routes.batch_line, #330; 0 = no batch ceiling, the day's budget still stops it; empty =
     the default ¥15)."""
