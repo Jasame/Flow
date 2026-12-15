@@ -3067,3 +3067,10 @@
   - #980 离线双页测试：一页写、另一页读时先等写入到达（网站其他）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49548737504
+
+### b376 · 2026-12-15 21:48
+- main `a26a8df`，构建 `b376389`
+- 新合并的 PR（自 b375 起）：
+  - #966 学习证据：有没有用帮助只由一个函数判断，记下换新口径的时间（总开关仍关着，内测版）（开局和考试）
+- 自检：DEPLOYED，装了 8 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49554804193
