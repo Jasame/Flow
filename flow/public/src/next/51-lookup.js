@@ -87,8 +87,9 @@
     catch (e) { if (lookupView.tok === tok) out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
     if (lookupView.tok !== tok || !document.body.contains(out)) return;  // another look-up, or another page, since
     if (o.mode === 'zh') {
-      out.innerHTML = o.words.length ? `<p class="small muted">意思里有「${esc(o.q)}」的词，常用的在前：</p><div class="lk-list">${o.words.map(lookupRow).join('')}</div>`
-        : `<p class="muted">词典里没有意思是「${esc(o.q)}」的词，换个说法试试。</p>`;
+      const say = o.say ? sayAskHTML(o.say, o.q) : '';  // 这句话用英语怎么说 (55-say.js; the 内测版 only)
+      out.innerHTML = say && !o.words.length ? say : say + (o.words.length ? `<p class="small muted">意思里有「${esc(o.q)}」的词，常用的在前：</p><div class="lk-list">${o.words.map(lookupRow).join('')}</div>`
+        : `<p class="muted">词典里没有意思是「${esc(o.q)}」的词，换个说法试试。</p>`);
       return;
     }
     if (o.mode === 'pick') {
@@ -118,6 +119,7 @@
     out.innerHTML = r.length ? `<section class="stack-s" id="lkRecent"><div class="row between"><b class="small">最近查过</b><button class="link small" type="button" id="lkClear">清空</button></div>
         <div class="chips">${r.map(w => `<a class="chip" lang="en" href="${lookupHref(w)}">${esc(w)}</a>`).join('')}</div><p class="tiny muted">只存在这台设备上。</p></section>`
       : '<p class="muted small">输入英文单词、词组，或者中文意思。查过的词会留在这里（只存在这台设备上）。</p>';
+    if (phase1On()) out.insertAdjacentHTML('beforeend', `<p class="small muted lk-say">也可以输入一整句中文，问这句话用英语怎么说。</p>${S.user ? '<a class="btn lk-mine" href="#/phrases">我的说法</a>' : ''}`);
     const b = document.getElementById('lkClear'); if (b) b.onclick = () => { save(LOOKUP_RECENT, null); lookupRecentHTML(out); toast('已清空'); };
   }
   // the learner's own card, or a button that adds the word (first review tomorrow, as a saved word)

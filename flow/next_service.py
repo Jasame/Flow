@@ -1385,7 +1385,7 @@ def _card_norms(c, uid):
         return []
     today = datetime.datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     return [(r['text'], r['norm'], r['source']) for r in c.execute(
-        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)"
+        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND kind!='unit' AND (source='saved' OR COALESCE(rank, 99999)>3000)"
         " AND NOT (COALESCE(source,'')='book' AND created>=?)", (uid, today))]
 
 
@@ -1630,6 +1630,7 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
         if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
             out['route'] = __import__('ability_radar').route_brief(c, uid, states)
             out['class_week'] = __import__('class_service').week_item(c, uid)  # 班级本周练: the teacher's pick, not part of the plan
+            out['phrases'] = __import__('say_service').today(c, uid)  # 存的说法 with a question today, not part of the plan either
         out['suggest'] = sk.suggest_level(c, uid)
     return out
 
@@ -1655,7 +1656,8 @@ def stats(c, uid):
         'other_due': oc['due'], 'other_minutes': oc['minutes'],
         # 底栏「能力」's dot (2026-11-26): the skills measured before and due again (ability_radar.retest_due)
         'radar_due': __import__('ability_radar').retest_due(c, uid, now),
-        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=?', (uid,)).fetchone()[0],  # every card, mistakes and patterns too
+        # every card, mistakes and patterns too: what 「导出我的数据」 writes (account_data.word_book)
+        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.ONE_A_LINE, (uid,)).fetchone()[0],
         # words and phrases only: the 单词 page's 「共 N 个」 (B9's audit 第 7 条: 我的 said all cards beside it)
         'word_cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.WORDS, (uid,)).fetchone()[0],
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
@@ -2136,7 +2138,7 @@ def card(c, uid, cid):
 
 
 def cards(c, uid, q='', page=1, per=30, f=''):
-    rows = c.execute('SELECT * FROM next_cards WHERE user_id=? ORDER BY created DESC', (uid,)).fetchall()
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND kind!='unit' ORDER BY created DESC", (uid,)).fetchall()  # units: say_service.kept
     if f == 'mistake':  # 错题本 (练习 → 复习)
         rows = [r for r in rows if r['source'] == 'mistake']
     elif not f:  # the word page's list: what was saved and learned; mistakes have 错题本 (review-split-plan.md)
@@ -2186,6 +2188,9 @@ def card_index(c, uid, have=''):
 
 
 def delete_card(c, uid, data):
+    unit = c.execute("SELECT norm FROM next_cards WHERE id=? AND user_id=? AND kind='unit'", (int(data['id']), uid)).fetchone()
+    if unit:  # a kept line: all its cards and what was recorded on it
+        return __import__('say_service').remove(c, uid, {'unit': unit['norm'].split(':', 2)[2]})
     n = c.execute('DELETE FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).rowcount
     if n:
         c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (int(data['id']), uid))
@@ -2852,6 +2857,8 @@ def get(c, uid, path, q):
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None
+    if path in ('/api/next/phrases', '/api/next/phrases/round'):  # 「这句话用英语怎么说」 (say_service; the 内测版 only)
+        return __import__('say_service').get(c, uid, path)
     if path == '/api/next/cards/index':
         return card_index(c, uid, one('v')[:40]), 200
     if path == '/api/next/cards':
@@ -2903,6 +2910,8 @@ def post_public(c, uid, path, data):
         return __import__('vocab_service').score_test(c, uid, data)
     if path in ('/api/next/lookup/find', '/api/next/lookup/suggest'):  # 查词 (word_lookup.py): the dictionary, guests too
         return __import__('word_lookup').post(c, uid, path, data)
+    if path == '/api/next/phrases/line':  # 「这句话用英语怎么说」: the line for the meaning chosen, guests too
+        return __import__('say_service').post(c, uid, path, data)
     if path == '/api/next/node/answer':
         return node_answer(c, uid, data)
     if path == '/api/next/placement':
@@ -2983,6 +2992,9 @@ def post(c, uid, path, data):
         return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)
+    if path in ('/api/next/phrases/keep', '/api/next/phrases/remove', '/api/next/phrases/hint', '/api/next/phrases/answer',
+                '/api/next/phrases/self'):  # 「这句话用英语怎么说」 (say_service; the 内测版 only). No AI.
+        return __import__('say_service').post(c, uid, path, data)
     if path == '/api/next/two/ask':
         return two_ask(c, uid, data)
     if path == '/api/next/two/check':
