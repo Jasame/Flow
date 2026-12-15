@@ -698,7 +698,8 @@ def learner_day_start(now=None):
 def batch_night_start(now=None):
     """The batch ceiling's night starts at 08:00 Beijing (00:00 UTC) and runs to the next 08:00, so the night's batch work
     (22:00–08:00, half price) is one window under one ceiling (「每晚上限」). It stays there when the learners' day moved to
-    00:00 (12-15): a 00:00 cut would split a night and let it spend the ceiling twice."""
+    00:00 (12-15): a 00:00 cut would split a night and let it spend the ceiling twice. Kept apart on purpose (A0 agreed
+    12-15): do not merge it into learner_day_start."""
     t = now or time.time()
     return t - t % DAY
 
