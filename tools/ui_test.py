@@ -1533,7 +1533,28 @@ def platform_run(pw):
         if link:
             link.dispatch_event('pointerdown'); pg.wait_for_timeout(250)
         check(dev, 'preload: touching a material link starts its request before the tap ends', link is not None and any(a.startswith('/api/next/material?id=') for a in asked), asked[:5])
-        go(pg, '#/me'); pg.click('#out'); pg.wait_for_timeout(800)
+        # 退出登录 asks first, with 「也清掉这台设备上的学习设置」 (handoff 5.14). Left unticked, signing out is as before: the
+        # settings stay. (A page of its own, its /api/logout answered here, so the learner's session is still there below.)
+        SEED = """() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
+          localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }"""
+        uctx, up = page(IPHONE_UA)
+        up.route('**/api/logout', lambda r: r.fulfill(json={'ok': True}))
+        up.evaluate(SEED); go(up, '#/me'); up.click('#out'); up.wait_for_selector('#sheet #soGo', timeout=4000)
+        up.click('#soGo'); up.wait_for_timeout(800)
+        kept = up.evaluate("() => [(document.getElementById('toast') || {}).textContent || ''].concat(['flow-next-guest', 'flow-next-lib-theme'].map(k => localStorage.getItem(k) !== null))")
+        check(dev, 'sign out: left unticked, it only signs out (已退出); this device\'s learning settings (goal and level, topic) stay', kept == ['已退出', True, True], kept)
+        uctx.close()
+        # ticked, what a signed-out visitor would see of this learner goes (the device's own voice stays)
+        pg.evaluate("""() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
+          localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }""")
+        go(pg, '#/me'); voice = pg.evaluate("() => localStorage.getItem('flow-next-voice')")  # this device's voice, as it is now
+        pg.click('#out'); pg.wait_for_selector('#sheet #soGo', timeout=4000)
+        ask = pg.evaluate("() => [document.getElementById('sheetTitle').textContent, !!document.querySelector('#sheet input[name=clear]:not(:checked)'), !!document.getElementById('out')]")
+        check(dev, 'sign out: asks first (退出登录？), the box to clear this device unticked, still signed in until confirmed', ask == ['退出登录？', True, True], ask)
+        pg.check('#sheet input[name=clear]'); pg.click('#soGo'); pg.wait_for_timeout(800)
+        kept = pg.evaluate("() => ['flow-next-guest', 'flow-next-lib-theme', 'flow-next-review-other', 'flow-next-voice'].map(k => localStorage.getItem(k))")
+        check(dev, 'sign out: ticked, this device\'s learning settings go (goal and level, topic, both review copies), its voice stays',
+              kept[:3] == [None, None, None] and kept[3] == voice and voice is not None, (kept, voice))
         left = pg.evaluate("() => localStorage.getItem('flow-snap') || ''")
         check(dev, 'preload: signing out clears the copy kept on the phone (a guest\'s 今日 may follow, nothing of the account)',
               '"owner":"u' not in left and 'username' not in left, left[:120])
@@ -7479,8 +7500,8 @@ def shell_run(pw):
         go(pg, '#/me')
         ml = pg.evaluate("""async () => { const h = await (await fetch('/api/next/home')).json(), o = await (await fetch('/api/next/vocab')).json(), st = h.stats;
           return { line: [...document.querySelectorAll('#view .me-head .me-line')].map(e => e.textContent.trim())[1], days: st.habit.done, texts: st.materials_done, words: st.word_cards, total: o.total, cards: st.cards }; }""")
-        check(dev, '我的: 「这周学了 N 天 · 累计 N 篇 · 单词本 N 个」, the words as many as the word page says (not every card)',
-              ml['words'] == ml['total'] and ml['line'] == f"这周学了 {ml['days']} 天 · 累计 {ml['texts']} 篇 · 单词本 {ml['words']} 个", ml)
+        check(dev, '我的: 「这周学了 N 天 · 累计 N 篇 · 单词本现有 N 个」 (现有: the word list now, not a running total — it goes down when a word is deleted), the words as many as the word page says (not every card)',
+              ml['words'] == ml['total'] and ml['line'] == f"这周学了 {ml['days']} 天 · 累计 {ml['texts']} 篇 · 单词本现有 {ml['words']} 个", ml)
         # 练习记录 (the user, 2026-11-27: 「现在看过这个记录就消失了…留存下来，下次复习的时候还能再看一看」): after a 仿写
         # its feedback is kept: under the practice itself (之前练过), in 我的 → 进步 → 练习记录, and as a page of its own;
         # deleting says what goes and what stays, and the record is gone from all three

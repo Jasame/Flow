@@ -34,7 +34,7 @@
     async function answer(it, b, box) {
       box.querySelectorAll('.ans').forEach(x => { x.disabled = true; });
       let r;
-      try { r = await api('/api/next/node/answer', { question: it.id, choice: Number(b.dataset.o), from: m.kind === 'exam' ? 'exam' : 'mix', assisted: false }); }
+      try { r = await api('/api/next/node/answer', { question: it.id, choice: Number(b.dataset.o), from: m.kind === 'exam' ? 'exam' : m.kind === 'pair' ? 'mix-pair' : 'mix', assisted: false }); }
       catch (e) { toast(e.message); box.querySelectorAll('.ans').forEach(x => { x.disabled = false; }); return; }
       box.querySelectorAll('.ans').forEach(x => { if (Number(x.dataset.o) === r.answer) x.classList.add('right'); });
       if (!r.correct) b.classList.add('wrong');

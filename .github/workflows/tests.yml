@@ -252,6 +252,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      # First, on the machine's own Python: a new file left out of tools/release-files.txt fails here within a minute,
+      # not a quarter of an hour later in backend 1/2 (six times on 2026-12-15).
+      - name: Every new file is in the release list (tests/test_release.py ReleaseListTests)
+        run: python3 -m unittest discover -s tests -p test_release.py -k ReleaseListTests
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'

@@ -1107,6 +1107,42 @@ def introduce(c, uid, now=None):
     return added
 
 
+TAG_BOOKS = ('zk', 'gk', 'cet4', 'cet6', 'ky', 'tem4', 'tem8', 'ielts', 'toefl', 'gre')  # the 详细 front's exam tags (60-review.js TAGS)
+
+
+def _goal_tag(c, uid):
+    """The exam the learner studies for, as a tag: the plan's book when it is an exam's (考试词书 first), else the exam in
+    the profile (考试冲刺); None without one."""
+    p = plan(c, uid)
+    if p and p.get('book') in TAG_BOOKS:
+        return p['book']
+    exam = (nx.profile(c, uid) or {}).get('exam')
+    book = (__import__('exam_service').EXAMS.get(exam) or {}).get('book') if exam else None
+    return book if book in TAG_BOOKS else None
+
+
+def _goal_first(c, uid, items):
+    """A2 5.6 (0039): the 详细 front shows the first three exam tags of a word, so the learner's own exam could fall off
+    (dairy: 四级 · 六级 · 考研, its 雅思 fifth). Theirs goes first; 专四 and 专八 are not ECDICT tags, so a word of those
+    books gets the tag from the book itself."""
+    goal = _goal_tag(c, uid)
+    if not goal:
+        return items
+    inbook = None
+    for it in items:
+        tags = it.get('tags')
+        if tags is None or it.get('kind') != 'word':
+            continue
+        if goal in tags:
+            it['tags'] = [goal] + [t for t in tags if t != goal]
+        elif goal in ('tem4', 'tem8'):
+            if inbook is None:
+                inbook = {w for _, w in book_words().get(goal, ())}
+            if (it.get('text') or '').lower() in inbook:
+                it['tags'] = [goal] + list(tags)
+    return items
+
+
 def queue(c, uid, limit=BATCH, more=False, part='words'):
     """Today's session: items most at risk of being forgotten first, then ones still in learning steps, then new words.
     Under a cap (word_cap), only today's share; more=True (继续复习, 再学 10 个): everything due, as before r28.
@@ -1128,10 +1164,10 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
     cap = None if more else word_cap(c, uid, now)
     if cap is None:
         picked = (reviews + steps + new)[:limit]
-        return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
+        return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
     n = counts(c, uid, now, cap)
     picked = ((reviews + steps)[:n['due']] + new[:n['new']])[:limit]
-    return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **n, 'more': False, 'veteran': _veteran(c, uid)}
+    return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **n, 'more': False, 'veteran': _veteran(c, uid)}
 
 
 KNOW_MOVED = datetime.datetime(2026, 11, 26, tzinfo=nx.TZ).timestamp()  # 「认识」 moved to the right (60-review.js)
@@ -1386,6 +1422,13 @@ def rate(c, uid, data):
         r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
         if not r:
             return ({'ok': True, 'replayed': True}, 200) if replay else ({'error': '记录不存在'}, 404)
+        # A queue written by a page older than 2026-12-12 has no operation_id. Its answer carries the time it was given
+        # (at), and the same answer sent again after a lost reply has the same time: the review booked then is this one
+        # (A2 2026-12-15: it was booked twice). Two different answers to one card never share a time to the second.
+        at = data.get('at')
+        if not op and not replay and isinstance(at, (int, float)) and not isinstance(at, bool) and \
+                c.execute('SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created=? LIMIT 1', (uid, card, float(at))).fetchone():
+            replay = {'outcome': None}
         if replay:
             r2, outcome = r, replay['outcome']
         else:
@@ -1410,8 +1453,16 @@ def _apply_rating(c, uid, data, r):
                                                   (uid, r['id'], _day_start(now))).fetchone():
         _take_back(c, uid, r['id'], _day_start(now))
         r = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
-    at = data.get('at')  # reviews done offline are synced later with the time they happened
-    if isinstance(at, (int, float)) and not isinstance(at, bool) and now - 3 * 86400 <= at <= now + 60 and at >= (r['last'] or 0):
+    # reviews done offline are synced later with the time they happened (补交): the same window as listening reports and
+    # a listening step (relisten_service.LATE_DAYS, 7 days; a phone clock up to AHEAD fast is now). FSRS needs the real
+    # gap since the last review: booked at arrival, a five-day-old 「认识」 would read as five days more remembered than
+    # it was, and the next interval would come out too long; booked at its time, the card is where it would be had the
+    # page been online (due already if that time has passed). Its day is the day it was answered (progress_service
+    # study days), as a listening report's. Older, ahead of the clock, or older than the card's last review (another
+    # device answered it since): booked now — the answer still counts and the card moves on, only its time is not trusted.
+    from relisten_service import AHEAD, LATE_DAYS
+    at = data.get('at')
+    if isinstance(at, (int, float)) and not isinstance(at, bool) and now - LATE_DAYS * 86400 <= at <= now + AHEAD and at >= (r['last'] or 0):
         now = float(min(at, now))
     m = data.get('mode') if data.get('mode') in ('recognize', 'recall', 'spell', 'cloze') else None
     ms = data.get('ms') if isinstance(data.get('ms'), int) and 0 <= data.get('ms') < 3600000 else None
