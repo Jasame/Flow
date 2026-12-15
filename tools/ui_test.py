@@ -7203,6 +7203,50 @@ def review_side_run(pw):
         g.close()
         check(dev, 'no script errors (查词)', not errs, errs[:3])
         ctx.close()
+        # 「这句话用英语怎么说」 (55-say.js, say_service.py; 内测版): a whole sentence asks which meaning first, with no English
+        # until one is picked; a kept line is asked from the next day on, once a day, and 删除 takes it off. Not on 语流.
+        from urllib.parse import quote
+        said = '/#/lookup/' + quote('我刚才没反应过来')
+        for beta in (False, True):
+            ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}] + ([PHASE1_COOKIE] if beta else []))
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+            pg.goto(BASE + said, wait_until='load'); pg.wait_for_selector('#lkOut .sy-opt' if beta else '#lkOut > *', timeout=8000); pg.wait_for_timeout(200)
+            opts = pg.evaluate("[...document.querySelectorAll('#lkOut .sy-opt')].map(b => b.textContent)")
+            if not beta:
+                check(dev, '怎么说: nothing of it on 语流', opts == [] and '这句话用英语怎么说' not in pg.inner_text('#lkOut'), opts)
+                ctx.close(); continue
+            check(dev, '怎么说: a sentence asks which meaning first, with no English yet',
+                  len(opts) == 4 and 'catch' not in pg.inner_text('#lkOut'), [opts, pg.inner_text('#lkOut')[:200]])
+            pg.click('#lkOut .sy-opt >> nth=0'); pg.wait_for_selector('#syKeepB', timeout=6000)
+            line = pg.inner_text('#view')
+            pg.click('#syKeepB'); pg.wait_for_selector('.sy-kept', timeout=6000)
+            check(dev, '怎么说: the line with its tone and what may follow, then 存下来练',
+                  "I didn't catch that." in line and '日常、工作都可以' in line and 'Could you say it again?' in line, line[:300])
+            go(pg, '#/phrases'); pg.wait_for_selector('.sy-row', timeout=6000)
+            first = [pg.inner_text('.sy-row'), bool(pg.query_selector('.sy-go'))]
+            check(dev, '怎么说: kept today, asked from tomorrow', "I didn't catch that." in first[0] and not first[1], first)
+            db = __import__('sqlite3').connect(Path(CFG['outbox']).parent / 'flow.sqlite3', timeout=20)  # a day later
+            db.execute("UPDATE next_cards SET created=created-86400, due=due-86400 WHERE user_id=? AND kind='unit'", (CFG['learners']['screen']['id'],))
+            db.commit(); db.close()
+            pg.goto('about:blank'); pg.goto(BASE + '/#/phrases', wait_until='load'); pg.wait_for_selector('.sy-go', timeout=8000)
+            hid = pg.inner_text('.sy-row')
+            pg.click('.sy-go'); pg.wait_for_selector('.sy-q .sy-opt', timeout=6000)
+            pg.keyboard.press('?'); pg.wait_for_selector('#sheet:not([hidden])', timeout=4000); pg.keyboard.press('1'); pg.wait_for_timeout(500)
+            check(dev, '怎么说: a number key with a sheet open answers nothing behind it', pg.inner_text('#syRes') == '', pg.inner_text('#syRes')[:80])
+            pg.keyboard.press('Escape'); pg.wait_for_selector('#sheet', state='hidden', timeout=4000)
+            other = ctx.new_page(); other.goto(BASE + '/#/phrases/go', wait_until='load'); other.wait_for_selector('.sy-q .sy-opt', timeout=8000)  # the same question on another device
+            pg.click('.sy-q .sy-opt:has-text("没听清对方的话")'); pg.wait_for_selector('#syGo', timeout=6000)
+            other.click('.sy-q .sy-opt >> nth=0'); other.wait_for_selector('.sy-end', timeout=6000)
+            check(dev, '怎么说: a question answered elsewhere gives way to what is left', '今天没有要问的' in other.inner_text('.sy-end'), other.inner_text('#view')[:120]); other.close()
+            right = pg.inner_text('#syRes'); pg.click('#syGo'); pg.wait_for_selector('.sy-end', timeout=6000)
+            check(dev, '怎么说: the list keeps the English back while it is asked; one answer a day, then done',
+                  'catch' not in hid and '✓' in right and '今天' in pg.inner_text('.sy-end'), [hid, right[:120], pg.inner_text('.sy-end')[:80]])
+            go(pg, '#/phrases'); pg.wait_for_selector('.sy-row', timeout=6000)
+            pg.click('[data-del]'); pg.click('#syYes'); pg.wait_for_selector('.sy-row', state='detached', timeout=6000)
+            check(dev, '怎么说: 删除 takes the line off; nothing wider than the phone; no script errors',
+                  not errs and pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), errs[:3])
+            ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')

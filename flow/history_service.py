@@ -803,6 +803,7 @@ def delete_all(c, uid, data):
     c.execute('DELETE FROM item_ledger WHERE user_id=?', (uid,))
     c.execute("DELETE FROM learning_events WHERE user_id=? AND node LIKE 'u:%'", (uid,))  # listening answers have no job
     c.execute('DELETE FROM task_outcomes WHERE user_id=?', (uid,))
+    __import__('say_service').blank_reviews(c, uid)  # the answers on 存下来的说法; the lines and when they are due stay, as words do
     c.commit()
     return {'ok': True, 'records': records, 'mistakes': gone}, 200
 

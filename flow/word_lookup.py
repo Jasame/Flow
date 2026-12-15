@@ -230,7 +230,7 @@ def find(c, uid, data):
     {mode: 'word', q, entry|None, examples, mine, near, ai, ai_ok, ai_auto} — entry: the dictionary's (base form, phonetic,
     meaning, audio, words mixed up with it) and what a word card's back adds (vocab_service.lookup_more: image, roots,
     more, extras; image_marked and marked when signed in); ai: an explanation already written for a word the dictionary lacks.
-    {mode: 'zh', q, words} for Chinese; {mode: 'pick', q, words} for a sentence; {mode: 'bad', q} otherwise."""
+    {mode: 'zh', q, words} for Chinese, with say (say_service.lookup) when it is a sentence; {mode: 'pick', q, words} for a sentence; {mode: 'bad', q} otherwise."""
     q = data.get('q')
     if not isinstance(q, str):
         return {'error': '请输入要查的词'}, 400
@@ -238,7 +238,9 @@ def find(c, uid, data):
     if not q:
         return {'error': '请输入要查的词'}, 400
     if HAN.search(q):
-        return {'mode': 'zh', 'q': q, 'words': by_meaning(q)}, 200
+        out = {'mode': 'zh', 'q': q, 'words': by_meaning(q)}
+        say = __import__('say_service').lookup(q)  # 「这句话用英语怎么说」 (the 内测版 only): edited samples, no AI, nothing kept
+        return ({**out, 'say': say} if say else out), 200
     tokens = TOKEN.findall(q)
     if len(q) > WORD_MAX or len(tokens) > PHRASE_WORDS:
         seen = list(dict.fromkeys(t.lower() for t in tokens))

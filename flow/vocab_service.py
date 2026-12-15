@@ -1234,8 +1234,11 @@ DUE_TODAY = "((state='review' AND due<?) OR (state!='review' AND due<=?))"
 # 单词 and 其他复习 (the owner, 2026-11-25: 「单词复习不要和其他的东西混在一起」; review-split-plan.md): a word or a
 # phrase, from a word book, a list or saved while reading, is 单词; a mistake (理解、语法、辨析、改错、发音), a saved
 # sentence or a sentence pattern is 其他复习, reviewed from 练习 → 复习. One table, one forgetting curve, two queues.
-OTHER = "(COALESCE(source,'')='mistake' OR kind NOT IN ('word','phrase') OR meaning LIKE '句型｜例：%')"
-WORDS = 'NOT ' + OTHER
+# A line kept from 「这句话用英语怎么说」 (kind 'unit', say_service) is in neither: it has questions and a page of its own.
+_NOT_WORDS = "(COALESCE(source,'')='mistake' OR kind NOT IN ('word','phrase') OR meaning LIKE '句型｜例：%')"
+OTHER = "(kind!='unit' AND " + _NOT_WORDS + ')'
+ONE_A_LINE = "NOT (kind='unit' AND norm LIKE 'u:recall:%')"  # it has a row for each ability: where things are counted or listed, once
+WORDS = 'NOT ' + _NOT_WORDS
 OTHER_SECONDS = 25  # a mistake or a pattern takes longer than a word, until this learner's own pace is known
 
 
@@ -1244,7 +1247,7 @@ def part_sql(part):
 
 
 def is_other(r):
-    return (r['source'] or '') == 'mistake' or r['kind'] not in ('word', 'phrase') or (r['meaning'] or '').startswith('句型｜例：')
+    return r['kind'] != 'unit' and ((r['source'] or '') == 'mistake' or r['kind'] not in ('word', 'phrase') or (r['meaning'] or '').startswith('句型｜例：'))
 
 
 def _reviews_due(c, uid, now, part='words'):
@@ -1468,7 +1471,7 @@ def rate(c, uid, data):
                            (uid, op)).fetchone() if op else None
         if replay and replay['fingerprint'] != fingerprint:
             return {'error': '评分标识已用于其他作答'}, 409
-        r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+        r = c.execute("SELECT * FROM next_cards WHERE id=? AND user_id=? AND kind!='unit'", (card, uid)).fetchone()  # a kept line is judged by the server (say_service)
         if not r:
             return ({'ok': True, 'replayed': True}, 200) if replay else ({'error': '记录不存在'}, 404)
         # A queue written by a page older than 2026-12-12 has no operation_id. Its answer carries the time it was given
@@ -1665,8 +1668,8 @@ def more_new(c, uid, data):
 
 def set_known(c, uid, data):
     known = 1 if data.get('known', True) else 0
-    n = c.execute('UPDATE next_cards SET known=? WHERE id=? AND user_id=?', (known, int(data['id']), uid)).rowcount
-    if known:
+    n = c.execute("UPDATE next_cards SET known=? WHERE id=? AND user_id=? AND kind!='unit'", (known, int(data['id']), uid)).rowcount
+    if known and n:
         c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode) VALUES(?,?,?,?,?)', (uid, int(data['id']), 'known', time.time(), 'known'))
     else:  # 太简单 taken back (撤销, within seconds): its 'known' row goes too, so the day's count is as before
         c.execute("DELETE FROM next_reviews WHERE id=(SELECT id FROM next_reviews WHERE user_id=? AND card=? AND rating='known' AND created>? ORDER BY id DESC LIMIT 1)",
@@ -2037,7 +2040,7 @@ def unflag_extra(c, uid, data):
 
 
 def detail(c, uid, cid):
-    r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (cid, uid)).fetchone()
+    r = c.execute("SELECT * FROM next_cards WHERE id=? AND user_id=? AND kind!='unit'", (cid, uid)).fetchone()
     if not r:
         return {'error': '记录不存在'}, 404
     hist = [dict(h) for h in c.execute('SELECT rating, created, mode FROM next_reviews WHERE card=? AND user_id=? ORDER BY created', (cid, uid))]
@@ -2209,7 +2212,9 @@ def record_use(c, uid, uses, now=None, commit=True):
 # next_reviews gets a row only when the schedule moved (rating 'heard' / 'used', mode listening / speaking /
 # dialog-typed); those rows are not card reviews (CARD_REVIEW): no part of the day's minutes, catch-up or counts.
 
-CARD_REVIEW = "COALESCE(mode,'') NOT IN ('listening','speaking','dialog-typed','mine')"
+# nor are the questions on a kept line (unit-…, say_service): they make a day studied, not a word reviewed.
+NOT_UNIT = "COALESCE(mode,'') NOT LIKE 'unit-%'"  # alone: for the counts that go by the rating and take in the cards met while reading or listening
+CARD_REVIEW = "COALESCE(mode,'') NOT IN ('listening','speaking','dialog-typed','mine') AND " + NOT_UNIT
 MEET_EVENTS = ('heard_ok', 'heard_seen', 'misheard', 'used', 'misused', 'met')
 MEET_LINES = ('words', 'expression', 'listening', 'task')
 MEET_MODES = ('listening', 'speaking', 'dialog-typed', 'writing', 'reading', 'review', 'fast')
