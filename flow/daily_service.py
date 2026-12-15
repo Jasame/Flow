@@ -114,8 +114,9 @@ def plan(day,recent=()):
  return LEVELS[n%4],TOPIC_LIST[n%len(TOPIC_LIST)]
 
 
-def write_messages(level,topic,nodes):
- """The writing request: an original text on a lasting topic, with nothing a news text would have."""
+def write_messages(level,topic,nodes,before=''):
+ """The writing request: an original text on a lasting topic, with nothing a news text would have.
+ before: why the day's first text did not pass its checks, told to the model when it writes the second."""
  rules=('只写广为人知、多年不变的常识和生活经验。严禁：时政、政府、政党、政治人物和国际关系；新闻报道、具体新闻事件和突发事件；'
         '任何真实人物（在世或已故）、真实的公司和品牌；具体日期、年份、统计数字、百分比、价格和研究结论；引用新闻、网站或报道。'
         '不要写成新闻，不写“最近”“据报道”“专家表示”。语气友好，不嘲笑任何人，不用刻板印象。'
@@ -126,11 +127,13 @@ def write_messages(level,topic,nodes):
   '"questions":[{"prompt":"英文题目","options":["选项一","选项二","选项三","选项四"],"answer":0,"evidence":"正文原句"},{"prompt":"第二题","options":["选项一","选项二","选项三","选项四"],"answer":1,"evidence":"正文原句"}],'
   '"dictation_index":0,"speaking":"中文口语任务","writing":"中文写作任务与词数","vocabulary":[{"term":"英文词","meaning":"中文义","example":"英文例句"}],'
   '"knowledge":[{"node":"从给定节点选取id","quote":"必须为正文完整原句","explanation":"中文解释此句如何体现该语法"}]}。'
-  '1–3条knowledge，选择真实出现的语法；选择题四项不同且证据支持唯一答案。节点：'+json.dumps(nodes,ensure_ascii=False))
+  '1–3条knowledge，选择真实出现的语法；选择题四项不同且证据支持唯一答案。节点：'+json.dumps(nodes,ensure_ascii=False)+
+  (f'\n\n上一次写的没有通过检查，原因：{before}。请重新写一篇，避开这个问题；输出前逐项核对：JSON 完整，每个 evidence 和 quote 都是正文里一字不差的原句，没有上面严禁的内容。' if before else ''))
  return [{'role':'system','content':'你是英语教学编辑，只输出JSON。只写原创内容，不写新闻。'},{'role':'user','content':prompt}]
 
 
 SELF_CHECK=('politics','news','real_person','dated','unkind','scary')
+SELF_WHY={'politics':'时政','news':'新闻','real_person':'真人或真实品牌','dated':'具体日期或数字','unkind':'不友好或刻板印象','scary':'血腥、恐怖或迷信'}
 def check_messages(pack):
  """The model's own check of what it wrote: true or false for each of SELF_CHECK, nothing else."""
  ask=('下面是一篇英语学习短文。逐项回答 true 或 false，只输出这个JSON：'
@@ -146,6 +149,12 @@ def passes(reply):
  try:v=parse(reply)
  except Exception:return False  # noqa: BLE001
  return isinstance(v,dict) and all(v.get(k) is False for k in SELF_CHECK)
+def self_why(reply):
+ """Why the self-check did not pass, for the console and the next try: the items it did not answer false."""
+ from lab_service import parse
+ try:v=parse(reply)
+ except Exception:v=None  # noqa: BLE001
+ return '、'.join(SELF_WHY[k] for k in SELF_CHECK if v.get(k) is not False) if isinstance(v,dict) else '自查的回答读不出来'
 def schema(c):
  c.executescript('''CREATE TABLE IF NOT EXISTS daily_runs(day TEXT PRIMARY KEY,status TEXT,attempts INTEGER DEFAULT 0,updated REAL,error TEXT DEFAULT '',pack TEXT DEFAULT '');''')
  c.execute("INSERT OR IGNORE INTO migrations VALUES('0.8')")
@@ -232,21 +241,29 @@ def fit_quote(quote,body):
  return None
 
 
-def compose(c,day,level,topic):
+NO_MONEY='今晚的批量额度或今天的预算已用完'
+def format_why(exc):
+ """What was wrong with the answer's shape: the check's own words (Chinese), never the model's text."""
+ if getattr(exc,'code','')=='json_parse':return '写出来的格式不对（不是完整的 JSON）'
+ said=str(exc)
+ return '写出来的格式不对'+(f'（{said}）' if isinstance(exc,ValueError) and re.fullmatch(r'[\u4e00-\u9fff，、。 ]{2,40}',said) else '')
+
+
+def compose(c,day,level,topic,before=''):
  """Write one 今日一读 and check it: (pack, None) when it passes both checks, (pack or None, why) when it does not.
  Two model calls at most (the writing, the self-check), each counted against the site's daily AI quota."""
  from lab_service import validate_pack,parse
  import ai_routes,topic_guard
- if ai_routes.batch_stop(c):return None,'今晚的批量额度或今天的预算已用完'  # batch work (ai_routes.BATCH)
+ if ai_routes.batch_stop(c):return None,NO_MONEY  # batch work (ai_routes.BATCH)
  nodes=[dict(r) for r in c.execute('SELECT id,title FROM subskills')]
  reserve_call(c)
- with ai_routes.task('daily-topic'):reply,reason=request_model(write_messages(level,topic,nodes))
+ with ai_routes.task('daily-topic'):reply,reason=request_model(write_messages(level,topic,nodes,before))
  if reason!='stop':return None,'写到一半被截断'
  try:
   raw=parse(reply)
   if level=='C1' and raw.get('level')=='C1':raw['level']='B2'  # C1 is stored as B2 with its real level in cefr (as in v5)
   pack=validate_pack(raw)
- except (ValueError,TypeError,KeyError):return None,'写出来的格式不对'
+ except (ValueError,TypeError,KeyError) as exc:return None,format_why(exc)
  if pack['level']!=('B2' if level=='C1' else level) or pack['theme'] not in ('campus','travel','life','work','culture','science'):return None,'级别或话题不对'
  knowledge=raw.get('knowledge',[]);valid={n['id'] for n in nodes}
  if not isinstance(knowledge,list) or not 1<=len(knowledge)<=3:return None,'没有挂语法点'
@@ -262,33 +279,60 @@ def compose(c,day,level,topic):
  reserve_call(c)
  with ai_routes.task('daily-topic'):verdict,reason=request_model(check_messages(pack))
  pack['self_check']=verdict[:500]
- if reason!='stop' or not passes(verdict):return pack,'模型自查没有通过（时政、新闻、真人、具体数字或不友好）'
+ if reason!='stop' or not passes(verdict):return pack,'模型自查没有通过（'+(self_why(verdict) or '回答被截断')+'）'
  return pack,None
 
 
+TRIES=2  # a day, whoever starts them (the timer or the console)
+# flow-daily.service stops the job after 300 s (TimeoutStartSec). A round is two calls, each at most 45 s on the text
+# model and 45 s on the backup: 180 s. A second one started later than this might be cut off.
+AGAIN_WITHIN=110
+
+
+def attempt(c,day,level,topic,before=''):
+ """One try: (pack, None, False), or (None, why, whether another try could help). A text that failed its checks, a
+ slow or broken answer: yes. No money or quota left, a configuration or refused request, our own error: no."""
+ import chat_service as cs
+ try:pack,why=compose(c,day,level,topic,before)
+ except Exception as exc:
+  c.rollback()
+  if str(exc).startswith('Daily site quota'):return None,'今天的 AI 额度用完了',False
+  late=cs.transient(exc)
+  return None,'AI 没有及时回答' if late else 'AI 的回答是空的或不完整' if isinstance(exc,ValueError) else '出错了',late or isinstance(exc,ValueError)
+ return (None,why,why!=NO_MONEY) if why else (pack,None,False)
+
+
 def run(c):
- """Write today's 今日一读, once (two tries at most). The switch is the one the daily job has always had
- (FLOW_AI_GROUNDING=1), although nothing is searched any more."""
+ """Write today's 今日一读, once. A first text that does not pass is written again at once, with the reason told to the
+ model (2026-12-15: the timer runs once a day, so one bad answer left 12-01 and 12-03 without a text): TRIES a day at
+ most, the same checks both times. The switch is the one the daily job has always had (FLOW_AI_GROUNDING=1), although
+ nothing is searched any more."""
  day=today()
  if PAUSED:return {'status':'paused','day':day}
  if os.getenv('FLOW_AI_GROUNDING')!='1':return {'status':'disabled'}
  c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT * FROM daily_runs WHERE day=?',(day,)).fetchone()
- if r and (r['status']=='complete' or (r['status']=='running' and r['updated']>time.time()-600) or r['attempts']>=2):c.rollback();return status(c)
+ if r and (r['status']=='complete' or (r['status']=='running' and r['updated']>time.time()-600) or r['attempts']>=TRIES):c.rollback();return status(c)
  c.execute("INSERT INTO daily_runs(day,status,attempts,updated) VALUES(?,'running',1,?) ON CONFLICT(day) DO UPDATE SET status='running',attempts=attempts+1,updated=excluded.updated,error=''",(day,time.time()));c.commit()
- why='出错了'
+ tries=r['attempts']+1 if r else 1;started=time.monotonic();whys=[];late=''
  try:
   recent=[json.loads(r[0]).get('topic') for r in c.execute("SELECT content FROM lab_packs WHERE origin='daily' ORDER BY created DESC LIMIT 30")]
   level,topic=plan(day,recent)
-  pack,why=compose(c,day,level,topic)
-  if why:raise ValueError(why)
+  while True:
+   pack,why,again=attempt(c,day,level,topic,whys[-1] if whys else '')
+   if not why:break
+   whys.append(why)
+   if again and tries<TRIES and time.monotonic()-started>AGAIN_WITHIN:late='；时间不够，没有再试'
+   if not again or tries>=TRIES or late:raise ValueError(why)
+   tries+=1;c.execute('UPDATE daily_runs SET attempts=?,updated=? WHERE day=?',(tries,time.time(),day));c.commit()  # still 'running'
+  whys=['出错了']  # from here only storing it can go wrong
   pack.pop('self_check',None)
   c.execute('BEGIN IMMEDIATE')
   c.execute('INSERT OR IGNORE INTO lab_packs VALUES(?,NULL,?,?,?)',(pack['id'],'daily',json.dumps(pack,ensure_ascii=False),time.time()))
   __import__('lexicon_service').collect_candidates(c,pack['id'])
   __import__('lexicon_service').sync_packs(c)
   c.execute("UPDATE daily_runs SET status='complete',pack=?,updated=?,error='' WHERE day=?",(pack['id'],time.time(),day));c.commit()
- except Exception as exc:
-  if why=='出错了' and str(exc).startswith('Daily site quota'):why='今天的 AI 额度用完了'
+ except Exception:
+  why=f'第一次，{whys[0]}；第二次，{whys[1]}' if len(whys)>1 else (whys or ['出错了'])[0]+late
   c.rollback();c.execute("UPDATE daily_runs SET status='failed',updated=?,error=? WHERE day=?",(time.time(),f'今天的{DAILY_NAME}没有发出：{why}。保留往期内容；每天最多试两次。',day));c.commit()
  return status(c)
 

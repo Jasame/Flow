@@ -32,18 +32,21 @@ class DailyKnowledgeTests(unittest.TestCase):
   g=kg.graph(self.c,1);node=next(n for n in g['nodes'] if n['id']=='tense-present');self.assertEqual(node['state'],'待建立');self.assertTrue(any(x['id']==p['id'] for x in node['materials']))
  def test_news_or_politics_words_stop_it_before_the_self_check(self):
   raw=self.raw();raw['body']=raw['body']+' The government said the new rule starts next month.'
-  d,count=self.run_mock(raw);self.assertEqual(d['status'],'failed');self.assertEqual(count,1)
-  self.assertIn('新闻、时政',self.c.execute('SELECT error FROM daily_runs').fetchone()[0])
-  raw=self.raw();raw['body']=raw['body']+' In 2019, prices rose by 12 percent.'
-  self.assertEqual(self.run_mock(raw)[0]['status'],'failed')
+  dated=self.raw();dated['body']=dated['body']+' In 2019, prices rose by 12 percent.'
+  with patch.object(daily,'request_model',side_effect=[(json.dumps(raw),'stop'),(json.dumps(dated),'stop')]) as model:d=daily.run(self.c)
+  self.assertEqual((d['status'],d['attempts']),('failed',2));self.assertEqual(model.call_count,2)  # two texts, neither asked about itself
+  error=self.c.execute('SELECT error FROM daily_runs').fetchone()[0]
+  self.assertIn('新闻、时政',error);self.assertIn('government',error);self.assertIn('2019',error)
   with patch.object(daily,'request_model') as model:daily.run(self.c);model.assert_not_called()  # two tries a day at most
   self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_packs WHERE origin='daily'").fetchone()[0],0)
  def test_the_models_own_check_says_yes_and_nothing_is_published(self):
   for k in daily.SELF_CHECK:
    self.assertFalse(daily.passes(json.dumps(dict(json.loads(self.CLEAN),**{k:True}))),k)
   self.assertFalse(daily.passes('{"politics": false}'));self.assertFalse(daily.passes('not json'))
-  d,count=self.run_mock(verdict=json.dumps(dict(json.loads(self.CLEAN),real_person=True)))
-  self.assertEqual(d['status'],'failed');self.assertEqual(count,2);self.assertIn('自查',self.c.execute('SELECT error FROM daily_runs').fetchone()[0])
+  yes=(json.dumps(dict(json.loads(self.CLEAN),real_person=True)),'stop');text=(json.dumps(self.raw()),'stop')
+  with patch.object(daily,'request_model',side_effect=[text,yes,text,yes]) as model:d=daily.run(self.c)
+  error=self.c.execute('SELECT error FROM daily_runs').fetchone()[0]
+  self.assertEqual(d['status'],'failed');self.assertEqual(model.call_count,4);self.assertIn('自查',error);self.assertIn('真人',error)
   self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_packs WHERE origin='daily'").fetchone()[0],0)
  def test_samples_are_one_of_each_kind_checked_and_stored_nowhere(self):
   calls=[]
@@ -79,7 +82,9 @@ class DailyKnowledgeTests(unittest.TestCase):
   self.assertIsNone(daily.fit_quote('A sentence that is not there at all.',raw['body']))
  def test_invalid_knowledge_evidence_rejected(self):
   raw=self.raw();raw['knowledge'][0]['quote']='This never appeared.'
-  self.assertEqual(self.run_mock(raw)[0]['status'],'failed')
+  bad=(json.dumps(raw),'stop')
+  with patch.object(daily,'request_model',side_effect=[bad,bad]) as model:self.assertEqual(daily.run(self.c)['status'],'failed')
+  self.assertEqual(model.call_count,2)
  def test_global_quota_blocks_and_running_lease_prevents_duplicate(self):
   self.c.execute('INSERT INTO ai_usage VALUES(0,?,100)',(time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600)),));self.c.commit()
   with patch.object(daily,'request_model') as m:self.assertEqual(daily.run(self.c)['status'],'failed');m.assert_not_called()

@@ -420,6 +420,7 @@ flow/tests/test_css_vars.py
 flow/tests/test_daily_knowledge.py
 flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
+flow/tests/test_daily_second_try.py
 flow/tests/test_db_seed.py
 flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
