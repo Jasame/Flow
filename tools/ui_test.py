@@ -1533,8 +1533,18 @@ def platform_run(pw):
         if link:
             link.dispatch_event('pointerdown'); pg.wait_for_timeout(250)
         check(dev, 'preload: touching a material link starts its request before the tap ends', link is not None and any(a.startswith('/api/next/material?id=') for a in asked), asked[:5])
-        # 退出登录 asks first, with 「也清掉这台设备上的学习设置」 (handoff 5.14); ticked, what a signed-out visitor would see
-        # of this learner goes (the device's own voice stays)
+        # 退出登录 asks first, with 「也清掉这台设备上的学习设置」 (handoff 5.14). Left unticked, signing out is as before: the
+        # settings stay. (A page of its own, its /api/logout answered here, so the learner's session is still there below.)
+        SEED = """() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
+          localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }"""
+        uctx, up = page(IPHONE_UA)
+        up.route('**/api/logout', lambda r: r.fulfill(json={'ok': True}))
+        up.evaluate(SEED); go(up, '#/me'); up.click('#out'); up.wait_for_selector('#sheet #soGo', timeout=4000)
+        up.click('#soGo'); up.wait_for_timeout(800)
+        kept = up.evaluate("() => [(document.getElementById('toast') || {}).textContent || ''].concat(['flow-next-guest', 'flow-next-lib-theme'].map(k => localStorage.getItem(k) !== null))")
+        check(dev, 'sign out: left unticked, it only signs out (已退出); this device\'s learning settings (goal and level, topic) stay', kept == ['已退出', True, True], kept)
+        uctx.close()
+        # ticked, what a signed-out visitor would see of this learner goes (the device's own voice stays)
         pg.evaluate("""() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
           localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }""")
         go(pg, '#/me'); voice = pg.evaluate("() => localStorage.getItem('flow-next-voice')")  # this device's voice, as it is now
