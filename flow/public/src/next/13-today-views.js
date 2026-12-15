@@ -194,8 +194,8 @@
     by.news = [];
     if (news) by.news.push(`<a class="tv-row named" href="#/m/${encodeURIComponent(news.id)}" data-tap="home-news"><span class="t">今日一读</span><span class="m">${aiTag()}${news.minutes ? `${aiTag() ? ' · ' : ''}约 ${news.minutes} 分钟` : ''}</span></a>`);
     by.extra = f.extra.map(s => extraRowHTML(s, 'home-extra'));
-    const cw = classWeekRow();
-    return todayOrder().filter(k => by[k]).reduce((rows, k) => rows.concat(by[k]), cw ? [extraRowHTML(cw, 'home-class-week')] : []);
+    const cw = classWeekRow(), ph = phrasesRow();  // 存下来的说法 (55-say.js): after the class's, before the learner's own order
+    return todayOrder().filter(k => by[k]).reduce((rows, k) => rows.concat(by[k]), (cw ? [extraRowHTML(cw, 'home-class-week')] : []).concat(ph ? [extraRowHTML(ph, 'home-phrases')] : []));
   }
   // 班级本周练 (第一期, the 内测版): the teacher's pick, always the first of 还有时间的话 in both layouts, whatever the
   // learner's order; never part of the plan or its count. Done: that text's questions answered, or the point practised.
@@ -240,7 +240,7 @@
   // Native scroll snapping (one card a swipe), the cards beside it a little smaller and fainter while it moves: never
   // tilted, coloured or thrown, so it does not look like answering a word card. Reminders sit in one line above.
   function todayCards(h, news) {
-    const f = planFacts(h), w = weekFacts(h), l = h.line, m = S.user && h.mine, it = m && m.item, cw = classWeekRow(), extra = (cw ? [cw] : []).concat(f.extra, f.wk);
+    const f = planFacts(h), w = weekFacts(h), l = h.line, m = S.user && h.mine, it = m && m.item, cw = classWeekRow(), ph = phrasesRow(), extra = (cw ? [cw] : []).concat(ph ? [ph] : [], f.extra, f.wk);
     const WK = uiLang() === 'en' ? 'MTWTFSS' : '一二三四五六日';  // i18n: keep (a day's first letter, Monday first)
     const cards = {
       week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(numGlue(w.title))}</h2>${w.sub ? `<p class="tv-sub">${esc(numGlue(w.sub))}</p>` : ''}
@@ -266,7 +266,7 @@
         <p class="tv-sub">${[news.level, news.theme_label, news.minutes ? `约 ${news.minutes} 分钟` : ''].filter(Boolean).map(esc).join(' · ')}</p>${news.preview ? `<p class="tv-p tv-clamp">${esc(news.preview)}</p>` : ''}
         <a class="tv-act" href="#/m/${encodeURIComponent(news.id)}" data-tap="home-news">读这篇</a>`,
       extra: () => extra.length && `<p class="tv-lb">还有时间的话</p><h2 class="tv-big">还可以再练 ${extra.length} 项</h2><p class="tv-sub">不算进今天的计划</p>
-        <div class="tv-rows">${extra.map(s => extraRowHTML(s, s === cw ? 'home-class-week' : s.group === 'week' ? 'home-week-task' : 'home-extra')).join('')}</div>`
+        <div class="tv-rows">${extra.map(s => extraRowHTML(s, s === cw ? 'home-class-week' : s === ph ? 'home-phrases' : s.group === 'week' ? 'home-week-task' : 'home-extra')).join('')}</div>`
     };
     const list = todayOrder().map(k => ({ k, html: cards[k] && cards[k]() })).filter(c => c.html);
     const n = list.length, start = 0;  // the learner's first card, in the middle, whenever 今日 opens

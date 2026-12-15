@@ -53,15 +53,15 @@ GUIDE = {
     'ai_quota_log': 'AI 额度的调整记录（什么时候、改成什么）', 'tts_usage': 'AI 朗读：每天合成了多少字',
     'tts_quota': 'AI 朗读：个人每日总量和导入额度设置',
     'tts_import': 'AI 朗读：每天为你导入的文章合成了多少字',
-    'next_cards': '单词本：单词、表达和错题（含复习安排）', 'next_corrections': 'AI 改错记录：哪一次练习里改了哪个语法点（看哪些问题反复出现）',
+    'next_cards': '单词本：单词、表达和错题（含复习安排）；（内测版）从「这句话用英语怎么说」存下来的说法', 'next_corrections': 'AI 改错记录：哪一次练习里改了哪个语法点（看哪些问题反复出现）',
     'next_redo': '改错以后自己重写、重说的结果：第几处、是写还是说、改对没有（不存你写的字和录音）；跟着那次练习一起删，最长保留 180 天',
-    'next_evidence': '周报「这周的一次进步」：后来你自己写对的句子（每个语法点最多两句，90 天后删）', 'next_reviews': '每一次复习：什么时候、记得怎么样；（内测版）参加插图对比时，还有背面有没有显示插图、这个词是不是先不显示插图的那一部分、翻面前你选的是认识、模糊还是不认识、这张卡用的是简洁还是详细',
+    'next_evidence': '周报「这周的一次进步」：后来你自己写对的句子（每个语法点最多两句，90 天后删）', 'next_reviews': '每一次复习：什么时候、记得怎么样；（内测版）存下来的说法每次作答也在这里，删掉那句以后只留时间，算学习天数用；参加插图对比时，还有背面有没有显示插图、这个词是不是先不显示插图的那一部分、翻面前你选的是认识、模糊还是不认识、这张卡用的是简洁还是详细',
     'next_lookup_sense_use': '查词时每天问了几次「这个词在这句里是什么意思」（只有次数，不记查了哪个词、哪一句；3 天后删）',
     'next_lookup_ai_use': '查词时每天用了几次「让 AI 解释」（只有次数，不记查了哪些词；3 天后删）',
-    'item_exposures': '题目出给你、看过提示、看过答案的记录：题号（单词卡记的是哪个词）、提示级别、时间；180 天后删',
+    'item_exposures': '题目出给你、看过提示、看过答案的记录：题号（单词卡记的是哪个词，存下来的说法记的是哪一句）、提示级别、时间；180 天后删',
     'item_ledger': '每道题第一次出给你、第一次看答案、第一次作答的时间，用来判断对你是不是新题',
     'learning_events': '每次作答的结果和条件（看没看提示、是不是第一次、用时）',
-    'task_outcomes': '二人练习和改错重做有没有做到：题目、做到没有、谁判的（规则、AI 或自己）、时间',
+    'task_outcomes': '二人练习、改错重做和（内测版）存的说法换场景练习有没有做到：题目、做到没有、用没用上那句说法、谁判的（规则、AI 或自己）、时间',
     'next_meets': '单词在练习之外又遇到的记录：哪张卡、在为你写的听力里听懂了还是没听懂、有没有因此改复习时间（不存句子，180 天后删）',
     'next_listen_texts': '为你写的每日听力稿：哪天、话题、正文和用到的到期词（清空随身听记录时一起删，180 天后删）',
     'next_heard': '随身听听过的内容：哪天、哪一节、哪个单词或哪篇材料、几遍、多少秒；第二天和一周后的回想小测，每个词答对还是答错（180 天后删）',
@@ -164,7 +164,8 @@ def word_book(c, uid):
     """The word book as the learner sees it (the meaning from the dictionary where the list shows it from there),
     oldest first, with the material each came from."""
     import vocab_service, next_service as nx
-    rows = c.execute('SELECT * FROM next_cards WHERE user_id=? ORDER BY created, id', (uid,)).fetchall()
+    rows = c.execute('SELECT * FROM next_cards WHERE user_id=? AND ' + vocab_service.ONE_A_LINE + ' ORDER BY created, id', (uid,)).fetchall()
+    recall = {r['norm'].split(':', 2)[2]: r for r in c.execute("SELECT * FROM next_cards WHERE user_id=? AND kind='unit' AND norm LIKE 'u:recall:%'", (uid,))}
     titles, now, words = _titles(c, uid, [r['pack'] for r in rows]), time.time(), nx.dictionary()
     extras = _extras(c, uid, [r['norm'] for r in rows if r['kind'] == 'word'])
     ai_packs = _ai_packs(c, uid, [r['pack'] for r in rows if r['pack']])
@@ -173,11 +174,17 @@ def word_book(c, uid):
         card = vocab_service.card_out(r, now, c=c)
         entry = words.get(r['norm']) if r['kind'] == 'word' else None
         title = titles.get(r['pack'])
+        both = [r] + ([recall[r['norm'].split(':', 2)[2]]] if r['kind'] == 'unit' and r['norm'].split(':', 2)[2] in recall else [])
+        if r['kind'] == 'unit':  # 存下来的说法: 已掌握 only once it can be said; its state is that of 自己说 once that was asked
+            card = vocab_service.card_out(both[-1], now, c=c) if both[-1]['state'] != 'new' and len(both) > 1 else {**card, 'mastered': False}
+            due = min(x['due'] for x in both)  # asked on, mastered or not
+        else:
+            due = None if r['state'] == 'new' or card['mastered'] else r['due']
         out.append({'text': r['text'], 'meaning': card['meaning'] or '', 'phonetic': (entry or {}).get('phonetic') or '',
                     'context': r['context'] or '', 'kind': _kind(r),
-                    'source': f'《{title}》' if title else {'book': '词书', 'import': '导入的词表', 'mistake': '错题'}.get(r['source'] or '', ''),
-                    'added': _day(r['created']), 'due': '' if r['state'] == 'new' or card['mastered'] else _day(r['due']),
-                    'reps': r['reps'] or 0, 'lapses': r['lapses'] or 0, 'state': _state(card),
+                    'source': f'《{title}》' if title else {'book': '词书', 'import': '导入的词表', 'mistake': '错题', 'say': '这句话用英语怎么说'}.get(r['source'] or '', ''),
+                    'added': _day(r['created']), 'due': '' if due is None else _day(due),
+                    'reps': sum(x['reps'] or 0 for x in both), 'lapses': sum(x['lapses'] or 0 for x in both), 'state': _state(card),
                     'colloc': '；'.join(extras.get((r['norm'], 'colloc'), [])), 'near': '；'.join(extras.get((r['norm'], 'near'), [])),
                     # written by AI: a sentence from one of Flow's texts (a mistake's sentence is the learner's own), a meaning
                     # saved marked as AI's (查词's 「让 AI 解释」, a text's gloss, AI feedback) or, on an older card, a text's gloss

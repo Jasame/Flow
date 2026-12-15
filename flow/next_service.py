@@ -1229,9 +1229,14 @@ def graph(c, uid, level=None):
     order = path_order(meta)
     route = [{'band': b, 'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'due': n in due, 'focus': n in focus,
                                     'prereq': meta[n]['prereq']} for n in order if node_level(n) == b]} for b in ('A2', 'B1', 'B2', 'C1')]
+    proved, points = GB.point_states(c, uid, graph=states) if phase1() else (None, None)  # 能力页新版: beside the old status, until the page is switched
+    if proved:
+        for v in [v for t in topics for v in t['nodes']] + [v for b in route for v in b['nodes']]:
+            v['state'] = proved[v['id']]
     links = {'prereq': [[m['prereq'], n] for n, m in meta.items() if m['prereq'] in meta],
              'confusable': [[a, b] for a, b, _ in GL.CONFUSABLE if a in meta and b in meta]}
-    return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links}
+    return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links,
+            **({'points': points} if points else {})}
 
 
 _TOGETHER = {}
@@ -1319,6 +1324,8 @@ def node_answer(c, uid, data):
         c.commit()
         st = graph_states(c, uid)[q['node']]
         out.update(status=st['status'], label=STATUS_LABEL[st['status']], proof=st['proof'], review=review)
+        if phase1():
+            out['state'] = GB.point_states(c, uid)[0][q['node']]
     return out, 200
 
 
@@ -1359,7 +1366,7 @@ def node(c, uid, nid, level=None):
     __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': drill, 'review': GB.review_of(c, uid, nid),
+            'practice': drill, 'review': GB.review_of(c, uid, nid), **({'state': GB.point_states(c, uid, graph=states_all)[0][nid]} if phase1() else {}),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
@@ -1377,7 +1384,7 @@ def _card_norms(c, uid):
         return []
     today = datetime.datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     return [(r['text'], r['norm'], r['source']) for r in c.execute(
-        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)"
+        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND kind!='unit' AND (source='saved' OR COALESCE(rank, 99999)>3000)"
         " AND NOT (COALESCE(source,'')='book' AND created>=?)", (uid, today))]
 
 
@@ -1622,6 +1629,7 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
         if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
             out['route'] = __import__('ability_radar').route_brief(c, uid, states)
             out['class_week'] = __import__('class_service').week_item(c, uid)  # 班级本周练: the teacher's pick, not part of the plan
+            out['phrases'] = __import__('say_service').today(c, uid)  # 存的说法 with a question today, not part of the plan either
         out['suggest'] = sk.suggest_level(c, uid)
     return out
 
@@ -1647,7 +1655,8 @@ def stats(c, uid):
         'other_due': oc['due'], 'other_minutes': oc['minutes'],
         # 底栏「能力」's dot (2026-11-26): the skills measured before and due again (ability_radar.retest_due)
         'radar_due': __import__('ability_radar').retest_due(c, uid, now),
-        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=?', (uid,)).fetchone()[0],  # every card, mistakes and patterns too
+        # every card, mistakes and patterns too: what 「导出我的数据」 writes (account_data.word_book)
+        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.ONE_A_LINE, (uid,)).fetchone()[0],
         # words and phrases only: the 单词 page's 「共 N 个」 (B9's audit 第 7 条: 我的 said all cards beside it)
         'word_cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.WORDS, (uid,)).fetchone()[0],
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
@@ -2128,7 +2137,7 @@ def card(c, uid, cid):
 
 
 def cards(c, uid, q='', page=1, per=30, f=''):
-    rows = c.execute('SELECT * FROM next_cards WHERE user_id=? ORDER BY created DESC', (uid,)).fetchall()
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND kind!='unit' ORDER BY created DESC", (uid,)).fetchall()  # units: say_service.kept
     if f == 'mistake':  # 错题本 (练习 → 复习)
         rows = [r for r in rows if r['source'] == 'mistake']
     elif not f:  # the word page's list: what was saved and learned; mistakes have 错题本 (review-split-plan.md)
@@ -2178,6 +2187,9 @@ def card_index(c, uid, have=''):
 
 
 def delete_card(c, uid, data):
+    unit = c.execute("SELECT norm FROM next_cards WHERE id=? AND user_id=? AND kind='unit'", (int(data['id']), uid)).fetchone()
+    if unit:  # a kept line: all its cards and what was recorded on it
+        return __import__('say_service').remove(c, uid, {'unit': unit['norm'].split(':', 2)[2]})
     n = c.execute('DELETE FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).rowcount
     if n:
         c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (int(data['id']), uid))
@@ -2844,6 +2856,8 @@ def get(c, uid, path, q):
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None
+    if path in ('/api/next/phrases', '/api/next/phrases/round'):  # 「这句话用英语怎么说」 (say_service; the 内测版 only)
+        return __import__('say_service').get(c, uid, path)
     if path == '/api/next/cards/index':
         return card_index(c, uid, one('v')[:40]), 200
     if path == '/api/next/cards':
@@ -2855,7 +2869,8 @@ def get(c, uid, path, q):
     if path == '/api/next/growth':
         return __import__('growth_report').month(c, uid, one('month') or None)
     if path == '/api/next/radar':
-        return __import__('ability_radar').radar(c, uid), 200
+        ar = __import__('ability_radar')  # v=2: the page that knows the new shape; an older page gets what it knows
+        return (ar.skills if phase1() and one('v') == '2' else ar.radar)(c, uid), 200
     if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
         return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
     if path == '/api/next/assess/test':
@@ -2894,6 +2909,8 @@ def post_public(c, uid, path, data):
         return __import__('vocab_service').score_test(c, uid, data)
     if path in ('/api/next/lookup/find', '/api/next/lookup/suggest'):  # 查词 (word_lookup.py): the dictionary, guests too
         return __import__('word_lookup').post(c, uid, path, data)
+    if path == '/api/next/phrases/line':  # 「这句话用英语怎么说」: the line for the meaning chosen, guests too
+        return __import__('say_service').post(c, uid, path, data)
     if path == '/api/next/node/answer':
         return node_answer(c, uid, data)
     if path == '/api/next/placement':
@@ -2974,6 +2991,9 @@ def post(c, uid, path, data):
         return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)
+    if path in ('/api/next/phrases/keep', '/api/next/phrases/remove', '/api/next/phrases/hint', '/api/next/phrases/answer',
+                '/api/next/phrases/self'):  # 「这句话用英语怎么说」 (say_service; the 内测版 only). No AI.
+        return __import__('say_service').post(c, uid, path, data)
     if path == '/api/next/two/ask':
         return two_ask(c, uid, data)
     if path == '/api/next/two/check':
