@@ -1476,12 +1476,13 @@ def _apply_rating(c, uid, data, r):
         known = 1  # done with: it leaves the review queue (the same mistake made again brings it back)
     c.execute('UPDATE next_cards SET state=?, step=?, stability=?, difficulty=?, last=?, due=?, lapses=?, interval=?, reps=reps+1, known=? WHERE id=?',
               (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], known, r['id']))
-    # 有图 / 无图对照: what the back showed (the page's word: 1 a picture, 0 none; older pages say nothing), and whether this
-    # pair was left out (only for who takes part, and a word with a picture)
-    pic = data.get('pic') if data.get('pic') in (0, 1) and not isinstance(data.get('pic'), bool) else None
-    held = None
-    if r['kind'] in PIC_KINDS and __import__('experiments').taking_part(c, uid, PIC_HOLDOUT) and shown_media(r['norm']):
-        held = int(pic_held(c, uid, pic_name(r['norm'])))
+    # 有图 / 无图对照 (隐私和数据「效果对比」: kept only for who takes part): what the back showed (the page's word: 1 a
+    # picture, 0 none; older pages say nothing) and whether this pair was left out (a word with a picture)
+    pic = held = None
+    if r['kind'] in PIC_KINDS and __import__('experiments').taking_part(c, uid, PIC_HOLDOUT):
+        pic = data.get('pic') if data.get('pic') in (0, 1) and not isinstance(data.get('pic'), bool) else None
+        if shown_media(r['norm']):
+            held = int(pic_held(c, uid, pic_name(r['norm'])))
     rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability,pic,pic_held) VALUES(?,?,?,?,?,?,?,?,?,?)',
                     (uid, r['id'], rating, now, m, ms, elapsed, n['stability'], pic, held)).lastrowid
     after = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (r['id'], uid)).fetchone()

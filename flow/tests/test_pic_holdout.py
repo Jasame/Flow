@@ -93,8 +93,15 @@ class HoldOutTests(WordImageBase):
         self.assertEqual(self.rating(pic=1), (1, 0))
         self.assertEqual(self.rating(), (None, 0))          # an older page does not say what it showed
         self.assertEqual(self.rating(pic=True), (None, 0))  # only 0 or 1
+        # not taking part: neither is kept (隐私和数据「多记什么」)
         self.c.execute('INSERT INTO exp_optout(user_id, created) VALUES(1, ?)', (self.now,)); self.c.commit()
-        self.assertEqual(self.rating(pic=1), (1, None))     # not taking part: nothing to say about the pair
+        self.assertEqual(self.rating(pic=1), (None, None))
+        self.c.execute('DELETE FROM exp_optout')
+        self.c.execute("UPDATE users SET age_band='under14' WHERE id=1"); self.c.commit()
+        self.assertEqual(self.rating(pic=0), (None, None))
+        self.c.execute("UPDATE users SET age_band='18+' WHERE id=1"); self.c.commit()
+        with patch.dict(ex.EXPERIMENTS, {}, clear=True):    # and as it ships, with no comparison listed
+            self.assertEqual(self.rating(pic=1), (None, None))
 
     def test_a_round_writes_the_group_row_and_a_rating_does_not(self):
         self.rating(pic=1)
