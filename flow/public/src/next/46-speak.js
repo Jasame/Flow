@@ -53,8 +53,9 @@
       if (!chat.dataset.back) m.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });  // reading back on a tablet (46-speak-tablet.js): left there
       return m;
     };
-    // a line already on the page said again as the stream or the result has it (口语提速): the words tappable again
-    const setBubble = (m, text, mine) => { const b = m.querySelector('.b'); if (b.textContent === text) return; b.innerHTML = esc(text); tapEach(m, '.b', mine); };
+    // a line already on the page said again as the stream or the result has it (口语提速): the words tappable again. A new
+    // .b each time: tapToLookup takes a block once, and the old one's listener would look a word up a second time (B8).
+    const setBubble = (m, text, mine) => { const b = m.querySelector('.b'); if (b.textContent === text) return; const n = b.cloneNode(false); n.removeAttribute('data-tapped'); n.innerHTML = esc(text); b.replaceWith(n); tapEach(m, '.b', mine); };
     // 8 lines a round (output_service.DIALOG_LINES): then only 结束并看反馈, which the server takes whatever the length
     const FULL = 8, full = () => mine() >= FULL;
     const busy = on => { ['#dlgSend', '#dlgEnd', '#dlgMic', '#dlgText'].forEach(s => { const b = view.querySelector(s); if (b) b.disabled = (on && s !== '#dlgText') || (s !== '#dlgEnd' && full()); }); };  // the box only when the round is full
@@ -88,14 +89,14 @@
       const r = await turn({}, (name, d) => {
         if (name === 'sentence') {
           live.texts[d.i] = d.text; const line = live.texts.filter(Boolean).join(' ');
-          if (!live.ai) { btn.parentNode.remove(); live.ai = bubble('ai', line); } else live.ai.querySelector('.b').textContent = line;
+          if (!live.ai) { btn.parentNode.remove(); live.ai = bubble('ai', line); } else setBubble(live.ai, line, false);
         } else if (name === 'audio') { live.urls[d.i] = d.url; pump(); }
       });
       if (!r) { if (live.ai) live.ai.remove(); if (!btn.isConnected) { chat.insertAdjacentElement('afterbegin', btn.parentNode || btn); } btn.disabled = false; btn.textContent = '开始对话'; return; }
       live.done = true; live.voice = r.voice;
       if (btn.isConnected) btn.parentNode.remove();
       const note = `<div class="scene small"${r.scene ? ' data-ex' : ''}>${esc(r.scene || '')}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`;
-      if (live.ai) { live.ai.insertAdjacentHTML('beforebegin', note); live.ai.querySelector('.b').textContent = r.reply; }
+      if (live.ai) { live.ai.insertAdjacentHTML('beforebegin', note); setBubble(live.ai, r.reply, false); }
       else { chat.insertAdjacentHTML('beforeend', note); bubble('ai', r.reply); }
       if (live.sounded) pump(); else speakReply(r.reply, r.voice);
       hist.push({ role: 'ai', text: r.reply });
