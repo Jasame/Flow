@@ -333,6 +333,23 @@ class TrialTests(Classes):
         detail = self.console(f'/class?id={c1}')[1]
         self.assertEqual((detail['joined'], detail['left'], detail['trial_people'], detail['trial_days'], detail['weeks'][-1]['new_people']), (4, 1, 2, 2, 2))
 
+    def test_listening_alone_counts_for_the_class_on_the_beta_and_a_question_passed_over_does_not(self):
+        self.person('wanglaoshi')
+        cid, code = self.make()
+        names = self.joined_class(3, code, back=3 * DAY)
+        now = time.time()
+        with app.db() as c:  # only 随身听: one listened, one answered 快速回想, one passed it over
+            for name, kind, count in zip(names, ('listen', 'recall', 'recall'), (1, 0, -1)):
+                c.execute("INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,'d','l',?,'1','w',?,60,?)",
+                          (self.people[name][2], kind, count, now))
+            c.commit()
+        for channel, studied in (('', 0), ('beta', 2)):
+            with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
+                got = self.console('/classes')[1]
+                self.assertEqual((got['trial_people'], got['trial_days']), (studied, studied), channel)  # 试用人数 / 人次
+                with app.db() as c:  # the teacher's «几人在学» and the ticks
+                    self.assertEqual(cs._studied(c, cs._class(c, cid), now - DAY, now + DAY), studied, channel)
+
     def test_trial_days_count_a_learners_study_day_once(self):
         """试用人次: days studied as a member (progress_service.study_days), a learner's day once however much they did."""
         import progress_service as ps

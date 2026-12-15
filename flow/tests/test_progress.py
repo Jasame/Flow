@@ -264,7 +264,6 @@ class WeeksTests(Db):
 
     def test_a_day_with_only_listening_counts_on_the_beta_and_says_heard(self):
         # the user, 2026-12-15: 只用了随身听的那天也算学习日，标成「听过」. On the 内测版; the 正式版 keeps the days it had.
-        import class_service
         D = datetime.date
         mon, tue = at(2026, 11, 23, 8), at(2026, 11, 24, 19)
         with patch('time.time', return_value=NOW), app.db() as c:
@@ -284,11 +283,10 @@ class WeeksTests(Db):
                 self.assertEqual([(d['day'], d['heard']) for d in st['week'] if d['active']], [('2026-11-23', False), ('2026-11-24', True)])
                 self.assertEqual(ps.study_day_kinds(c, self.uid), {D(2026, 11, 23): 'studied', D(2026, 11, 24): 'heard'})
                 self.assertEqual(ps.active_minutes(c, self.uid, at(2026, 11, 24), at(2026, 11, 25)), 0)  # the day counts, its minutes do not (G1)
-                self.assertEqual(ps.study_days(c, self.uid, heard=False), {D(2026, 11, 23)})  # what the teacher's view asks for
+                self.assertEqual(ps.study_days(c, self.uid, heard=False), {D(2026, 11, 23)})
                 self.studied(c, at(2026, 11, 24, 20))  # listened and studied: a study day, not 听过
                 self.assertEqual(ps.study_day_kinds(c, self.uid)[D(2026, 11, 24)], 'studied')
-        # the class keeps its days (随身听 there is B6's call); the page marks a 听过 day in a lighter green, and says why
-        self.assertIn("heard=False", Path(class_service.__file__).read_text(encoding='utf-8'))
+        # the page marks a 听过 day in a lighter green, and says why (the class's numbers: test_classes.py)
         for row in ("x.heard ? ' heard'", "d.heard ? ' heard'", "d.heard ? '听过'", '浅色的那天是「听过」',
                     "i >= hb.done - heard ? ' heard'"):  # the last: 今天这一件's dots, the 听过 days last and lighter
             self.assertIn(row, JS)

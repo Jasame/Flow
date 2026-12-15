@@ -35,13 +35,15 @@ def _q(c, sql, *a):
 
 def activity(c, uid=None, since=0, until=None):
     """uid -> {date: [material steps, reviews, other practice, 听过]} for records in [since, until) (or one learner).
-    The same study days as the learner's own 我的进步 (progress_service.DAY_TABLES); on the 内测版 a day with only 随身听
-    counts too, and shows as 听过 (the owner 2026-12-15)."""
+    The same study days as the learner's own 我的进步 (progress_service.study_day_kinds); on the 内测版 a day with only
+    随身听 counts too, and shows as 听过 (the owner 2026-12-15)."""
     import next_service as nx, progress_service as ps
-    tables = [t for t in ps.DAY_TABLES if t != 'next_heard']
-    if nx.phase1():
-        tables.append('next_heard')
-    kind = {'next_progress': 0, 'next_reviews': 1, 'next_heard': 3}
+    # (table, which of the four numbers, extra conditions); a word card's answer is in next_reviews already, its
+    # evidence row (G1 batch 3) would count it twice
+    once = {'learning_events': [__import__('card_evidence').leave_out()]}
+    sources = [(t, {'next_progress': 0, 'next_reviews': 1}.get(t, 2), once.get(t, [])) for t in ps.DAY_TABLES]
+    if nx.phase1():  # an answer to 快速回想 is practice, one passed over is nothing, the rest of 随身听 is 听过
+        sources += [(ps.HEARD_TABLE, 2, ["kind='recall'", 'count>=0']), (ps.HEARD_TABLE, 3, ["kind!='recall'"])]
     where, args = ['created>=?'], [since]
     if until is not None:
         where.append('created<?')
@@ -50,14 +52,18 @@ def activity(c, uid=None, since=0, until=None):
         where.append('user_id=?')
         args.append(uid)
     out = {}
-    # a word card's answer is in next_reviews already; its evidence row (G1 batch 3) would count it twice
-    once = {'learning_events': [__import__('card_evidence').leave_out()]}
-    for table in tables:
+    for table, at, extra in sources:
         for u, d, n in c.execute(f'SELECT user_id, CAST((created+{ps.CN})/86400 AS INTEGER), COUNT(*) FROM {table} '
-                                 f'WHERE {" AND ".join(where + once.get(table, []))} GROUP BY 1, 2', args):
+                                 f'WHERE {" AND ".join(where + extra)} GROUP BY 1, 2', args):
             cell = out.setdefault(u, {}).setdefault(ps.EPOCH + datetime.timedelta(days=d), [0, 0, 0, 0])
-            cell[kind.get(table, 2)] += n
+            cell[at] += n
     return out
+
+
+def finished_step():
+    """The step that makes a text 学完 in the console: its comprehension questions on the 内测版, as for the learner
+    (skills_service.FINISHED_STEPS); the 正式版 keeps the output step it has always counted here."""
+    return 'check' if __import__('next_service').phase1() else 'output'
 
 
 def _titles(c):
@@ -109,7 +115,7 @@ def learners(c):
     rev7 = dict(c.execute('SELECT user_id, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY user_id',
                           (now - 7 * DAY,)).fetchall())
     mats = dict(c.execute('SELECT user_id, COUNT(DISTINCT pack) FROM next_progress GROUP BY user_id').fetchall())
-    done = dict(c.execute("SELECT user_id, COUNT(DISTINCT pack) FROM next_progress WHERE step='output' GROUP BY user_id").fetchall())
+    done = dict(c.execute('SELECT user_id, COUNT(DISTINCT pack) FROM next_progress WHERE step=? GROUP BY user_id', (finished_step(),)).fetchall())
     since = (td - datetime.timedelta(days=6)).isoformat()
     ai7 = dict(c.execute('SELECT user_id, SUM(count) FROM ai_usage WHERE day>=? GROUP BY user_id', (since,)).fetchall())
     exams = dict(c.execute('SELECT user_id, COUNT(*) FROM next_exam_results GROUP BY user_id').fetchall())
@@ -327,9 +333,9 @@ def funnel(c, days=0):
     act = activity(c)
     prof = {r[0]: r[1] for r in c.execute('SELECT user_id, created FROM next_profiles')}
     started = {r[0] for r in c.execute('SELECT DISTINCT user_id FROM next_progress')}
-    finished = {r[0] for r in c.execute("SELECT DISTINCT user_id FROM next_progress WHERE step='output'")}
+    finished = {r[0] for r in c.execute('SELECT DISTINCT user_id FROM next_progress WHERE step=?', (finished_step(),))}
     planned = {r[0] for r in c.execute('SELECT user_id FROM next_vocab_plans')}
-    steps = [['注册', 0], ['填了水平和目标', 0], ['学了第一篇', 0], ['学完一篇（用出来）', 0], ['一周内又来学', 0], ['第二周还在学', 0]]
+    steps = [['注册', 0], ['填了水平和目标', 0], ['学了第一篇', 0], ['学完一篇（做完理解题）' if finished_step() == 'check' else '学完一篇（用出来）', 0], ['一周内又来学', 0], ['第二周还在学', 0]]
     waiting = [0, 0]
     unknown = 0
     side = {'plan': 0, 'next_day': 0, 'next_day_of': 0}
@@ -422,14 +428,14 @@ def content(c, days=0):
         s = per.get(pid, {})
         items.append({'id': pid, 'title': p.get('title') or pid, 'level': nx.cefr(p), 'theme': nx.THEMES.get(p.get('theme'), p.get('theme') or ''),
                       'origin': ('今日一读' if p.get('kind') == 'topic' else '今日热点（已停）') if row['origin'] == 'daily' else '系列' if p.get('series') else '精选' if nx.featured(p) else '材料',
-                      'learners': n, 'steps': {k: s.get(k, 0) for k in nx.STEPS}, 'completion': round(100 * s.get('output', 0) / n) if n else None,
+                      'learners': n, 'steps': {k: s.get(k, 0) for k in nx.STEPS}, 'completion': round(100 * s.get(finished_step(), 0) / n) if n else None,
                       'easy_read': easy.get(pid, {}), 'last': last.get(pid), 'hidden': pid in hidden, 'hidden_info': hidden.get(pid)})
     items.sort(key=lambda m: (-m['learners'], -(m['last'] or 0), m['title']))
     levels = {}
     for m in items:
         levels[m['level']] = levels.get(m['level'], 0) + 1
     return {'days': days, 'items': items, 'total': len(items), 'used': sum(1 for m in items if m['learners']),
-            'hidden': len(hidden), 'levels': levels}
+            'hidden': len(hidden), 'levels': levels, 'done_step': finished_step()}
 
 
 def books(c):

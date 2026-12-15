@@ -208,6 +208,29 @@ class LearnerTests(Console):
             self.assertEqual(seen(), (2, 2, [(0, 1), (1, 0)]))
         overview = self.console('/overview')[1]
         self.assertEqual((overview['active_7d'], overview['never_started']), (1, 0))
+        # 快速回想 is kept in next_heard too: one answered (right or wrong) is practice, one passed over is nothing
+        with app.db() as c:
+            for when, count in ((now - 6 * DAY, 0), (now - 8 * DAY, -1)):
+                c.execute("INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,'l','recall','1','w',?,0,?)",
+                          (uid, f'r{count}', count, when))
+            c.commit()
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            self.assertEqual(seen(), (3, 3, [(0, 1), (1, 0), (1, 0)]))
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            self.assertEqual(seen(), (1, 1, [(1, 0)]))
+
+    def test_a_text_is_done_at_its_comprehension_questions_on_the_beta(self):
+        self.register('xiaolin')
+        uid = self.uid('xiaolin')
+        with app.db() as c:  # two texts with the questions done, one with only the rewrite
+            for pack, step in (('p1', 'check'), ('p2', 'check'), ('p3', 'output')):
+                c.execute('INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,?,?)', (uid, pack, step, time.time()))
+            c.commit()
+        for channel, done, label, step in (('', 1, '学完一篇（用出来）', 'output'), ('beta', 2, '学完一篇（做完理解题）', 'check')):
+            with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
+                self.assertEqual(self.console('/learners')[1]['items'][0]['materials_done'], done, channel)
+                self.assertIn(label, json.dumps(self.console('/funnel')[1], ensure_ascii=False))
+                self.assertEqual(self.console('/content')[1]['done_step'], step)
 
     def test_stopping_an_account_signs_it_out_and_keeps_it_out_until_restored(self):
         cookie = self.register('xiaolin')
