@@ -57,8 +57,52 @@ class SaySampleTests(unittest.TestCase):
             for s in it['senses']:
                 for p in s['practice']:
                     self.assertEqual(p['target'], s['say'], (s['id'], p['id']))  # graded against say and also_ok
-                    for x in [p['goal_zh'], *p['success']]:
+                    for x in [p['scene_zh'], p['goal_zh'], p['goal_outcome_zh'], *p['success']]:
                         self.assertNotRegex(x, r'[A-Za-z]', (s['id'], p['id']))
+
+    # Words that turn a retest into a translation task: the retest shows the outcome to reach, never how to say it
+    # (G1 review B1). Kept by the editor: add the key words of every new sense here.
+    GIVEAWAY = ('不急', '一点时间', '再说一遍', '重复', '没听清', '没意识到', '没准备好', '突然', '放一放', '看情况',
+                '不想谈', '马上回', '有空', '理解对方忙', '期限')
+
+    SCENE_GIVEAWAY = ('你想', '你还在', '再说', '再聊', '没想过', '慢慢理', '琢磨', '换个时间', '到时候')
+
+    def test_retest_shows_the_outcome_not_the_words(self):
+        for it in self.d['intents']:
+            for s in it['senses']:
+                self.assertGreaterEqual(len(s['practice']), 3, s['id'])  # one for the day, two or more for the retest
+                for p in s['practice']:
+                    o = p['goal_outcome_zh']
+                    self.assertTrue(o and o != p['goal_zh'], (s['id'], p['id']))
+                    self.assertFalse([w for w in self.GIVEAWAY if w in o], (s['id'], p['id'], o))
+                    if p.get('retest'):  # B2 12-15: the scene of a retest gives no words away either, nor the learner's
+                        # intent or state (Q1 12-15: 「你想…」「你还在…」 say what the learner should come up with)
+                        self.assertFalse([w for w in self.GIVEAWAY + self.SCENE_GIVEAWAY if w in p['scene_zh']], (s['id'], p['id'], p['scene_zh']))
+
+    def test_grading_fields(self):
+        """Field names agreed with B2 and G1 (12-15): avoid kind, retest scenes, one not_target scene per intent,
+        grading examples kept apart from also_ok."""
+        for it in self.d['intents']:
+            self.assertTrue(any(p.get('expect') == 'not_target' for s in it['senses'] for p in s['practice']), it['id'])
+            for s in it['senses']:
+                self.assertTrue(all(a['kind'] in ('wrong', 'differs') and a['why'] for a in s['avoid']), s['id'])
+                self.assertFalse(s['practice'][0].get('retest'), s['id'])  # the first scene is the day's practice
+                self.assertGreaterEqual(sum(1 for p in s['practice'] if p.get('retest') and 'expect' not in p), 2, s['id'])
+                self.assertTrue(all(p.get('expect', 'target') in ('target', 'not_target') for p in s['practice']), s['id'])
+                ok = {low(x) for x in [s['say'], *s['also_ok']]}
+                self.assertFalse(ok & {low(x) for x in s.get('succeeds_without_target', [])}, s['id'])
+
+    def test_each_line_belongs_to_one_sense(self):
+        """Within an intent a line names one sense only, so an answer that hits another sense's line is a sense_mismatch,
+        not a wrong answer (G1 review A2)."""
+        for it in self.d['intents']:
+            owner = {}
+            for s in it['senses']:
+                for line in [s['say'], *s['also_ok']]:
+                    key = re.sub(r'[^a-z ]', '', low(line).replace("n't", ' not')).split()
+                    key = ' '.join(key[1:] if key[:1] in (['sorry'], ['oh']) else key)
+                    self.assertNotIn(key, owner, (it['id'], s['id'], owner.get(key)))
+                    owner[key] = s['id']
 
     def test_every_line_has_a_recording(self):
         clips = self.d['clips']

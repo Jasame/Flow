@@ -119,6 +119,28 @@ class Journey(unittest.TestCase):
              ('/api/next/import', '/api/account/ai') and not session['user'] else None)
         return private
 
+    def test_import_gives_up_when_no_answer_comes(self):
+        """A weak network that never answers (A2 2026-12-15): the button comes back after 30 s and says the article may
+        not be saved; nothing is sent again by itself. Before, it waited for ever."""
+        p = self.page
+        p.clock.install()
+        self.open('import')
+        p.fill('#impF textarea', ' '.join(['The train was late again this morning, so I read for a while.'] * 6))
+        button = p.locator('#impF button[type="submit"]')
+        button.click()
+        for _ in range(100):
+            if self.pending:
+                break
+            p.wait_for_timeout(20)
+        self.assertEqual(len(self.pending), 1)
+        p.clock.run_for(29000)
+        expect(button).to_be_disabled()
+        p.clock.run_for(2000)
+        expect(button).to_be_enabled()
+        expect(p.locator('#impF [role=alert]')).to_have_text('未能确认文章已保存，请联网后重试。')
+        self.assertEqual(len(self.pending), 1)
+        self.assertFalse(self.errors)
+
     def test_guest_import_retry(self):
         p = self.page
         private = self.guest_import('en')
@@ -841,6 +863,39 @@ class Journey(unittest.TestCase):
         expect(p.locator('#reloadStudy')).to_be_visible(timeout=1200)
         self.assertTrue(p.evaluate('!walkState.audio && !walkState.s && !walkState.primed'))
         self.assertEqual(p.evaluate("JSON.parse(localStorage.getItem('flow-walk')).user"), 'second')
+        self.assertFalse(self.errors)
+
+    def test_walk_late_download_leaves_the_new_accounts_lesson_cached(self):
+        p = self.page
+        bundle = JS.replace('DATA.ok(); SPLASH.done(); route();', """
+            S.user.username = 'first';
+            S.home.session.paths = true;
+            window.walkState = WALK;
+            DATA.ok(); SPLASH.done(); route();
+        """)
+        p.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript', body=bundle))
+        p.route('**/api/next/listen-session?*', lambda r: r.fulfill(json=dict(
+            audio='/audio/listen/first-lesson', lesson='demo', expires=4000000000, chapters=[], duration=10)))
+        held = []
+        p.route('**/audio/listen/first-lesson', lambda r: held.append(r))
+        self.open('walk/new')
+        p.click('#wkGo')
+        for _ in range(100):
+            if held:
+                break
+            p.wait_for_timeout(50)
+        self.assertTrue(held, 'the first account never asked for its audio')
+        # the next account signs in while the file is on its way, and its own lesson is kept on the phone
+        p.evaluate("""async () => {
+          localStorage.setItem('flow-snap', JSON.stringify({v:1, owner:'u8'}));
+          const cache = await caches.open('flow-lesson-v1');
+          await cache.put('/audio/listen/second-lesson', new Response('second'));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+        }""")
+        held[0].fulfill(content_type='audio/mp4', body=b'first-lesson-audio')
+        p.wait_for_timeout(600)
+        kept = p.evaluate("async () => (await (await caches.open('flow-lesson-v1')).keys()).map(k => new URL(k.url).pathname)")
+        self.assertEqual(kept, ['/audio/listen/second-lesson'])
         self.assertFalse(self.errors)
 
     def test_open_article_storage_switch(self):

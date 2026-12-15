@@ -114,7 +114,12 @@ class ReleaseListTests(unittest.TestCase):
         listed = set(self.listed)
         missing = [n for n in self.files if n.startswith(('flow/', 'flow-gateway/')) and n not in listed
                    and not any(n == k or (k.endswith('/') and n.startswith(k)) for k in NOT_SHIPPED)]
-        self.assertEqual(missing, [], 'add these to tools/release-files.txt, or to NOT_SHIPPED with the reason')
+        if missing:
+            python = any(n.startswith('flow/') and n.endswith('.py') and not n.startswith('flow/tests/') for n in missing)
+            self.fail('not in the release list. Add to tools/release-files.txt (sorted), one line each:\n'
+                      + '\n'.join(missing)
+                      + ('\nA new flow/ module also needs its name in FLOW_FILES in flow/upgrade.sh.' if python else '')
+                      + '\nIf a file must not reach the server, list it in NOT_SHIPPED (tests/test_release.py) with the reason.')
 
     def test_every_listed_file_is_in_git_except_the_ones_a_release_builds(self):
         # next.js, next.css and the guide PDF are built when a commit is released (tools/build_release.py), so git has
