@@ -1306,9 +1306,12 @@ def node_answer(c, uid, data):
         details = {'choice': choice, 'from': surface if surface != 'review-retry' else 'review'}
         if kinds:
             details['support'] = kinds
-        level = ER.support_level(surface, ER.client_level(data))
+        # the help it had goes by where the server gave the question out, not by what the page says (G1, 2026-12-15)
+        given = __import__('event_service').surface_of(c, uid, GB.keys(q['id'])[0], surface) if phase1() else surface
+        level = ER.support_level(given, ER.client_level(data))
         __import__('event_service').record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
-                                           int(correct), ER.assisted(assisted, level), 'rule', details, now, support=level if phase1() else None)
+                                           int(correct), ER.assisted(assisted, level), 'rule', details, now,
+                                           **GB.answered(c, uid, q['id'], given, level, now))
         if not correct and surface == 'node-page':  # the rounds (review, mix, exam) already reschedule the point
             __import__('skills_service').add_mistake(c, uid, 'question', q['prompt'], f"gq:{q['id']}", '', '', 'grammar', node=q['node'],
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
@@ -1352,9 +1355,11 @@ def node(c, uid, nid, level=None):
     l1 = GL.L1.get(nid)
     related = {'confusable': [{'id': o, 'title': meta[o]['title'], 'how': how, 'status': states_all[o]['status']} for o, how in GL.confusable(nid) if o in meta],
                'together': [{'id': o, 'title': meta[o]['title'], 'materials': k, 'status': states_all[o]['status']} for o, k in together(c, nid) if o in meta]}
+    drill = practice(c, nid)
+    __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': practice(c, nid), 'review': GB.review_of(c, uid, nid),
+            'practice': drill, 'review': GB.review_of(c, uid, nid),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
@@ -2758,7 +2763,9 @@ def get(c, uid, path, q):
     if path == '/api/next/node':
         return node(c, uid, one('id'), one('level'))
     if path == '/api/next/placement':
-        return GB.placement_items(c), 200
+        out = GB.placement_items(c)
+        __import__('event_service').issue(c, uid, 'placement', [GB.keys(x['id']) for x in out['items']])
+        return out, 200
     if path == '/api/next/series':
         return series(c, uid, one('id'))
     if path == '/api/next/easy':

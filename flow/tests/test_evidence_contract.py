@@ -9,9 +9,10 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 import app, ai_routes, account_data as ad, event_service as ev, evidence_rules as ER, history_service as hs  # noqa: E402
-import progress_service as ps  # noqa: E402
+import progress_service as ps, next_service as nx, grammar_bank as GB, vocab_service as vs  # noqa: E402
 
 DAY = 86400
+NOW = 1797300000.0  # 2026-12-15 10:00 in China
 
 
 class SupportCases(unittest.TestCase):
@@ -67,7 +68,7 @@ class SupportCases(unittest.TestCase):
             self.assertEqual([ER.assisted(0, s) for s in (None, 0, 1, 3)], [None, 0, 1, 1])
 
 
-class EvidenceTables(unittest.TestCase):
+class Db(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -84,6 +85,8 @@ class EvidenceTables(unittest.TestCase):
         self.c.execute('INSERT OR IGNORE INTO item_exposures(user_id,item,family,event,level,surface,op,created) VALUES(?,?,?,?,?,?,?,?)',
                        (uid, item, 'gf:' + item, event, None, 'node-page', op, created))
 
+
+class EvidenceTables(Db):
     def test_an_older_database_gets_the_new_columns_and_its_rows_stay_unknown(self):
         db = sqlite3.connect(':memory:'); db.row_factory = sqlite3.Row
         db.execute('CREATE TABLE users(id INTEGER PRIMARY KEY)')
@@ -160,9 +163,152 @@ class EvidenceTables(unittest.TestCase):
         chapter = chapter[:chapter.index('\n# ', 1)]
         self.assertIn('- **做题记录（内测版）**', chapter)  # 个人信息收集清单
         self.assertTrue(re.search(r'^- 做题记录（内测版）：.*180 天', chapter, re.M))  # 保存多久
-        # written on the 内测版 only, as the chapter says (next_service: support=… if phase1())
-        src = (HERE / 'next_service.py').read_text(encoding='utf-8')
-        self.assertEqual(len(re.findall(r'support=level if phase1\(\) else None', src)), 2)
+        # written on the 内测版 only, as the chapter says: GrammarWrites.test_the_production_site_keeps_nothing_new
+
+
+class GrammarWrites(Db):
+    """Batch 2, grammar: every question given, answered and shown with its answer is on record, on the 内测版 only."""
+
+    def setUp(self):
+        super().setUp()
+        self.uid = 1
+        self.nid = self.c.execute("SELECT node FROM questions WHERE status='published' AND node IS NOT NULL GROUP BY node HAVING COUNT(*)>=8 ORDER BY node").fetchone()[0]
+        p = patch.object(nx, 'phase1', return_value=True); self.beta = p.start(); self.addCleanup(p.stop)
+
+    def right(self, qid):
+        return self.c.execute('SELECT answer FROM questions WHERE id=?', (qid,)).fetchone()[0]
+
+    def answer(self, qid, at=None, wrong=False, **data):
+        n = self.right(qid)
+        with patch('time.time', return_value=at or NOW):
+            body, status = nx.node_answer(self.c, self.uid, {'question': qid, 'choice': (n + 1) % 2 if wrong else n, 'assisted': False, **data})
+        self.assertEqual(status, 200)
+        return dict(self.c.execute('SELECT * FROM learning_events WHERE item=? ORDER BY id DESC', (str(qid),)).fetchone())
+
+    def given(self, event='issued'):
+        return [(r['item'], r['surface']) for r in self.c.execute('SELECT * FROM item_exposures WHERE event=? ORDER BY id', (event,))]
+
+    def test_a_points_page_gives_its_questions_once_a_day_and_the_answer_is_first(self):
+        with patch('time.time', return_value=NOW):
+            qs = [x['id'] for x in nx.node(self.c, self.uid, self.nid)[0]['practice']]
+        self.assertEqual(self.given(), [(f'gq:{q}', 'node-page') for q in qs])
+        e = self.answer(qs[0], NOW + 60)
+        self.assertEqual((e['support'], e['first'], e['seen_answer'], e['family'], e['format'], e['assisted']), (1, 1, 0, f'gf:{qs[0]}', 'choice', 0))
+        self.assertEqual(self.given('revealed'), [(f'gq:{qs[0]}', 'node-page')])
+        led = dict(self.c.execute('SELECT * FROM item_ledger WHERE family=?', (f'gf:{qs[0]}',)).fetchone())
+        self.assertEqual((led['first_issued'], led['first_attempt'], led['first_revealed'], led['max_support']), (NOW, NOW + 60, NOW + 60, 1))
+        e = self.answer(qs[0], NOW + 3 * DAY)  # days later: not its first answer, and its answer was shown before
+        self.assertEqual((e['first'], e['seen_answer']), (0, 1))
+        self.assertEqual(e['assisted'], 0)  # unchanged until the switch
+        self.assertEqual(self.c.execute('SELECT first_attempt FROM item_ledger WHERE family=?', (f'gf:{qs[0]}',)).fetchone()[0], NOW + 60)
+
+    def test_a_question_answered_before_the_ledger_is_not_new(self):
+        q = self.c.execute("SELECT id FROM questions WHERE node=? AND status='published'", (self.nid,)).fetchone()[0]
+        self.beta.return_value = False
+        self.answer(q)
+        self.beta.return_value = True
+        e = self.answer(q, NOW + 5 * DAY)
+        self.assertEqual((e['first'], e['seen_answer']), (0, 1))
+
+    def test_the_help_goes_by_where_the_question_was_given_not_by_what_the_page_says(self):
+        with patch('time.time', return_value=NOW):
+            qs = [x['id'] for x in nx.node(self.c, self.uid, self.nid)[0]['practice']]
+        self.assertEqual(self.answer(qs[0], NOW + 60, **{'from': 'mix'})['support'], 1)  # given on the point's page: 1, not mix's 0
+        with patch('time.time', return_value=NOW + 100):
+            ev.issue(self.c, self.uid, 'mix', [GB.keys(qs[1])])
+        self.assertEqual(self.answer(qs[1], NOW + 160, **{'from': 'mix'})['support'], 0)  # given there too
+        other = self.c.execute("SELECT id FROM questions WHERE status='published' AND node IS NOT NULL AND node!=?", (self.nid,)).fetchone()[0]
+        self.assertEqual(self.answer(other, NOW + 200, **{'from': 'mix'})['support'], 0)  # nothing on record: an older page's word
+
+    def test_rounds_the_starting_check_and_the_exam_are_on_record(self):
+        items = nx.GB.mix(self.c, self.uid, topic=nx.nodes_meta(self.c)[self.nid]['topic'])[0]['items']
+        self.assertEqual(self.given(), [(f"gq:{x['id']}", 'mix') for x in items])
+        pair = next((a, b) for a in nx.nodes_meta(self.c) for b, _ in __import__('graph_links').confusable(a) if b in nx.nodes_meta(self.c))
+        items = nx.GB.mix(self.c, self.uid, pair=','.join(pair))[0]['items']
+        self.assertLessEqual({(f"gq:{x['id']}", 'mix-pair') for x in items}, set(self.given()))
+        items = nx.get(self.c, self.uid, '/api/next/placement', {})[0]['items']
+        self.assertLessEqual({(f"gq:{x['id']}", 'placement') for x in items}, set(self.given()))
+        done = nx.GB.placement_score(self.c, self.uid, {'answers': [{'question': x['id'], 'choice': self.right(x['id'])} for x in items], 'final': True})[0]
+        self.assertTrue(done['done'])
+        rows = self.c.execute("SELECT support,format,family FROM learning_events WHERE source LIKE 'next-place:%'").fetchall()
+        self.assertTrue(rows)
+        self.assertEqual({(r['support'], r['format']) for r in rows}, {(0, 'choice')})
+
+    def test_the_starting_check_keeps_every_question_whose_answer_it_gave(self):
+        items = nx.get(self.c, self.uid, '/api/next/placement', {})[0]['items']
+        bands = [[x for x in items if nx.node_level(self.c.execute('SELECT node FROM questions WHERE id=?', (x['id'],)).fetchone()[0]) == b] for b in GB.BANDS[:2]]
+        wrong = lambda xs: [{'question': x['id'], 'choice': (self.right(x['id']) + 1) % 2} for x in xs]
+        right = lambda xs: [{'question': x['id'], 'choice': self.right(x['id'])} for x in xs]
+        out = GB.placement_score(self.c, self.uid, {'answers': right(bands[0])}, NOW)[0]
+        self.assertEqual((out, self.given('revealed')), ({'done': False}, []))  # no answer given yet, nothing to keep
+        out = GB.placement_score(self.c, self.uid, {'answers': right(bands[0]) + wrong(bands[1])}, NOW)[0]
+        self.assertEqual((out['done'], out['level']), (True, GB.BANDS[0]))
+        told = {f"gq:{x['id']}" for x in out['results']}
+        self.assertEqual({i for i, _ in self.given('revealed')}, told)
+        self.assertEqual(len(told), 2 * GB.PER_BAND)
+        # the misses above the level are no evidence about their points, as before; the questions are old ones all the same
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM learning_events WHERE source LIKE 'next-place:%'").fetchone()[0], GB.PER_BAND)
+        e = self.answer(bands[1][0]['id'], NOW + 2 * DAY)
+        self.assertEqual((e['first'], e['seen_answer']), (0, 1))
+
+    def test_a_question_answered_once_stays_an_old_one_after_the_records_are_deleted(self):
+        import history_service as hs
+        with patch('time.time', return_value=NOW):
+            qs = [x['id'] for x in nx.node(self.c, self.uid, self.nid)[0]['practice']]
+        self.answer(qs[0], NOW + 60)
+        self.assertEqual(hs.delete_all(self.c, self.uid, {'mistakes': False})[1], 200)
+        with patch('time.time', return_value=NOW + DAY):
+            nx.node(self.c, self.uid, self.nid)  # given again: a line in the ledger with no answer in it
+        e = self.answer(qs[0], NOW + DAY + 60)
+        self.assertEqual((e['first'], e['seen_answer']), (0, 1))
+        e = self.answer(qs[1], NOW + DAY + 60)  # never answered
+        self.assertEqual((e['first'], e['seen_answer']), (1, 0))
+
+    def test_any_familys_answers_are_found_after_the_ledger_is_gone(self):
+        ev.record(self.c, self.uid, 'card:1', 'review:1', 'card', 'card:1', correct=1, created=NOW, family='cf:cat:recall')
+        self.assertEqual(ev.firsts(self.c, self.uid, 'cf:cat:recall', 1, NOW + 60), (0, 1))
+        self.assertEqual(ev.firsts(self.c, self.uid, 'cf:cat:spell', 0, NOW + 60), (1, 0))
+        self.assertEqual(ev.firsts(self.c, self.uid + 1, 'cf:cat:recall', 1, NOW + 60), (1, 0))  # another learner's
+
+    def test_a_mistake_back_as_another_question_is_on_record(self):
+        q = self.c.execute("SELECT id FROM questions WHERE node=? AND status='published'", (self.nid,)).fetchone()[0]
+        self.answer(q, NOW, wrong=True)
+        with patch('time.time', return_value=NOW + 2 * DAY):
+            card = next(x for x in vs.queue(self.c, self.uid, part='other')['items'] if x.get('variant'))
+        self.assertIn((f"gq:{card['variant']['id']}", 'review-retry'), self.given())
+        self.assertNotEqual(card['variant']['id'], q)
+        self.assertEqual(self.answer(card['variant']['id'], NOW + 2 * DAY + 60, **{'from': 'mix'})['support'], 1)  # the point is named above it
+
+    def test_the_exam_paper(self):
+        import exam_service as es
+        exam = next(k for k in es.EXAMS if es.EXAMS[k]['book'] in vs.book_words())
+        paper = es.paper(self.c, self.uid, exam)[0]
+        ids = [x['id'] for x in next(p for p in paper['parts'] if p['key'] == 'grammar')['items']]
+        self.assertEqual(self.given(), [(f'gq:{i}', 'exam') for i in ids])
+        picks = [self.right(i) for i in ids]
+        picks[-1] = None  # left blank
+        self.assertEqual(es.submit(self.c, self.uid, {'paper': paper['paper'], 'answers': {'grammar': picks}, 'seconds': 60})[1], 200)
+        rows = [dict(r) for r in self.c.execute("SELECT * FROM learning_events WHERE source LIKE 'next-exam:%' ORDER BY id")]
+        self.assertEqual([r['item'] for r in rows], [str(i) for i in ids[:-1]])
+        self.assertEqual({(r['support'], r['assisted'], r['first'], r['seen_answer'], r['format']) for r in rows}, {(0, 0, 1, 0, 'choice')})
+        self.assertEqual({i for i, _ in self.given('revealed')}, {f'gq:{i}' for i in ids})  # the blank one's answer was shown too
+        self.assertEqual(self.answer(ids[-1], NOW + 30 * DAY)['seen_answer'], 1)
+
+    def test_a_busy_database_does_not_cost_the_page(self):
+        with patch.object(ev, 'expose', side_effect=sqlite3.OperationalError('database is locked')):
+            self.assertEqual(nx.node(self.c, self.uid, self.nid)[1], 200)
+
+    def test_a_guest_leaves_nothing(self):
+        nx.node(self.c, None, self.nid)
+        self.assertEqual(self.given(), [])
+
+    def test_the_production_site_keeps_nothing_new(self):
+        self.beta.return_value = False
+        q = nx.node(self.c, self.uid, self.nid)[0]['practice'][0]['id']
+        e = self.answer(q)
+        self.assertEqual([e[k] for k, _ in ev.ATTEMPT_COLUMNS], [None] * 7)
+        for t in ('item_exposures', 'item_ledger'):
+            self.assertEqual(self.c.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0], 0)
 
 
 if __name__ == '__main__':

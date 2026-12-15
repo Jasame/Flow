@@ -34,6 +34,7 @@ SURFACE_DEFAULT = {
     'mix-pair': 1,      # 辨析练习: 「怎么区分」 above the questions, the two points named in the title
     'review-retry': 1,  # a mistake back as another question: the point named above it (60-review.js)
     'exam': 0,          # the exam paper: no lesson, lookup or Chinese help (42-exam.js)
+    'placement': 0,     # 语法起点小测: the question and its options only
     # 单词卡 (B2, batch 3; 60-review.js question()): nothing to open on a card's front, so a silent page is the default.
     'card-recognize': 0,      # the word and its sounds; the picture is only on the back
     'card-recall': 0,         # a phrase: its meaning and the sentence with a gap (the task itself)
