@@ -3693,7 +3693,9 @@ def slow_check(browser):
         pg.wait_for_selector('#lsFollow[aria-pressed="true"]')
         pg.click('[data-mode="shadow"]'); pg.click('#shFollow')
         check(dev, '跟读页也能关闭自动跟读', pg.get_attribute('#shFollow', 'aria-pressed') == 'false')
-        pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href="#/follow"]', state='attached', timeout=8000); pg.evaluate(OPEN_FOLDS); pg.click('.pc-row[href="#/follow"]')
+        pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href="#/follow"]', state='attached', timeout=8000)
+        settle(pg); pg.wait_for_timeout(1000)  # the page is drawn again when its data arrives, which closes the fold again
+        pg.evaluate(OPEN_FOLDS); pg.click('.pc-row[href="#/follow"]')
         pg.wait_for_selector('#flList .mrow, #flList p', timeout=8000); pg.wait_for_timeout(1500)
         got = pg.evaluate("[!!document.querySelector('[data-tap=\"follow-last\"][href$=\"/listen/follow\"]'), document.querySelectorAll('#flList .mrow').length]")
         check(dev, '内测版: 练习 → 跟读 has 「接着上次」 and texts to pick', got[0] and got[1] > 0, got)
