@@ -949,6 +949,10 @@ def tick(c, now=None):
         except Exception as exc:
             print('heard prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
+            __import__('event_service').exposures_prune(c, now)  # 做题记录: 出题、提示和看答案的流水 180 天 (G1 contract)
+        except Exception as exc:  # noqa: BLE001 - never stops the site's loop
+            print('exposures prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
             __import__('vocab_service').meets_prune(c, now)  # 单词一根线「遇见」明细 180 天
         except Exception as exc:
             print('meets prune:', type(exc).__name__, str(exc)[:120], flush=True)
