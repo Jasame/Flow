@@ -7896,16 +7896,20 @@ def round2_checks(browser, errs):
     # nothing is kept as the text. An empty one kept by an earlier version is not used either
     ctx, pg = open_(1024, 768, '#/')
     path = f'/api/next/material?id={PID}'
-    pg.add_init_script("""(() => { const real = window.fetch; window.fetch = (u, o) => real(u, o).then(r => {
-      if (sessionStorage.cutOnce && String(u && u.url || u).includes('/api/next/material?')) { delete sessionStorage.cutOnce; r.text = () => Promise.reject(new TypeError('network error')); } return r; }); })()""")
+    # The kept copy is changed as the new page starts, before its scripts: changed in the page that is left, that page could
+    # still fetch the text and keep it again before the reload, which then opened from the copy with nothing cut (CI, #946)
+    pg.add_init_script("""(() => { const way = sessionStorage.keptCopy; delete sessionStorage.keptCopy;
+      if (way) { const s = JSON.parse(localStorage.getItem('flow-snap')), p = '%s'; if (way === 'none') delete s.mats[p]; else s.mats[p] = { at: Date.now(), m: {} }; localStorage.setItem('flow-snap', JSON.stringify(s)); }
+      const real = window.fetch; window.fetch = (u, o) => real(u, o).then(r => {
+      if (sessionStorage.cutOnce && String(u && u.url || u).includes('/api/next/material?')) { delete sessionStorage.cutOnce; r.text = () => Promise.reject(new TypeError('network error')); } return r; }); })()""" % path)
     KEPT = "p => { const s = JSON.parse(localStorage.getItem('flow-snap') || 'null'), k = s && s.mats && s.mats[p]; return k ? !!k.m.id : null; }"
-    pg.evaluate("p => { const s = JSON.parse(localStorage.getItem('flow-snap')); delete s.mats[p]; localStorage.setItem('flow-snap', JSON.stringify(s)); sessionStorage.cutOnce = '1'; location.hash = '#/m/%s/check'; }" % PID, path)
+    pg.evaluate("() => { sessionStorage.keptCopy = 'none'; sessionStorage.cutOnce = '1'; history.replaceState(null, '', '#/m/%s/check'); }" % PID)
     pg.reload(wait_until='load'); pg.wait_for_selector('#retry, #studySide .ans, #studySide .chk-end', timeout=10000)
     said = pg.evaluate("document.querySelector('#view').innerText"); kept = pg.evaluate(KEPT, path)
     again = pg.locator('#retry').count() == 1
     if again:
         pg.click('#retry'); pg.wait_for_selector('#studySide .ans, #studySide .chk-end', timeout=10000)
-    pg.evaluate("p => { const s = JSON.parse(localStorage.getItem('flow-snap')); s.mats[p] = { at: Date.now(), m: {} }; localStorage.setItem('flow-snap', JSON.stringify(s)); }", path)
+    pg.evaluate("() => { sessionStorage.keptCopy = 'empty'; }")
     pg.reload(wait_until='load'); pg.wait_for_selector('#retry, #studySide .ans, #studySide .chk-end', timeout=10000)
     opened = pg.locator('#studySide .ans, #studySide .chk-end').count() > 0
     check(dev, 'a text cut off on the way: 网络连接失败 and 重试, not a program error, and no empty copy kept; an empty copy kept before is passed over',
