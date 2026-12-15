@@ -1627,7 +1627,9 @@ def stats(c, uid):
     week = [_day(now - i * 86400) for i in range(6, -1, -1)]
     # the last 7 days, each studied or not by the one rule 今日's 这周, 我的, 我的进步 and 班级 all count by
     # (progress_service.study_days: anything learned; signing in or saving a word is not studying)
-    days = {d.isoformat() for d in __import__('progress_service').study_days(c, uid, now - 8 * 86400)}
+    days = {d.isoformat(): k for d, k in __import__('progress_service').study_day_kinds(c, uid, now - 8 * 86400).items()}
+    # 内测版: a day with only 随身听 counts and says so (「听过」, the user 2026-12-15); the 正式版's days have no such key
+    mark = (lambda d: {'heard': days.get(d) == 'heard'}) if phase1() else (lambda d: {})
     import vocab_service
     vocab_service.introduce(c, uid, now)  # today's new words from the learner's word book, so home shows the real task
     # words only (单词 and its badge); 其他复习 apart (练习's badge, review-split-plan.md). Today's share under the word
@@ -1646,7 +1648,7 @@ def stats(c, uid):
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
         'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND ' + __import__('vocab_service').CARD_REVIEW,
                                   (uid, week_start)).fetchone()[0],
-        'week': [{'day': d, 'active': d in days} for d in week],
+        'week': [{'day': d, 'active': d in days, **mark(d)} for d in week],
         'habit': habit(c, uid, ((profile(c, uid) or {}).get('weekly_goal')) or 4, now),
         'progress': __import__('progress_service').week(c, uid, now),  # 这周进步 at the top of 今日 (r27)
     }
@@ -1662,8 +1664,11 @@ def habit(c, uid, goal, now=None):
     D = datetime.timedelta
     today = datetime.datetime.fromtimestamp(now, TZ).date()
     monday = today - D(days=today.weekday())
-    days = PS.study_days(c, uid)
+    kinds = PS.study_day_kinds(c, uid)
+    days = set(kinds)
     count = lambda mon: sum(1 for k in range(7) if mon + D(days=k) in days)
+    # 内测版: 随身听 alone counts as a day, marked 「听过」 (progress_service.study_day_kinds)
+    mark = (lambda d: {'heard': kinds.get(d) == 'heard'}) if phase1() else (lambda d: {})
     done, last = count(monday), count(monday - D(weeks=1))
     streak, w = 0, monday - D(weeks=1)
     while streak < 52 and count(w) >= goal:
@@ -1677,7 +1682,8 @@ def habit(c, uid, goal, now=None):
         lower = {'goal': max(2, w1, w2), 'weeks': [w2, w1]}
     return {'goal': goal, 'done': done, 'met': done >= goal, 'streak': streak + (done >= goal), 'monday': monday.isoformat(),
             'weeks': PS.weeks_reached(c, uid, goal, days, monday),
-            'days': [{'day': (monday + D(days=k)).isoformat(), 'active': monday + D(days=k) in days, 'today': monday + D(days=k) == today} for k in range(7)],
+            'days': [{'day': (monday + D(days=k)).isoformat(), 'active': monday + D(days=k) in days, 'today': monday + D(days=k) == today,
+                      **mark(monday + D(days=k))} for k in range(7)],
             'last_week': {'done': last, 'met': last >= goal}, 'lower': lower}
 
 
