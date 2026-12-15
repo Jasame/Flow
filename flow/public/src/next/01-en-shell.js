@@ -5,7 +5,7 @@
     '正在打开…': 'Opening…', '返回': 'Back', '听一遍': 'Play',
     '明天': 'Tomorrow', '好': 'OK', '全部': 'All', '搜索': 'Search', '筛选': 'Filter', '上一页': 'Previous', '下一页': 'Next',
     '结束': 'End', '下一个': 'Next', '不会': "Don't know", '到期': 'due', '跳到主要内容': 'Skip to content', '主导航': 'Main menu',
-    '语流 Flow': '语流 Flow', '语流 Flow 今日': '语流 Flow, Today', '每天一篇，学了就能用': 'One text a day, put to use',
+    '语流 Flow': '语流 Flow', '语流 Flow 今日': '语流 Flow, Today', '每天一篇短文，把英语用起来': 'One short text a day, put your English to use',
     '内测': 'Beta', '内测版': 'Beta',
     // 00-head.js: the four steps, AI marks (both languages, Chinese first), waiting, errors, the AI count
     '听': 'Listen', '读': 'Read', '理解': 'Check', '用出来': 'Use it',

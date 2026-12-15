@@ -28,8 +28,10 @@
   body.wide-wtab .wp-filt button{min-height:44px}
   /* the search over the filters, each a row of its own */
   body.wide-wtab .wp-search{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-  body.wide-wtab .wp-filt{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
-  body.wide-wtab .wp-filt button{padding-left:4px;padding-right:4px;white-space:nowrap}
+  /* each as wide as its word needs, the rest shared out; a second line when they do not fit (English, large text) */
+  body.wide-wtab .wp-filt{display:flex;flex-wrap:wrap}
+  body.wide-wtab .wp-filt button{flex:1 1 auto;padding-left:4px;padding-right:4px;white-space:nowrap}
+  html[lang=en] body.wide-wtab .wd-l .wp-filt button{font-size:var(--t-sub)}  /* five English words in a column of 380 */
 
   /* one word's card in the pane: the word and its meaning on the left, its picture on the right, the same height */
   .wd-pane .wd-card{gap:20px}

@@ -238,6 +238,8 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .wp-search .searchrow input{width:100%}
 .seg.wp-filt{flex:1 0 auto;display:grid;grid-template-columns:repeat(3,auto);gap:2px;margin:0;padding:3px;border-radius:12px}
 .seg.wp-filt button{padding:6px 12px;font-size:var(--t-body);font-weight:400;color:var(--ink2)}
+.seg.wp-filt.more{flex:1 1 100%;display:flex;flex-wrap:wrap}  /* one more than the three (50-words.js): a row of its own */
+.seg.wp-filt.more button{flex:1 1 auto;padding-left:8px;padding-right:8px;white-space:nowrap}
 .seg.wp-filt button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
 /* one word a row: the English left (serif), the meaning grey on the right, one line each */
 .xlist.wp-list{gap:0;border-radius:20px;padding:4px 6px}
