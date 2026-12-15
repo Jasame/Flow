@@ -53,23 +53,29 @@ def _note(c,uid,family,column,at,level=None):
 def expose(c,uid,event,surface,items,now=None,version=None,level=None):
  """items [(item, family)] or [(item, family, version)] given (issued), helped (support, with its level) or shown with
  the answer (revealed) on a surface: one row per item, version, surface, event and China-time day, and the family's
- first. 内测版 only, as 隐私和数据 says."""
+ first. An answer shown again the same day moves that row to the later time: "within 24 hours" goes by the last one
+ (G1-events §3.4). 内测版 only, as 隐私和数据 says."""
  if not uid or not items or not __import__('next_service').phase1():return
  now=now or time.time();op=f'{surface}:{int((now+8*3600)//DAY)}'
  for item,family,*own in items:
   ver=own[0] if own else version  # in the op too: reworded the same day, the question was given in both wordings
-  c.execute('INSERT OR IGNORE INTO item_exposures(user_id,item,family,event,level,surface,version,op,created) VALUES(?,?,?,?,?,?,?,?,?)',
+  c.execute('INSERT INTO item_exposures(user_id,item,family,event,level,surface,version,op,created) VALUES(?,?,?,?,?,?,?,?,?) '
+  "ON CONFLICT(user_id,op,item,event) DO UPDATE SET created=excluded.created WHERE event='revealed' AND excluded.created>created",
   (uid,item,family,event,level,surface,ver,op+(':'+ver if ver else ''),now))
   # offline: a copy kept on the phone, often put there by the app itself (99-boot.js) before anyone has read a line of
   # it. It was sent, not seen: no first in the ledger, and its answers count as shown once they are used (G1 12-15)
   if event!='support' and surface!='offline':_note(c,uid,family,'first_'+event,now)
 
+ISSUE_WAIT=300
 def issue(c,uid,surface,items,version=None):
- """expose(issued) for a GET: saved at once. A busy database must not cost the learner the page, so it is left out then."""
+ """expose(issued) for a GET: saved at once. A busy database must not cost the learner the page, nor the 15 seconds the
+ app's connections wait for their turn: after ISSUE_WAIT ms it is left out."""
  if not uid or not items or not __import__('next_service').phase1():return
+ wait=c.execute('PRAGMA busy_timeout').fetchone()[0];c.execute(f'PRAGMA busy_timeout={ISSUE_WAIT}')
  try:
   expose(c,uid,'issued',surface,items,version=version);c.commit()
  except sqlite3.OperationalError:c.rollback()
+ finally:c.execute(f'PRAGMA busy_timeout={wait}')
 
 def surface_of(c,uid,item,claimed):
  """Where an item was given, from the server's own records: the page's word counts only for a surface the item was
@@ -84,7 +90,8 @@ def answered_before(c,uid,family,now):
 
 def firsts(c,uid,family,level,now,before=False):
  """(first, seen_answer) for an answer to a family at now, then the answer goes into item_ledger. before: an answer to
- it is in the records from before the ledger (its answer was shown then). 内测版 only: (None, None) elsewhere."""
+ it is in the records from before the ledger (its answer was shown then). An answer that arrives after a later one
+ (kept on a phone offline) takes the first from it. 内测版 only: (None, None) elsewhere."""
  if not uid or not __import__('next_service').phase1():return None,None
  r=c.execute('SELECT first_attempt,first_revealed FROM item_ledger WHERE user_id=? AND family=?',(uid,family)).fetchone()
  tried=bool(r and r['first_attempt'] is not None and r['first_attempt']<now)
@@ -92,6 +99,9 @@ def firsts(c,uid,family,level,now,before=False):
  tried=tried or before
  seen=before or bool(r and r['first_revealed'] is not None and r['first_revealed']<now)
  _note(c,uid,family,'first_attempt',now,level)
+ if not tried:
+  c.execute('UPDATE learning_events SET first=0,seen_answer=CASE WHEN seen_answer IS NULL THEN NULL ELSE 1 END WHERE user_id=? AND family=? AND created>? AND first=1',
+  (uid,family,now))
  return int(not tried),int(seen)
 
 def record(c,uid,node,source,kind,item,context='',correct=None,assisted=None,evaluator='rule',details=None,created=None,
