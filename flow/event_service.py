@@ -51,14 +51,18 @@ def _note(c,uid,family,column,at,level=None):
  'max_support=CASE WHEN excluded.max_support IS NULL THEN max_support ELSE MAX(COALESCE(max_support,0),excluded.max_support) END',(uid,family,at,level))
 
 def expose(c,uid,event,surface,items,now=None,version=None,level=None):
- """items [(item, family)] given (issued), helped (support, with its level) or shown with the answer (revealed) on a
- surface: one row per item, surface, event and China-time day, and the family's first. 内测版 only, as 隐私和数据 says."""
+ """items [(item, family)] or [(item, family, version)] given (issued), helped (support, with its level) or shown with
+ the answer (revealed) on a surface: one row per item, version, surface, event and China-time day, and the family's
+ first. 内测版 only, as 隐私和数据 says."""
  if not uid or not items or not __import__('next_service').phase1():return
  now=now or time.time();op=f'{surface}:{int((now+8*3600)//DAY)}'
- for item,family in items:
+ for item,family,*own in items:
+  ver=own[0] if own else version  # in the op too: reworded the same day, the question was given in both wordings
   c.execute('INSERT OR IGNORE INTO item_exposures(user_id,item,family,event,level,surface,version,op,created) VALUES(?,?,?,?,?,?,?,?,?)',
-  (uid,item,family,event,level,surface,version,op,now))
-  if event!='support':_note(c,uid,family,'first_'+event,now)
+  (uid,item,family,event,level,surface,ver,op+(':'+ver if ver else ''),now))
+  # offline: a copy kept on the phone, often put there by the app itself (99-boot.js) before anyone has read a line of
+  # it. It was sent, not seen: no first in the ledger, and its answers count as shown once they are used (G1 12-15)
+  if event!='support' and surface!='offline':_note(c,uid,family,'first_'+event,now)
 
 def issue(c,uid,surface,items,version=None):
  """expose(issued) for a GET: saved at once. A busy database must not cost the learner the page, so it is left out then."""

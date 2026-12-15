@@ -10,6 +10,57 @@ def schema(c):
  c.execute("INSERT OR IGNORE INTO migrations VALUES('3.0-pedagogy')")
 
 def family(p):return 'family:'+p['family'] if p.get('family') else p['id']
+
+# ---- The questions of a text as items of the evidence contract (G1-events.md §2, batch 2, 2026-12-15) ----
+# Item rq:<pack>:<i>, family rf:<family>:<i>: a rewritten version of a text, and the same question answered by listening
+# (先盲听), are one family, so an answer shown in one makes it an old question in the others. Its version is the
+# question's rev (content_v50: reworded wrong options count up; the family stays, so it is still an old question).
+_FLAWS=None
+def flaws():
+ """{pack: {i: [rev, …]}}: versions whose right answer can be picked by its length alone (corpus_data/question-flaws.json, B4)."""
+ global _FLAWS
+ if _FLAWS is None:
+  import app
+  f=app.ROOT/'corpus_data'/'question-flaws.json'
+  _FLAWS=json.loads(f.read_text(encoding='utf-8'))['flaws'] if f.is_file() else {}
+ return _FLAWS
+def rev(q):return q['rev'] if type(q.get('rev')) is int else 1
+def flawed(pid,i,version):return version in flaws().get(pid,{}).get(str(i),())
+def rev_given(c,uid,p,i,now):
+ """The wording the learner had: the one last given to them (a page or a copy on the phone from before a rewording goes
+ on with the old one), else today's."""
+ r=c.execute("SELECT version FROM item_exposures WHERE user_id=? AND item=? AND event='issued' AND created<=? ORDER BY created DESC,id DESC LIMIT 1",
+ (uid,items(p)[i][0],now)).fetchone()
+ return int(r[0]) if r and str(r[0] or '').isdigit() else rev(p['questions'][i])
+def items(p,n=None):
+ """[(item, family, version)] of a text's first n questions (all of them without n), for event_service.expose and issue."""
+ return [(f"rq:{p['id']}:{i}",f'rf:{family(p)}:{i}',str(rev(q))) for i,q in enumerate((p.get('questions') or [])[:n])]
+def _before(c,uid,p,i,now):
+ """An answer to this question, or to its family's, in the records from before the ledger."""
+ nx=__import__('next_service');end=f':q{i}'
+ for r in c.execute("SELECT DISTINCT source FROM learning_events WHERE user_id=? AND node='skill:reading' AND source LIKE ? AND created<?",(uid,'next:%'+end,now)).fetchall():
+  pid=r[0][5:-len(end)]
+  if pid==p['id']:return True
+  row=nx._pack_row(c,uid,pid) if p.get('family') else None
+  if row and family(json.loads(row['content']))==family(p):return True
+ return False
+def shown(c,uid,p,i,surface,tried,now):
+ """Its answer shown on a result page that keeps no learning_events row for it (the exam's reading, 考试小练, the
+ starting checks): only the ledger knows, so the question is an old one from here on. tried: not left blank."""
+ ev=__import__('event_service');it=items(p)[i]
+ if tried:ev.firsts(c,uid,it[1],None,now)
+ ev.expose(c,uid,'revealed',surface,[it],now)
+def answered(c,uid,p,i,surface,level,now):
+ """One answer to a text's question, in the caller's transaction: its answer is shown with the reply. The columns for
+ learning_events; {} on the 正式版, where nothing of this is kept."""
+ if not uid or not __import__('next_service').phase1():return {}
+ ev=__import__('event_service');it=items(p)[i]
+ led=c.execute('SELECT first_attempt FROM item_ledger WHERE user_id=? AND family=?',(uid,it[1])).fetchone()
+ known=bool(led and led[0] is not None and led[0]<now)  # the older records are read only until the ledger has an answer
+ first,seen=ev.firsts(c,uid,it[1],level,now,not known and _before(c,uid,p,i,now))
+ ev.expose(c,uid,'revealed',surface,[it],now)
+ return {'support':level,'first':first,'family':it[1],'format':'choice','seen_answer':seen}
+
 def metadata(p):
  parts=__import__('next_service').sentences(p['body']);words=re.findall(r"[A-Za-z]+(?:'[a-z]+)?",p['body'])
  return {'band':p['level'],'family':p.get('family',p['id']),'words':len(words),'sentences':len(parts),'mean_sentence_words':round(len(words)/max(1,len(parts)),1),'max_sentence_words':max((len(re.findall(r"[A-Za-z]+(?:'[a-z]+)?",s)) for s in parts),default=0),'targets':len(p.get('vocabulary',[])),'grammar':p.get('grammar',[]),'rationale':p.get('grading_basis',{}).get('rationale','沿用教学编排的练习难度，结合实际表现继续校准。'),'label':'教学建议分级 · 非认证','source':'authored' if p.get('grading_basis') else 'existing-label','minutes':max(4,3+math.ceil(len(words)/65))}

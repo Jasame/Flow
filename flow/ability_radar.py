@@ -305,6 +305,7 @@ def _passage(c, uid, kind, level, rnd, nq, avoid=()):
     if not fresh:
         return None
     p = rnd.choice(fresh)
+    __import__('event_service').issue(c, uid, 'assess', __import__('practice_service').items(p, nq))
     return {'pack': p['id'], 'level': level, 'title': p.get('title_en') or p['title'], 'body': p['body'],
             'audio': {'voices': voices.get(p['id'], []), 'version': version},
             'questions': [{'i': k, 'prompt': q['prompt'], 'options': q['options']} for k, q in enumerate(p['questions'][:nq])]}
@@ -409,6 +410,8 @@ def comprehension_score(c, uid, data):
     out = {'index': idx, 'level': level_of(idx), 'levels': {lv: {'right': r[0], 'of': r[1]} for lv, r in per.items()},
            'results': [{'pack': a['pack'], 'i': a['i'], 'answer': packs[a['pack']]['questions'][a['i']]['answer']} for a in answers]}
     if uid:
+        for a in answers:
+            __import__('practice_service').shown(c, uid, packs[a['pack']], a['i'], 'assess', a.get('choice') is not None, time.time())
         out['recorded'] = record(c, uid, kind, idx, {'levels': out['levels'], 'pack': answers[0]['pack']})
         if nx.phase1():
             out['use_level'] = use_level(c, uid, out['level'], len(answers))

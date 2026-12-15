@@ -573,7 +573,11 @@ def listing(c, uid, q):
              for _, src, r in rows[:limit]]
     for it in items:
         it.pop('items', None)  # 跟读's sentences, 单词读音's words, 听两句答一句's questions: on the record only
-    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None}, 200
+    # marks: 做题记录 are kept (which items were given and answered, no feedback to list): 删除全部记录 deletes them too,
+    # so the page offers it to someone who has only done questions (B6 12-15). 内测版 only, where they are kept
+    marks = {'marks': any(c.execute(f'SELECT 1 FROM {t} WHERE user_id=? LIMIT 1', (uid,)).fetchone()
+                          for t in ('item_ledger', 'item_exposures'))} if nx.phase1() else {}  # a copy on the phone is only in the second
+    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None, **marks}, 200
 
 
 # ---------- 2. one record ----------
@@ -796,8 +800,9 @@ def delete_all(c, uid, data):
     records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
     rows = c.execute("SELECT id, request_id, result FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()
     gone = _remove(c, uid, rows, [_load(r['result']) for r in rows], m)  # every row's cards (跟读 files them per reading)
-    # 做题记录 too (G1 contract, B6 12-15): which items were given, help and answers seen, and each item's firsts; every
-    # item is new again after this, the learner's right
+    # 做题记录 too (G1 contract, B6 12-15): which items were given, help and answers seen, and each item's firsts.
+    # A question answered before still counts as an old one: its answer in learning_events stays (event_service.answered_before).
+    # Only what the ledger alone knew is new again: the exam's reading, an answer seen and never given (G1 12-15)
     c.execute('DELETE FROM item_exposures WHERE user_id=?', (uid,))
     c.execute('DELETE FROM item_ledger WHERE user_id=?', (uid,))
     c.execute("DELETE FROM learning_events WHERE user_id=? AND node LIKE 'u:%'", (uid,))  # listening answers have no job
