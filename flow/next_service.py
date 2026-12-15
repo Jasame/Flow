@@ -242,6 +242,7 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
     __import__('output_service').schema(c)  # translation sources
     GM.install(c)  # the 26 further grammar points: topics, subskills, verification questions, graph nodes (once)
     GB.install(c)  # ten questions on every point (once)
+    GB.fix_questions(c)  # the ones of them that had two right answers (once)
     GB.schema(c)  # spaced re-checks of grammar points
     __import__('graph_links').install(c)  # prerequisite fixes and confusable edges (once)
     __import__('easy_reading').schema(c)  # easy reading: words read, speed, how hard it felt
