@@ -50,8 +50,8 @@
         <section class="sy-side" aria-label="换一种意思">${saySensesHTML(intent, o.ask, o.senses, Number(k))}</section></div>`;
     bindSays(view);
     const keep = document.getElementById('syKeep');
-    const kept = () => { keep.innerHTML = `<p class="small sy-kept"><span aria-hidden="true">✓</span> 已存进我的说法，从明天起每天最多问你一题。<a class="link" href="#/phrases">看我的说法 ›</a></p>`; };
-    if (o.kept) { keep.innerHTML = `<p class="small sy-kept"><span aria-hidden="true">✓</span> 在你的说法里。<a class="link" href="#/phrases">看我的说法 ›</a></p>`; return; }
+    const kept = () => { keep.innerHTML = `<p class="small sy-kept"><span aria-hidden="true">✓</span> 已存进我的说法，从明天起每天最多问你一题。</p><a class="btn" href="#/phrases">看我的说法</a>`; };
+    if (o.kept) { keep.innerHTML = `<p class="small sy-kept"><span aria-hidden="true">✓</span> 在你的说法里。</p><a class="btn" href="#/phrases">看我的说法</a>`; return; }
     keep.innerHTML = `<button class="btn primary block" type="button" id="syKeepB">存下来练</button><p class="tiny muted">先认意思，再自己说；一周后换个场景，看你用不用得上。</p>`;
     document.getElementById('syKeepB').onclick = async e => {
       if (!S.user) { needLogin(zhEn('登录后才能存下来，并按时间问你。', 'Sign in to keep this line and be asked about it later.')); return; }
@@ -77,7 +77,8 @@
     if (location.hash !== at) return;
     const row = x => `<li class="sy-row" data-u="${esc(x.unit)}"><div class="sy-row-t">${x.held ? `<p class="sy-zh2" data-zh>${esc(x.zh)}</p>` : `${sayLineHTML(x.say, x.audio)}<p class="small muted" data-zh>${esc(x.label)}</p>`}
         <p class="tiny muted">${[x.stage === 'recall' ? '自己说' : '认意思', sayWhen(x), x.scenes.used ? `换场景用上 ${x.scenes.used} 次` : ''].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('<span aria-hidden="true"> · </span>')}</p></div>
-        <button class="link small hit44 sy-del" type="button" data-del aria-label="${esc(zhEn('删除：', 'Delete: ') + (x.held ? x.zh : x.say))}">删除</button></li>`;
+        <button class="link small sy-del" type="button" data-del aria-label="${esc(zhEn('删除：', 'Delete: ') + (x.held ? x.zh : x.say))}">删除</button></li>`;
+    if (d.items.length > 2) document.body.classList.add('wide-say');  // a tablet sideways: two columns of them (97-say.css)
     view.innerHTML = `<div><a class="link small" href="#/cards">← 单词</a></div><h1 class="h1">我的说法</h1>
       ${d.due ? `<a class="btn primary block sy-go" href="#/phrases/go" data-tap="phrases-go">${zhEn(`开始今天的 ${d.due} 题`, `Start today's ${d.due} ${d.due === 1 ? 'question' : 'questions'}`)}</a>` : d.items.length ? '<p class="small muted">今天没有要问的。每句一天最多问一题。</p>' : ''}
       ${d.items.length ? `<ul class="sy-list">${d.items.map(row).join('')}</ul>` : `<div class="sy-card"><h2 class="sy-none">还没有存下来的说法</h2><p class="small muted">在查词里输入一句中文，先选是哪种意思，再把英文说法存下来。现在有这几句：</p>
@@ -120,7 +121,7 @@
           <p class="sy-aim"><span class="tiny muted">你要做到</span><span data-zh>${esc(q.outcome_zh)}</span></p>
           <textarea id="syText" rows="2" maxlength="300" lang="en" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-submit="#sySend" aria-label="用英文怎么说" placeholder="${esc(zhEn('用英文写你会说的话', 'Type what you would say'))}"></textarea>
           <p class="sy-hint" id="syHint" aria-live="polite" hidden></p>
-          <div class="sy-acts"><button class="btn primary" type="button" id="sySend">说好了</button><button class="btn" type="button" id="syHintB">给点提示</button><button class="link small hit44" type="button" id="sySkip">想不起来</button></div>`}
+          <div class="sy-acts"><button class="btn primary" type="button" id="sySend">说好了</button><button class="btn" type="button" id="syHintB">给点提示</button><button class="btn" type="button" id="sySkip">想不起来</button></div>`}
         <div class="sy-res" id="syRes" aria-live="polite"></div></div>`;
       window.scrollTo(0, 0);
       const box = view.querySelector('.sy-q'), key = { card: q.card, ability: q.ability, scene: q.scene };

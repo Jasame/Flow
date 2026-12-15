@@ -119,7 +119,7 @@
     out.innerHTML = r.length ? `<section class="stack-s" id="lkRecent"><div class="row between"><b class="small">最近查过</b><button class="link small" type="button" id="lkClear">清空</button></div>
         <div class="chips">${r.map(w => `<a class="chip" lang="en" href="${lookupHref(w)}">${esc(w)}</a>`).join('')}</div><p class="tiny muted">只存在这台设备上。</p></section>`
       : '<p class="muted small">输入英文单词、词组，或者中文意思。查过的词会留在这里（只存在这台设备上）。</p>';
-    if (phase1On()) out.insertAdjacentHTML('beforeend', `<p class="small muted lk-say">也可以输入一整句中文，问这句话用英语怎么说。${S.user ? '<a class="link" href="#/phrases">我的说法 ›</a>' : ''}</p>`);
+    if (phase1On()) out.insertAdjacentHTML('beforeend', `<p class="small muted lk-say">也可以输入一整句中文，问这句话用英语怎么说。</p>${S.user ? '<a class="btn lk-mine" href="#/phrases">我的说法</a>' : ''}`);
     const b = document.getElementById('lkClear'); if (b) b.onclick = () => { save(LOOKUP_RECENT, null); lookupRecentHTML(out); toast('已清空'); };
   }
   // the learner's own card, or a button that adds the word (first review tomorrow, as a saved word)

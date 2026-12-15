@@ -233,7 +233,7 @@
     '语气和场合': 'Tone and setting', '接着可以说': 'You could go on with',
     '存下来练': 'Keep it to practise', '先认意思，再自己说；一周后换个场景，看你用不用得上。': 'First you pick its meaning, then you say it yourself. A week later, a new situation shows whether you can use it.',
     '已存进我的说法，从明天起每天最多问你一题。': 'Kept in My phrases. From tomorrow, one question a day at most.', '在你的说法里。': 'In My phrases.',
-    '看我的说法 ›': 'See My phrases ›', '我的说法 ›': 'My phrases ›', '已存进我的说法': 'Kept in My phrases', '我的说法': 'My phrases',
+    '看我的说法': 'See My phrases', '已存进我的说法': 'Kept in My phrases', '我的说法': 'My phrases',
     '也可以输入一整句中文，问这句话用英语怎么说。': 'You can also type a whole Chinese sentence to see how to say it in English.',
     '登录后才能存下来，并按时间问你。': 'Sign in to keep lines and be asked about them later.',
     '今天要问，答完再看': "In today's questions: shown again once you answer", '快到换场景的那天了，先不显示': 'A new situation is coming up, so the line is hidden for now',

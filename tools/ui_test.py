@@ -7261,6 +7261,37 @@ def review_side_run(pw):
             check(dev, '怎么说: 删除 takes the line off; nothing wider than the phone; no script errors',
                   not errs and pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), errs[:3])
             ctx.close()
+        # every button and row of it is tall enough for a finger: 44 on a phone, 56 on a tablet (B9, 2026-12-15); three kept lines
+        # or more are two columns on a tablet sideways. The typed question and its self-check come from a set reply
+        TALL = """([sel, least]) => [...document.querySelectorAll(sel)].map(e => [e.textContent.trim().slice(0, 12), Math.round(e.getBoundingClientRect().height)]).filter(x => x[1] > 0)
+          .map(x => x[1] < least ? ['LOW', ...x] : x)"""
+        MINE = '#view .sy-opt, #view .btn, #view .sy-del'
+        for (w, h, least), keep in zip([(390, 844, 44), (1180, 820, 56)], ['didnt-react', 'put-on-hold']):
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}, PHASE1_COOKIE])
+            pg = ctx.new_page(); seen = {}; note = lambda name, sel=MINE: seen.__setitem__(name, pg.evaluate(TALL, [sel, least]))
+            pg.goto(BASE + '/#/lookup', wait_until='load'); pg.wait_for_selector('.lk-mine', timeout=8000); note('查词', '#view .lk-mine')
+            for k in range(3):
+                go(pg, f'#/say/{keep}/{k}'); pg.wait_for_selector('#syKeepB', timeout=6000); note('说法')
+                pg.click('#syKeepB'); pg.wait_for_selector('.sy-kept', timeout=6000); note('存好了')
+            db = __import__('sqlite3').connect(Path(CFG['outbox']).parent / 'flow.sqlite3', timeout=20)  # a day later
+            db.execute("UPDATE next_cards SET created=created-86400, due=due-86400 WHERE user_id=? AND kind='unit'", (CFG['learners']['screen']['id'],))
+            db.commit(); db.close()
+            pg.goto('about:blank'); pg.goto(BASE + '/#/', wait_until='load'); pg.wait_for_selector('[data-tap=home-phrases]', timeout=8000); note('今日', '[data-tap=home-phrases]')
+            go(pg, '#/phrases'); pg.wait_for_selector('.sy-go', timeout=6000); note('我的说法')
+            cols = pg.evaluate("new Set([...document.querySelectorAll('.sy-row')].map(r => Math.round(r.getBoundingClientRect().left))).size")
+            pg.click('.sy-go'); pg.wait_for_selector('.sy-q .sy-opt', timeout=6000); note('认意思')
+            say = {'unit': 'x', 'zh': '我刚才没反应过来', 'label': '没听清对方的话', 'say': "I didn't catch that.", 'next': 'Could you say it again?', 'register': '日常、工作都可以', 'audio': None, 'next_audio': None}
+            pg.route('**/api/next/phrases/round', lambda r: r.fulfill(json={'due': 1, 'items': [{'card': 1, 'ability': 'recall', 'scene': 'p1', 'scene_zh': '车站广播', 'other_en': 'Gate four.', 'outcome_zh': '拿到号码'}]}))
+            pg.route('**/api/next/phrases/answer', lambda r: r.fulfill(json={'match': 'none', 'self': True, 'ability': 'recall', 'line': say, 'also': [], 'left': 0}))
+            pg.goto('about:blank'); pg.goto(BASE + '/#/phrases/go', wait_until='load'); pg.wait_for_selector('#syText', timeout=8000); note('自己说')
+            pg.fill('#syText', 'What?'); pg.click('#sySend'); pg.wait_for_selector('.sy-self .btn', timeout=6000); note('自己对')
+            check(dev, f'怎么说: {least} or more to tap, every button and row ({w} wide)', len(seen) == 8 and all(seen.values()) and not any(x[0] == 'LOW' for v in seen.values() for x in v),
+                  {k: [x for x in v if x[0] == 'LOW'] or len(v) for k, v in seen.items()})
+            check(dev, f'怎么说: the kept lines in {1 if w < 900 else 2} column(s) ({w} wide), nothing off the screen', cols == (1 if w < 900 else 2) and pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), cols)
+            ctx.close()
+        db = __import__('sqlite3').connect(Path(CFG['outbox']).parent / 'flow.sqlite3', timeout=20)
+        db.execute("DELETE FROM next_cards WHERE user_id=? AND kind='unit'", (CFG['learners']['screen']['id'],)); db.commit(); db.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
