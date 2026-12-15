@@ -288,6 +288,9 @@
       catch (again) {
         // Not a new id here: the first one may well have been done, and a new one would be a second use of the AI.
         if (again.code === 'request_reused') throw new Error(zhEn('没收到回复，可能已经有结果了，请到练习记录里看看', 'No reply. The result may be in your practice history'));
+        // The server away (a release) or a page of a proxy says nothing of the first one, which may be done: still 「no reply」,
+        // so a review waits in the queue with its id and is not made a second time under a new one (Q1 2026-12-15).
+        if (again.status >= 500 || (again.status && !again.ours)) throw e;
         throw again;
       }
     }

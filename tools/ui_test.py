@@ -7542,7 +7542,7 @@ class HalfReplies:
     """A proxy in front of the test server that spoils the replies to chosen POSTs, as a weak network or something between the
     phone and the site does. how[path]: 'cut' = the server gets it and answers, the reply breaks off half way (its full
     Content-Length is announced, half is sent); 'page' = the server never gets it, a 200 web page comes back; 'lost' = the
-    same with a 404 page; 'drop' = the server does it and nothing comes back at all. (how, n): only the next n of them. got: the POSTs the pages sent; served: those the server had."""
+    same with a 404 page; 'drop' = the server does it and nothing comes back at all; 'away' = a 502 page. (how, n): only the next n of them; a list: one after another. got: the POSTs the pages sent; served: those the server had."""
     def __init__(self):
         import http.client
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7562,10 +7562,11 @@ class HalfReplies:
                     if isinstance(how, tuple):
                         how, left = how; outer.how[path] = (how, left - 1)
                         if left <= 0: how = None
+                    elif isinstance(how, list): how = how.pop(0) if how else None  # one after another, then as it is
                 try:
-                    if how in ('page', 'lost'):
+                    if how in ('page', 'lost', 'away'):
                         page = b'<!doctype html><title>Wi-Fi</title><p>Sign in to this network</p>'
-                        self.send_response(200 if how == 'page' else 404); self.send_header('Content-Type', 'text/html'); self.send_header('Content-Length', str(len(page)))
+                        self.send_response({'page': 200, 'lost': 404, 'away': 502}[how]); self.send_header('Content-Type', 'text/html'); self.send_header('Content-Length', str(len(page)))
                         self.send_header('Connection', 'close'); self.end_headers(); self.wfile.write(page); return
                     c = http.client.HTTPConnection(up.hostname, up.port, timeout=60)
                     c.request(self.command, self.path, body or None, {k: v for k, v in self.headers.items() if k.lower() not in ('connection', 'accept-encoding')})
@@ -7627,7 +7628,10 @@ def half_reply_checks(browser, errs):
             act(pg); wait_until = time.time() + 8
             while time.time() < wait_until and len(px.posts(path)) < (2 if keyed else 1): pg.wait_for_timeout(100)
             pg.wait_for_timeout(700); text, sent = said(pg), px.posts(path)
-            bad = [w for w in BROKEN + never if w in text]
+            # an exam's passage is drawn at random and may hold such words itself (science.B1: 「A rainbow is not an object」): there
+            # they are looked for in what the page says, with 'undefined', in no text of ours, on the whole page
+            spoken = pg.evaluate("() => window.__said.join(' | ')") if name == '交卷' else text
+            bad = [w for w in BROKEN + never if w in (text if w == 'undefined' else spoken)]
             check(dev, f'{name}, its reply {"broken off half way" if how == "cut" else "a web page with 200"}: no program error, no success said', not bad and len(errs) == known, (bad, text[:160], errs[known:]))
             same = len({json.dumps(b, sort_keys=True) for b in sent}) == 1
             check(dev, f'{name} ({how}): ' + ('sent once more and only once, word for word the same' if keyed else 'sent once, never again by itself'), len(sent) == (2 if keyed else 1) and same,
@@ -7645,6 +7649,11 @@ def half_reply_checks(browser, errs):
                     pg.evaluate("() => { window.__said = []; document.getElementById('undo').click(); }"); pg.wait_for_timeout(1500)
                     back = px.posts('/api/next/review/undo')
                     check(dev, '撤销, its reply broken off once: asked again the same, 「已撤销」, not 「不能撤销了」', len(back) == 2 and back[0] == back[1] and '已撤销' in said(pg) and '不能撤销' not in said(pg), (len(back), said(pg)[:100]))
+                if how == 'page':  # 撤销 that no answer came to: the button stays, and the next tap takes it back
+                    px.how = {'/api/next/review/undo': ['page', 'page']}; pg.keyboard.press(' '); pg.wait_for_timeout(400); pg.keyboard.press('3'); pg.wait_for_timeout(900)
+                    pg.click('#undo'); pg.wait_for_timeout(1500); stays = pg.locator('#undo').count() == 1; first = said(pg)[:100]
+                    if stays: pg.click('#undo'); pg.wait_for_timeout(1200)
+                    check(dev, '撤销, no answer of ours: the button stays, and the next tap takes the rating back', stays and '已撤销' not in first and '已撤销' in said(pg) and px.served.count(('/api/next/review/undo', 200)) == 1, (stays, first, said(pg)[:100], px.served))
             elif not keyed: check(dev, f'{name} ({how}): says it may or may not have gone through', '可能已经成功' in text or '未能确认' in text, text[:200])
             ctx.close()
     # one broken reply only: the second try brings the kept answer, and one use of the AI is counted
@@ -7657,16 +7666,27 @@ def half_reply_checks(browser, errs):
     sent = px.posts('/api/next/rewrite')
     check(dev, 'AI 改写, one reply broken off: the learner gets the answer without another tap, from the same request', shown and len(sent) == 2 and sent[0] == sent[1] and len(set(left)) == 1, (shown, len(sent), left, str(jobs)[:120]))
     ctx.close()
+    # a rating saved, its reply broken off, and the server away for the second try (a release): kept on the device, counted once
+    import sqlite3
+    def rows(sql):
+        with sqlite3.connect(f'file:{CFG["db"]}?mode=ro', uri=True) as d: return d.execute(sql, (CFG['learners']['phone']['id'],)).fetchone()[0]
+    reviews = 'SELECT COUNT(*) FROM next_reviews WHERE user_id=?'
+    px.reset(); ctx, pg = page('phone', '#/review'); pg.wait_for_selector('.review'); had = rows(reviews); path = '/api/next/review'
+    px.how = {path: ['cut', 'away']}; rate(pg); pg.wait_for_timeout(1200); kept = pg.evaluate(QUEUE)
+    pg.evaluate("() => dispatchEvent(new Event('online'))")
+    for _ in range(50):
+        if not pg.evaluate(QUEUE): break
+        pg.wait_for_timeout(100)
+    check(dev, '复习, broken off and then 502: the rating waits on the device, goes when the server is back, one review in all', kept == [path] and not pg.evaluate(QUEUE) and rows(reviews) == had + 1 and len({b['operation_id'] for b in px.posts(path)}) == 1,
+          (kept, had, rows(reviews), [b['operation_id'] for b in px.posts(path)], said(pg)[:80]))
+    ctx.close()
     # handed in, and the line dies before any answer: the server has it, so the learner is told it may have gone through
     px.reset(); ctx, pg = page('phone', '#/feedback'); pg.wait_for_selector('#fbText'); px.how = {'/api/feedback': 'drop'}
     pg.fill('#fbText', '测试：一点回复都没有'); pg.click('#fbSend'); pg.wait_for_timeout(1500)
     check(dev, '意见反馈, no answer at all: sent once, 「可能已经成功了」, the words still in the box', len(px.posts('/api/feedback')) == 1 and '可能已经成功' in said(pg) and pg.input_value('#fbText') == '测试：一点回复都没有', (len(px.posts('/api/feedback')), said(pg)[:160]))
     ctx.close()
     # 口语情景's 结束, its summary broken off once: the second request brings the same summary; one use of the AI, one round
-    import sqlite3
-    def counts():
-        with sqlite3.connect(f'file:{CFG["db"]}?mode=ro', uri=True) as d:
-            return [d.execute(q, (CFG['learners']['phone']['id'],)).fetchone()[0] for q in ("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND kind='next-dialog'", "SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND kind='dialog'")]
+    def counts(): return [rows(q) for q in ("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND kind='next-dialog'", "SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND kind='dialog'")]
     px.reset(); ctx, pg = page('phone', '#/speak/ask-way'); pg.wait_for_selector('#dlgStart'); pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=10000)
     pg.wait_for_function("() => !document.getElementById('dlgSend').disabled", timeout=10000)
     pg.fill('#dlgText', 'Excuse me, how can I get to the station from here?'); pg.click('#dlgSend')

@@ -1674,9 +1674,10 @@
     // it was met), then counts as no longer valid, so that what comes after it is not held up for ever.
     NO_ROUTE_MS: 7 * 86400000,
     noRouteOver(it, owner) {
-      if (it.noRouteSince) return Date.now() - it.noRouteSince >= this.NO_ROUTE_MS;
-      const l = this.list(owner);
-      if (l[0] && JSON.stringify(l[0]) === JSON.stringify(it)) { l[0] = { ...it, noRouteSince: Date.now() }; this.write(owner, l); }
+      if (it.noRouteSince && Date.now() - it.noRouteSince >= this.NO_ROUTE_MS) return true;
+      // every entry for that 「接口」 starts its 7 days now, not once it comes first: one after another they would add up
+      const l = this.list(owner), fresh = x => x.path === it.path && !x.noRouteSince;
+      if (l.some(fresh)) this.write(owner, l.map(x => fresh(x) ? { ...x, noRouteSince: Date.now() } : x));
       return false;
     },
     jobs: new Map(),

@@ -201,3 +201,13 @@ test('「接口不存在」 is told from other 404s, in both languages', async (
     await assert.rejects(wired([{ status: 404, body: { error } }]).api('/api/next/relisten', { operation_id: 'a' }), x => x.noRoute === noRoute);
   }
 });
+
+test('broken off, then the server is away (a release, a proxy): still 「no reply came」, so a review waits in the queue with its id', async () => {
+  for (const second of [{ status: 502, body: '<html>502 Bad Gateway</html>' }, { status: 503, body: '' }, { status: 404, body: '<html>404</html>' }, { status: 500, body: { error: '服务暂时有点忙' } }]) {
+    const e = wired(['cut', second]);
+    await assert.rejects(e.api('/api/next/review', { operation_id: 'review-1' }), x => x.network === true && x.unsure === true);
+    assert.equal(e.sent.length, 2);
+  }
+  // the server's own refusal of the second try is said as it is
+  await assert.rejects(wired(['cut', { status: 422, body: { error: '这张卡已经不在了' } }]).api('/api/next/review', { operation_id: 'review-1' }), x => x.status === 422 && !x.network);
+});

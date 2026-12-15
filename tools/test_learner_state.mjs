@@ -137,6 +137,40 @@ test('「接口不存在」 waits 7 days from the first time it was met, then ma
   } finally { Date.now = real; }
 });
 
+test('several records for a missing 「接口」 wait the same 7 days, not 7 days each, and the rest goes that day', async () => {
+  const e = fixture(), day = 86400000; let now = Date.now();
+  vm.runInNewContext('Date.now = () => clock()', Object.assign(e, { clock: () => now }));
+  const gone = id => ({ path: '/api/next/relisten', body: { pack: 'p', id } }), sent = [];
+  for (const id of [1, 2, 3]) e.q.push(gone(id));
+  e.q.push(entry());
+  e.request = async (path, body) => { if (path === '/api/next/relisten') throw { status: 404, ours: true, noRoute: true }; sent.push(path); return { j: {} }; };
+  await e.q.flush();
+  now += 5 * day; e.q.push(gone(5)); e.q.push({ ...entry(), body: { ...entry().body, operation_id: 'later' } }); await e.q.flush();
+  assert.equal(e.q.list().length, 6);
+  now += 2 * day + 1000;
+  assert.equal(await e.q.flush(), 1);
+  assert.deepEqual(sent, [entry().path]);
+  // one made on the fifth day has its own 7 days, from that day
+  assert.deepEqual(Array.from(e.q.list(), x => x.body.id === 5 ? 5 : x.body.operation_id), [5, 'later']);
+  now += 5 * day;
+  assert.equal(await e.q.flush(), 1);
+  assert.equal(e.q.list().length, 0);
+});
+
+test('「听完了」: a web page with 404 in answer leaves the record on the device, a refusal of ours takes it away', async () => {
+  for (const [refusal, left] of [[{ status: 404 }, 1], [{ status: 404, ours: true, noRoute: true }, 1], [{ status: 404, ours: true }, 0]]) {
+    const e = fixture();
+    vm.runInNewContext(part('27-walk', 'function walkMerge(', '\n  }\n') + '\n}' + '\nthis.W = { ' + part('27-walk', '    report() {', '    draw(all) {') + ' };', e);
+    Object.assign(e.W, { s: { user: 'me', spans: [[0, 60]], data: { lesson: 'l1' }, heardAt: 1700000000 }, mine: () => 'me', valid: () => true, sent: '' });
+    e.request = async () => { throw refusal; };
+    e.W.report();
+    assert.equal(e.q.list().length, 1);
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(e.q.list().length, left, JSON.stringify(refusal));
+    assert.equal(e.W.sent === '', left === 1);  // what stays may be reported again
+  }
+});
+
 test('only a matching snapshot can migrate an old queue, and review data cannot cross accounts', async () => {
   const e = fixture();
   e.save('flow-next-outbox', [entry()]);
