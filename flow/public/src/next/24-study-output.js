@@ -137,7 +137,7 @@
         if (!live.ai) bubble('ai', x.reply); else live.ai.querySelector('.b').textContent = x.reply;
         if (live.sounded) pump(); else TTS.say(x.reply);
         hist.push({ role: 'ai', text: x.reply });
-        pane.querySelector('#dlgHint').textContent = x.hint ? '提示：' + x.hint : '';
+        pane.querySelector('#dlgHint').innerHTML = x.hint ? exHint(x.hint) : '';
         busy(false); showInput();
         if (full()) pane.querySelector('#dlgHint').textContent = `这一轮说满 ${FULL} 句了，点「结束并总结」`;
         else if (hist.length >= 14) toast('聊得差不多了，可以结束并看总结');
