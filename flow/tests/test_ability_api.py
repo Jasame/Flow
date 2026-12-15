@@ -334,6 +334,7 @@ class RoundTests(Db):
         self.assertGreater(len({tuple(x) for x in self.drawn()}), 1)  # in no fixed order
         self.had(ids)
         self.assertEqual([len(set(x)) for x in self.drawn()], [4] * 12)  # none new: old ones rather than none
+        self.assertGreater(len({q for x in self.drawn() for q in x}), 4)  # and not the same four every time
 
     def test_only_the_learners_own_and_only_on_the_beta(self):
         self.had(self.ids()[:6])
