@@ -374,15 +374,65 @@ class HistoryTests(unittest.TestCase):
             rewrite = data(m['variant']['shadow_version'], 'para-rewr-0001', variant_level='B1')
             self.assertEqual(nx.shadow(c, 1, rewrite)[1], 200)
             self.assertEqual(nx.shadow(c, 1, dict(rewrite, shadow_version=old, request_id='para-rewr-0002'))[1], 409)
-        # the history of the text, asked by either number, holds the records made under each (one per number and day)
+        # the history of the text, asked by either number, holds what was made under each: one record for the day (test_a_day_read_under_both_...)
         self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=old)['total'],
                          self.items(kind='shadow', pack=pid, shadow_version=new)['total'])
-        self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=old)['total'], 2)
+        self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=old)['total'], 1)
         self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=reworded)['total'], 0)
         flat_pack = dict(pack, body=flat)  # a text that never had breaks: one number, as before
         c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(flat_pack), pid)); c.commit()
         m2 = nx.material(c, 1, pid)[0]
         self.assertEqual((m2['shadow_version'], m2['shadow_alias']), (old, []))
+
+    def test_a_day_read_under_both_version_numbers_is_one_record(self):
+        """After paragraph breaks were added (12-15) a text has two numbers. A day's 跟读 made under either or both is one
+        record, read together, deleted together; another day is another record; a reworded text is not merged."""
+        c = self.c
+        today = nx.home(c, 1, 'B1')['today']
+        pid, pid2 = today[0]['id'], today[1]['id']
+        flat, broken = 'I live in Paris. We leave tomorrow.', 'I live in Paris.\n\nWe leave tomorrow.'
+
+        def text(pack, body):
+            p = json.loads(nx._pack_row(c, 1, pack)['content']); p.update(cefr='B2', body=body)
+            c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(p), pack)); c.commit()
+
+        text(pid, broken)
+        old, new = nx._shadow_version(flat), nx._shadow_version(broken)
+        day = T0 - (T0 + 8 * 3600) % 86400 + 3600  # 01:00 Beijing on T0's day
+
+        def read(pack, version, rid, t, i=1):
+            with patch('lab_service.audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                    patch('next_service.local_pron', return_value=None), \
+                    patch('chat_service.request_model', return_value=(json.dumps({'transcript': 'We leave tomorrow.'}), 'stop')):
+                out, code = nx.shadow(c, 1, dict(pack=pack, i=i, audio={'mime_type': 'audio/webm', 'data': 'eA=='}, request_id=rid, shadow_version=version))
+            self.assertEqual(code, 200, out)
+            self.at(rid, t)
+
+        read(pid, old, 'para-day1-old1', day + 60)  # a day with both numbers
+        read(pid, new, 'para-day1-new1', day + 120)
+        read(pid, old, 'para-day2-old1', day + 86400 + 60)  # a day with the old number only
+        read(pid, new, 'para-day3-new1', day + 2 * 86400 + 60)  # a day with the new number only
+        body = self.items(kind='shadow', pack=pid)
+        self.assertEqual((body['total'], len(body['items'])), (3, 3))
+        self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=old)['total'], 3)  # asked by either number
+        self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=new)['total'], 3)
+        self.assertEqual(len(self.items(kind='shadow', pack=pid, limit=2)['items']), 2)  # paging counts records
+        both = next(x for x in body['items'] if x['day'] == time.strftime('%Y-%m-%d', time.gmtime(day + 8 * 3600)))
+        d = hs.one(c, 1, both['id'])[0]
+        self.assertEqual([(x['i'], x['tries']) for x in d['items']], [(1, 2)])  # the two readings together
+        self.assertEqual(d['again'], '#/m/%s/listen' % pid)
+        self.assertEqual(hs.delete(c, 1, {'id': both['id'], 'mistakes': False})[1], 200)
+        left = [r[0] for r in c.execute("SELECT request_id FROM lab_jobs WHERE kind='next-shadow' ORDER BY id")]
+        self.assertEqual(left, ['para-day2-old1', 'para-day3-new1'])
+        self.assertEqual(self.items(kind='shadow', pack=pid)['total'], 2)
+        # a reworded text is another text: its number is not the same one, so the day stays two records
+        text(pid2, 'A cat sat.\n\nIt ran away.')
+        v1 = nx._shadow_version('A cat sat.\n\nIt ran away.')
+        read(pid2, v1, 'word-before-001', day + 60, i=0)
+        text(pid2, 'A cat sat.\n\nIt ran home.')
+        v2 = nx._shadow_version('A cat sat.\n\nIt ran home.')
+        read(pid2, v2, 'word-after-0001', day + 120, i=0)
+        self.assertEqual(self.items(kind='shadow', pack=pid2)['total'], 2)
 
     def test_shadowing_is_one_record_per_text_and_day(self):  # step 4 (B9's step4.md)
         pid = nx.home(self.c, 1, 'B1')['today'][0]['id']

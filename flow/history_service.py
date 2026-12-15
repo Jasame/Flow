@@ -66,6 +66,20 @@ def _same_text(c, pack, version):
     return (version,)
 
 
+def _fns(c):
+    """shadow_rev(pack, result): the one version number a 跟读 row counts under, whichever of its text's numbers it was made
+    with (_same_text), so a day's practice made before and after paragraph breaks were added is one record. Registered on
+    the connection before any query that holds RECORD; read only, writes nothing."""
+    seen = {}
+
+    def shadow_rev(pack, result):
+        v = _load(result).get('shadow_version') or ''
+        if (pack, v) not in seen:
+            seen[pack, v] = _same_text(c, pack, v)[0]
+        return seen[pack, v]
+    c.create_function('shadow_rev', 2, shadow_rev, deterministic=True)
+
+
 def _in(col, versions):
     return ' AND ' + _shadow_key(col) + ' IN (' + ','.join('?' * len(versions)) + ')', tuple(versions)
 
@@ -87,7 +101,7 @@ RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite',
                     " AND g.kind='%s' AND g.pack=lab_jobs.pack AND g.status='complete' AND %s%s"
                     " AND date(g.created+28800,'unixepoch')=date(lab_jobs.created+28800,'unixepoch')))"
                     % (k, _daily('result', k), k, _daily('g.result', k),
-                       ' AND ' + _shadow_key('g.result') + '=' + _shadow_key('lab_jobs.result') if k == 'next-shadow' else '')
+                       ' AND shadow_rev(g.pack,g.result)=shadow_rev(lab_jobs.pack,lab_jobs.result)' if k == 'next-shadow' else '')
                     for k in DAILY)
           + ")")
 DAY_SQL = "date(created+28800,'unixepoch')"  # the Beijing day of a row
@@ -405,6 +419,7 @@ def _rounds(c, uid, row):
     """The rows before a record that belong to it, oldest first, as (row, result): a dialog's turns and its opening,
     IELTS Part 1's answers. Same account and pack, after the previous record there, each within GAP of the next, at
     most the lines a round can have; an opening is where a dialog starts. Nothing else ties them together (no shared id)."""
+    _fns(c)
     kind, pack = row['kind'], row['pack'] or ''
     if kind in DAILY:  # 跟读, 单词读音: the day's other rows of this text (with what was practised kept)
         revision, args = _revision(row, c)
@@ -441,6 +456,7 @@ def _rounds(c, uid, row):
 
 def _round(c, uid, row):
     """This is the learner's nth go at this practice (same kind and text)."""
+    _fns(c)
     return c.execute("SELECT COUNT(*) n FROM lab_jobs WHERE user_id=? AND kind=? AND pack=? AND status='complete' AND created<=? AND "
                      + RECORD, (uid, row['kind'], row['pack'], row['created'])).fetchone()['n']
 
@@ -569,6 +585,7 @@ COLS = {'job': 'id, request_id, kind, pack, skill, result, created', 'assess': '
 
 
 def listing(c, uid, q):
+    _fns(c)
     one = lambda k: (q.get(k) or [''])[0]
     typ, kind, pack = one('type'), one('kind'), one('pack')
     if (typ and typ not in TYPES) or (kind and kind not in KINDS) or (pack and not kind):
@@ -604,6 +621,7 @@ def listing(c, uid, q):
 # ---------- 2. one record ----------
 
 def _job(c, uid, rid):
+    _fns(c)
     if not (rid[:1] == 'j' and rid[1:].isdigit()):
         return None
     return c.execute("SELECT id, request_id, kind, pack, skill, result, answer, created FROM lab_jobs WHERE id=? AND user_id=? AND status='complete' AND "
@@ -669,6 +687,7 @@ def keep_answer(c, uid, request_id, text):
 def origin(c, uid, request_id, cache=None):
     """错题卡的「来自 …」 (B2): the record a mistake card came from, by the request id the card keeps (extra.rid);
     None when there is none or the record has gone (deleted, or past 180 days)."""
+    _fns(c)
     if not request_id:
         return None
     row = c.execute("SELECT id, kind, pack, created FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete' AND "
@@ -687,6 +706,7 @@ def source_of(c, uid, card, cache=None):
     record of its pack and kind (extra.kind) made in the minutes before the card whose corrections give the card's
     text (the rule _norms shares with mistakes_from_changes). None when it is not a mistake card or nothing matches
     (deleted, or past 180 days)."""
+    _fns(c)
     get = (lambda k: card[k] if k in card.keys() else None) if hasattr(card, 'keys') else (lambda k: None)
     if (get('source') or '') != 'mistake':
         return None
@@ -813,6 +833,7 @@ def delete_all(c, uid, data):
     """Every record from lab_jobs, and the rest of those practices' rows too (a dialog left before its end, Part 1
     answers without the feedback), 口语/写作测评's feedback included; a job still being answered is left to finish.
     The results of 测评 and 考试 stay (next_assess, next_exam_results: levels and scores, no text)."""
+    _fns(c)
     m = _mistakes(data)
     if m is None:
         return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
@@ -898,6 +919,7 @@ def record_id(c, uid, rid='', request_id=''):
     """The record's id (j123) from either its id or a practice's request id (the page knows only that right after the
     practice, B9): the row with that request id when it is a record, else the record of its day (跟读, 单词读音,
     听两句答一句, whose record is the day's newest row). '' when there is none."""
+    _fns(c)
     if rid:
         return str(rid)
     if not request_id:
