@@ -232,8 +232,12 @@ class OnTests(Db):
         for k, n in enumerate(nodes[10:26]):  # one answer to each of sixteen points, four of them right
             self.answer(0, k < 4, node=n)
         self.c.execute('DELETE FROM learning_events WHERE node IN (%s)' % ','.join('?' * 8), nodes[:8]); self.c.commit()
-        g = next(s for s in sk.ability(self.c, self.uid, NOW)['skills'] if s['id'] == 'grammar')
-        self.assertEqual((g['level'], g['count']), ('A2', 4))  # a miss is a miss, though the point is only 读到过
+        grammar = lambda: next((s['level'], s['count'], s['watch']) for s in sk.ability(self.c, self.uid, NOW)['skills'] if s['id'] == 'grammar')
+        self.assertEqual(grammar(), ('A2', 4, 12))  # a miss is a miss, though the point is only 读到过
+        pack = next(p for _, p in nx._public_packs(self.c) if set(nx.pack_grammar(p)) & set(nodes) - set(nodes[10:26]))
+        self.c.execute("INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,'read',?)", (self.uid, pack['id'], NOW)); self.c.commit()
+        self.assertIn('met', [nx.graph_states(self.c, self.uid)[n]['status'] for n in set(nx.pack_grammar(pack)) & set(nodes) - set(nodes[10:26])])
+        self.assertEqual(grammar(), ('A2', 4, 12))  # met in a text and never asked: says nothing
 
     def test_only_a_test_makes_a_weak_spot(self):
         nx.save_profile(self.c, self.uid, {'level': 'B1', 'goal': 'abroad', 'themes': [], 'minutes': 20})
