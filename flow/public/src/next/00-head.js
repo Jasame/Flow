@@ -100,16 +100,16 @@
   // Each account's AI calls of the day (ai_quota.header, 语流 B7 #405): an AI answer says "<remaining>/<limit>/<level>".
   // Once a day, when under a fifth is left (low) or the last one was just used (out), one line says so; 「我的 → 设置 →
   // AI 用量」 has the rest. A refused call says its own words (the error), so nothing more then.
-  const AIQ = { told: '' };
+  const AIQ = { told: '' }, bjDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
   function aiQuotaSeen(h, ok) {
     const m = /^(\d*)\/(\d*)\/(ok|low|out)$/.exec(h || '');
     if (!m || !ok || !m[2] || m[3] === 'ok') return;
-    const mark = new Date().toISOString().slice(0, 10) + ':' + m[3];  // the count's day starts at 00:00 UTC (08:00 Beijing)
+    const mark = bjDay() + ':' + m[3];  // the count's day starts at 00:00 Beijing (ai_quota._today)
     let told = AIQ.told; try { told = localStorage.getItem('flow.aiQuotaTold') || told; } catch (e) { /* the memory copy */ }
     if (told === mark) return;
     AIQ.told = mark; try { localStorage.setItem('flow.aiQuotaTold', mark); } catch (e) { /* the memory copy */ }
-    setTimeout(() => toast(m[3] === 'out' ? `今天的 ${m[2]} 次 AI 用完了，北京时间早上 8 点重置；学材料、背单词和做题照常能用`
-      : `今天的 AI 还剩 ${m[1]} 次，北京时间早上 8 点重置`), 800);  // after the answer is on the page
+    setTimeout(() => toast(m[3] === 'out' ? `今天的 ${m[2]} 次 AI 用完了，北京时间 00:00 重置；学材料、背单词和做题照常能用`
+      : `今天的 AI 还剩 ${m[1]} 次，北京时间 00:00 重置`), 800);  // after the answer is on the page
   }
   // One request to the server: an error becomes a message the page can show, and a session that ended asks to sign in
   // again (not for a preload: quiet). Returns the answer parsed (j) and as text (t, for the data layer to share).
@@ -166,9 +166,9 @@
         request.held = Date.now();
         setTimeout(() => { dataForget(); S.home = null; route(); }, 0);
       }
-      // the day's AI stop (ai_routes.day_full: 429 code ai_day_full, back at 08:00 Beijing): also what still works.
+      // the day's AI stop (ai_routes.day_full: 429 code ai_day_full, back at 00:00 Beijing): also what still works.
       // AI voice says its own line (01-audio-offline.js).
-      if (j.code === 'ai_day_full' && !path.startsWith('/api/next/tts')) e.message = (j.error || '今天的 AI 用量已满，北京时间早上 8 点恢复。') + zhEn('学材料、背单词、复习和做题照常能用。', ' Texts, words, review and exercises still work.');
+      if (j.code === 'ai_day_full' && !path.startsWith('/api/next/tts')) e.message = (j.error || '今天的 AI 用量已满，北京时间 00:00 恢复。') + zhEn('学材料、背单词、复习和做题照常能用。', ' Texts, words, review and exercises still work.');
       throw e;
     }
     return { j, t };
@@ -177,11 +177,11 @@
   // one used says so, once a day, as aiQuotaSeen does
   function aiQuotaLeft(n) {
     if (n !== 0) return;
-    const mark = new Date().toISOString().slice(0, 10) + ':out';
+    const mark = bjDay() + ':out';
     let told = AIQ.told; try { told = localStorage.getItem('flow.aiQuotaTold') || told; } catch (e) { /* the memory copy */ }
     if (told === mark) return;
     AIQ.told = mark; try { localStorage.setItem('flow.aiQuotaTold', mark); } catch (e) { /* the memory copy */ }
-    setTimeout(() => toast('今天的 AI 次数用完了，北京时间早上 8 点重置；学材料、背单词和做题照常能用'), 800);
+    setTimeout(() => toast('今天的 AI 次数用完了，北京时间 00:00 重置；学材料、背单词和做题照常能用'), 800);
   }
   // A POST the server may answer as a stream of events (口语提速, 2026-12-09: /api/next/dialog on a scene, FLOW_DIALOG_STREAM):
   // `event: heard|sentence|audio|result|error` + `data: {json}`, each call of on(name, data) as it arrives; resolves to the

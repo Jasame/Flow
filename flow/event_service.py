@@ -25,7 +25,12 @@ def schema(c):
  CREATE TABLE IF NOT EXISTS item_ledger(
  user_id INTEGER NOT NULL REFERENCES users(id),family TEXT NOT NULL,
  first_issued REAL,first_revealed REAL,first_attempt REAL,max_support INTEGER,
- PRIMARY KEY(user_id,family));''')
+ PRIMARY KEY(user_id,family));
+ CREATE TABLE IF NOT EXISTS task_outcomes(
+ id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),task TEXT NOT NULL,family TEXT NOT NULL,unit TEXT,
+ attempt TEXT NOT NULL,goal_met INTEGER,target_used INTEGER,pragmatic_ok INTEGER,evaluator TEXT NOT NULL,
+ rater TEXT NOT NULL DEFAULT '',created REAL NOT NULL,
+ UNIQUE(user_id,attempt,evaluator,rater));''')
  have={r[1] for r in c.execute('PRAGMA table_info(learning_events)')}
  for name,decl in ATTEMPT_COLUMNS:
   if name not in have:c.execute('ALTER TABLE learning_events ADD COLUMN '+name+' '+decl)
@@ -45,6 +50,40 @@ def record(c,uid,node,source,kind,item,context='',correct=None,assisted=None,eva
  'support,first,family,format,channel,ms,seen_answer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
  (uid,node,source,kind,item,context,n(correct),n(assisted),evaluator,json.dumps(details or {},ensure_ascii=False),time.time() if created is None else created,
  n(support),n(first),family,format,channel,n(ms),n(seen_answer)))
+
+# Listening and speaking attempts (G1 batch 4) hang on nodes of their own, 'u:…'. Every reader that builds something a
+# learner sees from learning_events leaves them out, so writing them changes no page: keep it that way.
+def attempt(c,uid,node,source,kind,item,family,format,channel,support=None,correct=None,evaluator='ai',context='',
+ answer_shown=False,created=None):
+ """One answer: the row in learning_events and the family's line in item_ledger, in the caller's transaction. first:
+ no earlier answer to this family; seen_answer (only for questions with an answer, answer_shown): the answer had been
+ given away before. Scores are not kept here: correct is None for anything a model or the learner judged."""
+ now=time.time() if created is None else created
+ if c.execute('SELECT 1 FROM learning_events WHERE user_id=? AND node=? AND source=?',(uid,node,source)).fetchone():return
+ r=c.execute('SELECT first_attempt,first_revealed FROM item_ledger WHERE user_id=? AND family=?',(uid,family)).fetchone()
+ first=int(not r or r[0] is None);seen=int(bool(r and r[1] is not None)) if answer_shown else None
+ record(c,uid,node,source,kind,item,context,correct,1 if seen or (support or 0)>=1 else None if support is None else 0,evaluator,created=now,
+  support=support,first=first,family=family,format=format,channel=channel,seen_answer=seen)
+ shown=now if answer_shown else None
+ c.execute('INSERT INTO item_ledger(user_id,family,first_attempt,first_revealed,max_support) VALUES(?,?,?,?,?) '
+  'ON CONFLICT(user_id,family) DO UPDATE SET first_attempt=COALESCE(first_attempt,excluded.first_attempt),'
+  'first_revealed=COALESCE(first_revealed,excluded.first_revealed),'
+  'max_support=CASE WHEN excluded.max_support IS NULL THEN max_support ELSE MAX(COALESCE(max_support,0),excluded.max_support) END',
+  (uid,family,now,shown,support))
+
+def issued(c,uid,item,family,surface,op):
+ """A question given to the learner (item_exposures), once per op; the family's first time in item_ledger."""
+ now=time.time()
+ if not c.execute('INSERT OR IGNORE INTO item_exposures(user_id,item,family,event,surface,op,created) VALUES(?,?,?,?,?,?,?)',
+  (uid,item,family,'issued',surface,op,now)).rowcount:return
+ c.execute('INSERT INTO item_ledger(user_id,family,first_issued) VALUES(?,?,?) '
+  'ON CONFLICT(user_id,family) DO UPDATE SET first_issued=COALESCE(first_issued,excluded.first_issued)',(uid,family,now))
+
+def outcome(c,uid,task,family,attempt,goal_met,evaluator,unit=None):
+ """Did the task do its job (task_outcomes)? One row per attempt and judge; a later judgement replaces the earlier."""
+ c.execute('INSERT INTO task_outcomes(user_id,task,family,unit,attempt,goal_met,evaluator,created) VALUES(?,?,?,?,?,?,?,?) '
+  'ON CONFLICT(user_id,attempt,evaluator,rater) DO UPDATE SET goal_met=excluded.goal_met,created=excluded.created',
+  (uid,task,family,unit,attempt,None if goal_met is None else int(bool(goal_met)),evaluator,time.time()))
 
 def grammar(c,uid,attempt,assisted=None,details=None):
  """Unknown hint state stays 'legacy'; a server-recorded attempt session supplies a known state."""
@@ -114,7 +153,7 @@ def summarize(node,rows):
  return {'node':node,'state':status,'events':len(rows),'verified':len(verified),'independent':len(independent),'distinct':len(distinct),'delayed':len(delayed),'transfer':len(transfer),'self_ratings':sum(r['evaluator']=='self' for r in rows),'ai_observations':sum(r['evaluator']=='ai' for r in rows),'exposures':sum(r['kind']=='exposure' for r in rows),'last':rows[-1]['created'] if rows else None,'evidence':[{'id':r['id'],'kind':r['kind'],'item':r['item'],'context':r['context'],'correct':r['correct'],'assisted':r['assisted'],'evaluator':r['evaluator'],'created':r['created'],'details':json.loads(r['details'])} for r in rows[-8:][::-1]],'note':'状态是规则汇总，不是能力概率。延迟验证至少间隔24小时；迁移证据限定于新题或新语境中的结构化练习。自评与AI意见不等同于客观通过。'}
 
 def report(c,uid):
- now=time.time();rows=[dict(r) for r in c.execute('SELECT node,correct,assisted,evaluator,created FROM learning_events WHERE user_id=? ORDER BY id',(uid,))]
+ now=time.time();rows=[dict(r) for r in c.execute("SELECT node,correct,assisted,evaluator,created FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' ORDER BY id",(uid,))]
  nodes={r['node'] for r in rows};states=[state(c,uid,n) for n in nodes];days=[]
  # A readable name for each node (3.6.2); the id stays the fallback.
  for st in states:

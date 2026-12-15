@@ -21,7 +21,7 @@ def network(c,uid,include_focus=True):
  nodes=visible(c,uid);valid={n['id'] for n in nodes}
  edges=[dict(r) for r in c.execute('SELECT source,target,relation,origin FROM kg_edges') if r['source'] in valid and r['target'] in valid]
  grouped=defaultdict(list)
- for r in c.execute('SELECT * FROM learning_events WHERE user_id=? ORDER BY created,id',(uid,)):grouped[r['node']].append(dict(r))
+ for r in c.execute("SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' ORDER BY created,id",(uid,)):grouped[r['node']].append(dict(r))
  states={}
  for n in nodes:
   key=lex.node_id(n['ref']) if n['kind'] in ('word','sense') else n['id']

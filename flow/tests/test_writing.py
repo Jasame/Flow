@@ -28,8 +28,9 @@ REPLY = {'comment': '结构清楚，先道歉再说明。', 'scores': {'content'
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'w.db'); self.p.start()
-        self.env = patch.dict(os.environ, AI_ENV); self.env.start()
+        self.addCleanup(self.tmp.cleanup)
+        for p in (patch.object(app, 'DB', Path(self.tmp.name) / 'w.db'), patch.dict(os.environ, AI_ENV)):
+            p.start(); self.addCleanup(p.stop)  # cleanups, so undone after what a test starts later (on())
         app.init(); self.c = app.db()
         self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner', 'h')); self.c.commit()
         nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'work', 'themes': [], 'minutes': 15})
@@ -37,7 +38,7 @@ class Base(unittest.TestCase):
         self.n, self.seen = 0, []
 
     def tearDown(self):
-        self.c.close(); self.env.stop(); self.p.stop(); self.tmp.cleanup()
+        self.c.close()
 
     def mark(self, data, reply=REPLY):
         self.n += 1

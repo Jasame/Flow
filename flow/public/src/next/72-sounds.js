@@ -42,7 +42,7 @@
     const play = () => { const r = rounds[i]; CLIP.word({ text: r.p[r.k].word, audio: r.p[r.k].audio }); };
     function show() {
       if (i >= rounds.length) {
-        if (S.user) api('/api/next/skill', { kind: 'discriminate', score: right / rounds.length }).catch(() => {});
+        if (S.user) api('/api/next/skill', { kind: 'discriminate', score: right / rounds.length, operation_id: rid('dis') }).catch(() => {});
         view.innerHTML = `<div class="card done-card enter">${doneRing}<h2 class="h2">听对了 ${right} / ${rounds.length}</h2><p class="muted small">${right >= 8 ? '耳朵已经分得清了，去跟读几遍吧。' : `再多听几遍对比。<span data-zh>${esc(s.listen || '')}</span>`}</p>
           ${missed.length ? `<div class="small">听错的：${listJoin(missed.map(x => `<b translate="no">${esc(x)}</b>`))}</div>` : ''}
           <div class="row center"><a class="btn" href="#/sounds/${esc(s.id)}">回到这组</a><button class="btn primary" id="again">再练一轮</button></div></div>`;

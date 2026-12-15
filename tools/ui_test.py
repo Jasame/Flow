@@ -325,6 +325,21 @@ def compact_listen_check(browser):
                 pg.wait_for_selector(full)
                 ok = not pg.is_visible('.mp-toolbar') and not pg.is_visible('body.mp-collapsed')
             check(dev, f'listen {w}×{h}: default readiness and one visible player', ok)
+        # a very short sideways screen (99-zz-study-short.css; B8's device run, 2026-12-15): on a material's steps the bottom
+        # tabs step aside for the text, the folded player's row still fits; one pixel taller and the tabs are back
+        short = {}
+        for w, h in [(568, 320), (480, 220), (568, 326)]:
+            pg.set_viewport_size({'width': w, 'height': h})
+            fits = compact('播放全文')
+            short[h] = pg.evaluate("""() => { const tabs = document.querySelector('nav.tabs'), on = getComputedStyle(tabs).display !== 'none';
+              return { tabs: on, studying: document.body.classList.contains('studying'), pad: parseFloat(getComputedStyle(document.body).paddingBottom),
+                wide: document.documentElement.scrollWidth > innerWidth }; }""")
+            short[h]['fits'] = fits
+        check(dev, 'listen on a screen 325 high or less, sideways: no bottom tabs, the folded player fits; 326 high keeps the tabs',
+              all(short[h]['fits'] and short[h]['studying'] and not short[h]['wide'] for h in short)
+              and not short[320]['tabs'] and not short[220]['tabs'] and short[320]['pad'] < 20 and short[326]['tabs'] and short[326]['pad'] >= 48, short)
+        pg.set_viewport_size({'width': 390, 'height': 844})
+        pg.wait_for_selector(full)
         pg.click(full)
         check(dev, 'listen: fold while idle, controls move below the steps', compact('播放全文'))
         pg.click(toggle)
@@ -365,6 +380,8 @@ def compact_listen_check(browser):
         go(pg, '#/library')
         check(dev, 'leaving study removes the compact player and its layout state',
               not pg.is_visible('.mp-toolbar') and not pg.is_visible('body.mp-collapsed') and not errors, errors)
+        pg.set_viewport_size({'width': 568, 'height': 320}); pg.wait_for_timeout(300)
+        check(dev, 'a short sideways screen away from the material: the bottom tabs are there', pg.is_visible('nav.tabs') and not pg.is_visible('body.studying'))
     finally:
         ctx.close()
 
@@ -3723,7 +3740,13 @@ def slow_check(browser):
         pg.wait_for_selector('#lsFollow[aria-pressed="true"]')
         pg.click('[data-mode="shadow"]'); pg.click('#shFollow')
         check(dev, '跟读页也能关闭自动跟读', pg.get_attribute('#shFollow', 'aria-pressed') == 'false')
-        pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href="#/follow"]', state='attached', timeout=8000); pg.evaluate(OPEN_FOLDS); pg.click('.pc-row[href="#/follow"]')
+        pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href="#/follow"]', state='attached', timeout=8000)
+        settle(pg); pg.wait_for_timeout(1000); pg.evaluate(OPEN_FOLDS)
+        folded = pg.evaluate("document.querySelectorAll('#view details.pc-fold').length")
+        pg.evaluate("window.dispatchEvent(new HashChangeEvent('hashchange'))"); pg.wait_for_timeout(1500)  # the page drawn again
+        closed = pg.evaluate("document.querySelectorAll('#view details.pc-fold:not([open])').length")
+        check(dev, '内测版: 练习 drawn again keeps 全部练习 open', closed == 0, (folded, closed))
+        pg.click('.pc-row[href="#/follow"]')
         pg.wait_for_selector('#flList .mrow, #flList p', timeout=8000); pg.wait_for_timeout(1500)
         got = pg.evaluate("[!!document.querySelector('[data-tap=\"follow-last\"][href$=\"/listen/follow\"]'), document.querySelectorAll('#flList .mrow').length]")
         check(dev, '内测版: 练习 → 跟读 has 「接着上次」 and texts to pick', got[0] and got[1] > 0, got)
@@ -4023,6 +4046,25 @@ def listen_speak_run(pw):
             pg.click('#toRead'); pg.wait_for_timeout(800)
             said = pg.text_content('#toast') or ''
             check(dev, '跟读: 去读 with nothing played leaves 听 unticked and says why', '听过一半以上' in said and not any('"listen"' in x for x in progress), (said, progress[:2]))
+            # 精听: tapping ▶ is not hearing a sentence — more than half of it has to play
+            go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('[data-say]')
+            progress.clear(); pg.evaluate("document.querySelector('#toast').textContent = ''")
+            pg.evaluate("document.querySelectorAll('[data-say]').forEach(b => b.click()); document.querySelector('#toRead').click()")
+            pg.wait_for_timeout(800)
+            said = pg.text_content('#toast') or ''
+            check(dev, '精听: ▶ tapped on every sentence and left at once is not listening', '听过一半以上' in said and not any('"listen"' in x for x in progress), (said, progress[:2]))
+            go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('[data-say]')
+            n = pg.locator('[data-say]').count()
+            # as a hidden page or a locked phone runs timers: once a second at most, while the sound goes on
+            pg.evaluate('window.__si = window.setInterval; window.setInterval = (f, t, ...a) => window.__si(f, Math.max(1000, t || 0), ...a)')
+            for k in range((n + 1) // 2):
+                pg.locator('[data-say]').nth(k).click()
+                pg.wait_for_function("!document.querySelector('.line.now')", timeout=20000)
+            # 听 is already ticked by the 听写 above, so no request is sent again: what is checked is that nothing is refused
+            pg.evaluate("document.querySelector('#toast').textContent = ''"); pg.click('#toRead'); pg.wait_for_timeout(800)
+            said = pg.text_content('#toast') or ''
+            pg.evaluate('window.setInterval = window.__si')
+            check(dev, '精听: half the sentences played through counts as listened, with timers slowed to once a second', '还没打勾' not in said and pg.evaluate('location.hash').endswith('/read'), (n, said, pg.evaluate('location.hash')))
             go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="shadow"]'); pg.wait_for_selector('.line.sh.cur [data-r="0"]')
             pg.click('[data-r="0"]')
             if size == 'phone':  # the first time on a device: why the microphone is asked for, then a fresh tap records
@@ -7605,6 +7647,8 @@ def shell_run(pw):
         rp.click('#redoCheck'); rp.wait_for_timeout(600)
         rp.click('#redoGo'); rp.wait_for_selector('#redoIn', timeout=4000); rp.fill('#redoIn', 'They went.'); rp.press('#redoIn', 'Enter'); rp.wait_for_timeout(300)
         right = (rp.text_content('#redoRes') or '').strip()
+        # 写完了 is off until the server has the try, and Enter does nothing meanwhile: a slow save lost this press (CI 2026-12-15)
+        rp.wait_for_selector('#redoCheck:enabled', timeout=8000)
         rp.press('#redoIn', 'Enter'); rp.wait_for_timeout(700)
         line = (rp.text_content('#histRedo .redo-done') or '').strip()
         kept = rp.evaluate("fetch('/api/next/history/redo?id=%s').then(r => r.json()).then(j => j.done)" % rec_id)
@@ -9116,6 +9160,18 @@ def english_grammar_walk(browser):
         ctx.close()
 
 
+WORDS_NARROW_JS = """() => {
+  const q = document.querySelector('.wp-search input'); q.scrollIntoView({ block: 'center' });
+  const r = q.getBoundingClientRect(), cut = [...document.querySelectorAll('.wp-tools > *')].filter(t => {
+    const text = document.createRange(); text.selectNodeContents(t.querySelector('span'));
+    const a = text.getBoundingClientRect(), b = t.getBoundingClientRect();
+    return a.left < b.left || a.right > b.right || a.bottom > b.bottom;
+  }).map(t => t.textContent.trim());
+  return { search: Math.round(r.width), tap: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === q, cut,
+           wide: document.scrollingElement.scrollWidth - innerWidth };
+}"""
+
+
 def english_run(pw):
     dev = 'english'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
@@ -9148,6 +9204,14 @@ def english_run(pw):
                     print(f'INFO [{dev}] {h}: {len(left)} pieces of Chinese left: {left[:6]}', flush=True)
                 wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
                 check(dev, f'{h}: no sideways scrolling in English', wide <= 1, wide)
+                if h == '#/cards':  # B8 2026-12-15: narrow windows squeezed the search to 26-62px and cut the tools' names
+                    for w in (280, 320, 360):
+                        pg.set_viewport_size({'width': w, 'height': 667}); pg.wait_for_timeout(150)
+                        got = pg.evaluate(WORDS_NARROW_JS)
+                        pg.screenshot(path=str(OUT / f'english-{w}-cards.png'))
+                        check(dev, f'#/cards at {w} wide: the search has room and takes a tap, each tool shows its whole name',
+                              got['search'] >= 130 and got['tap'] and got['cut'] == [] and got['wide'] <= 1, got)
+                    pg.set_viewport_size({'width': 375, 'height': 667})
             check(dev, f'{scheme}: no script errors on the English pages', not errs, errs[:3])
             ctx.close()
         english_exam_walk(pw)

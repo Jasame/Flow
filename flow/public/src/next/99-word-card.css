@@ -233,6 +233,12 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   }
   body.wreview .review.open-card:not(.q):not(.vtest).illustrated{gap:2px;padding-top:4px}
   body.wreview .review.open-card>.wpic .wpic-box{width:clamp(52px,calc(100vh - 302px),68px);width:clamp(52px,calc(100dvh - 302px),68px)}
+  /* 这张图 / 不合适 in two even lines: the width saved keeps the phonetics beside it in one piece. */
+  html:lang(zh) body.wreview .review.open-card:not(.q)>.review-term:first-child+.wpic{grid-template-columns:auto 52px}
+}
+@media (max-width:319px) and (max-height:440px){
+  body.wreview .review.open-card:not(.q)>.review-term:first-child+.wpic{grid-template-columns:auto 64px;margin-left:4px}
+  body.wreview .review.open-card.illustrated .review-term .ph{font-size:15px}
 }
 /* With enough height keep the fitted word on its own full row. Put the
    picture beside the transcription so it cannot slip under the sticky grades. */
@@ -324,6 +330,10 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   }
   body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions .choice{flex:1 0 61%}
   body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions .rfoot{margin-inline:auto;line-height:1.2}
+}
+/* Narrower, the count goes below the grades: beside it 记错了 broke onto two lines. */
+@media (max-width:479px) and (max-height:300px){
+  body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions .choice{flex-basis:76%}
 }
 @media (min-width:480px) and (max-width:639px) and (max-height:300px){
   body.wreview .review.open-card:not(.illustrated)>.review-term+.mean-a~.ractions .rfoot{max-width:36%;overflow-wrap:anywhere}

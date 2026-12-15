@@ -84,6 +84,12 @@ DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten',
 HEARD_TABLE = 'next_heard'
 
 
+# 'u:' rows of learning_events are the record of a listening or speaking answer (event_service.attempt), not study of
+# their own: the activity itself already counts where it always did.
+def not_own(table, alias=''):
+    return f" AND {alias}node NOT LIKE 'u:%'" if table == 'learning_events' else ''
+
+
 def _heard(heard):
     """Whether 随身听 counts: as asked, else on the 内测版 only (the 正式版 keeps the days it always had)."""
     return nx.phase1() if heard is None else bool(heard)
@@ -100,7 +106,7 @@ def study_day_kinds(c, uid, since=0, until=None, heard=None):
     'recall', listen_words; count -1 is a question passed over), and answering is studying, as any question is (G1)."""
     out = {}
     for t in DAY_TABLES:
-        for d in _days_in(c, t, uid, since, until):
+        for d in _days_in(c, t, uid, since, until, not_own(t)):
             out[d] = 'studied'
     if _heard(heard) and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (HEARD_TABLE,)).fetchone():
         for d in _days_in(c, HEARD_TABLE, uid, since, until, " AND kind='recall' AND count>=0"):
@@ -262,7 +268,7 @@ def count_returns(c, now=None):
     before = day - D(days=1)
     by = {}
     for t in DAY_TABLES:
-        for uid, d in c.execute(f'SELECT DISTINCT user_id, CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE created>=? AND created<?',
+        for uid, d in c.execute(f'SELECT DISTINCT user_id, CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE created>=? AND created<?{not_own(t)}',
                                 (_start(before), _start(day + D(days=1)))):
             by.setdefault(uid, set()).add(EPOCH + D(days=d))
     old = {r[0] for r in c.execute('SELECT user_id FROM next_profiles WHERE created<?', (_start(day),))}
@@ -390,7 +396,7 @@ def _remembered(c, uid, since):
 def _answers(c, uid, lo, hi):
     """Questions answered without a hint in [lo, hi): comprehension, grammar points, mixed rounds, exam practice.
     The placement test is left out (it climbs until the learner misses, so about half is wrong by design)."""
-    right, total = c.execute("SELECT COALESCE(SUM(correct),0), COUNT(*) FROM learning_events WHERE user_id=? AND correct IS NOT NULL "
+    right, total = c.execute("SELECT COALESCE(SUM(correct),0), COUNT(*) FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' AND correct IS NOT NULL "
                              "AND evaluator='rule' AND assisted=0 AND COALESCE(context,'')!='placement' AND COALESCE(source,'') NOT LIKE 'placement:%' "
                              'AND created>=? AND created<? AND ' + __import__('card_evidence').leave_out(), (uid, lo, hi)).fetchone()  # not word cards (G1 batch 3)
     return {'right': right, 'total': total, 'rate': round(right / total * 100) if total >= MIN_ANSWERS else None}
@@ -410,7 +416,7 @@ def active_minutes(c, uid, since, until=None):
     spans = []
     for t in DAY_TABLES + ('next_assess',):
         try:
-            spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?', (uid, since, until))]
+            spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?{not_own(t)}', (uid, since, until))]
         except Exception:  # a table a fresh database has not made yet
             pass
     try:

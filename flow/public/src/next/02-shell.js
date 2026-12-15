@@ -947,7 +947,7 @@
       setTimeout(() => resetByLink(token), 0);
     }
     checkOpenStudy = null;
-    stopPageMedia(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    stopPageMedia(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus', 'studying'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');

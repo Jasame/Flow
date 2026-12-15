@@ -9,7 +9,7 @@ def overview(c,uid,missions=None,now=None):
  day=datetime.datetime.fromtimestamp(now,TZ).date()
  start=datetime.datetime.combine(day,datetime.time(),TZ).timestamp()
  grouped={}
- for row in c.execute('SELECT * FROM learning_events WHERE user_id=? AND created<=? ORDER BY created,id',(uid,now)):
+ for row in c.execute("SELECT * FROM learning_events WHERE user_id=? AND created<=? AND node NOT LIKE 'u:%' ORDER BY created,id",(uid,now)):
   r=dict(row);grouped.setdefault(r['node'],[]).append(r)
  latest=sorted((r for rows in grouped.values() for r in rows),key=lambda r:(r['created'],r['id']),reverse=True)[:12]
  titles={r['id']:r['title'] for r in c.execute('SELECT id,title FROM kg_nodes WHERE owner IS NULL OR owner=?',(uid,))}
