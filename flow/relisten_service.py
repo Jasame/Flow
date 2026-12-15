@@ -156,7 +156,8 @@ def week(c, uid, since):
 # ---------- 听过 ----------
 
 HEARD_DAYS = JOB_KEEP_DAYS  # as long as 练习记录
-LATE_DAYS = 7       # a report from the offline queue may be this old; older or in the future: counted as now
+LATE_DAYS = 7       # a report from the offline queue may be this old; older or in the future: counted as now. The one
+                    # window for 补交: word reviews (vocab_service._apply_rating) and the listening step (next_service) use it too
 AHEAD = 300         # seconds a phone's clock may run ahead
 ITEMS_MAX = 100     # words and texts in one report (20 分钟 holds 24 words and a few texts)
 PLAYED_MAX = 500    # stretches in one report (a page merges them as it goes; skipping about makes a few dozen)

@@ -80,15 +80,15 @@ DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten',
 
 # 'u:' rows of learning_events are the record of a listening or speaking answer (event_service.attempt), not study of
 # their own: the activity itself already counts where it always did.
-def _own(table):
-    return " AND node NOT LIKE 'u:%'" if table == 'learning_events' else ''
+def not_own(table, alias=''):
+    return f" AND {alias}node NOT LIKE 'u:%'" if table == 'learning_events' else ''
 
 
 def study_days(c, uid, since=0, until=None):
     """China-time dates in [since, until) on which the learner studied anything (DAY_TABLES)."""
     out = set()
     for t in DAY_TABLES:
-        sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '') + _own(t)
+        sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '') + not_own(t)
         for (d,) in c.execute(sql, (uid, since, until) if until else (uid, since)):
             out.add(EPOCH + D(days=d))
     return out
@@ -195,7 +195,7 @@ def count_returns(c, now=None):
     before = day - D(days=1)
     by = {}
     for t in DAY_TABLES:
-        for uid, d in c.execute(f'SELECT DISTINCT user_id, CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE created>=? AND created<?{_own(t)}',
+        for uid, d in c.execute(f'SELECT DISTINCT user_id, CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE created>=? AND created<?{not_own(t)}',
                                 (_start(before), _start(day + D(days=1)))):
             by.setdefault(uid, set()).add(EPOCH + D(days=d))
     old = {r[0] for r in c.execute('SELECT user_id FROM next_profiles WHERE created<?', (_start(day),))}
@@ -341,7 +341,7 @@ def active_minutes(c, uid, since, until=None):
     spans = []
     for t in DAY_TABLES + ('next_assess',):
         try:
-            spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?{_own(t)}', (uid, since, until))]
+            spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?{not_own(t)}', (uid, since, until))]
         except Exception:  # a table a fresh database has not made yet
             pass
     try:

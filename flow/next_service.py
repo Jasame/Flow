@@ -1592,7 +1592,8 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
            'trial_survey': bool(uid) and __import__('class_service').survey_due(c, uid),  # 公告 from the xmc.hk console, at the top of 今日
            'update': __import__('updates_service').latest(),  # 「语流更新了」 on 今日: the newest release's highlights (updates_service.py)
            'personalized': bool(uid) and not plain,  # 按我的学习记录推荐: whether today's picks followed the records (B8: 今日 shows nothing for it; 我的 → 设置 says it)
-           'mine': mine(c, uid, prof) if uid else None}  # 练我自己的材料 (r29): 今日's third row
+           'mine': mine(c, uid, prof) if uid else None,  # 练我自己的材料 (r29): 今日's third row
+           'compare': __import__('experiments').state(c, uid) if uid else None}  # 参加效果对比 (我的 → 设置): None = no switch
     # Guests can listen before choosing a goal. Only offer an indexed recording of a public pick.
     if not uid and picks:
         voices, version = audio_index()
@@ -2942,6 +2943,8 @@ def post(c, uid, path, data):
         return set_weekly_goal(c, uid, data)
     if path == '/api/next/personalize':
         return set_personalize(c, uid, data)
+    if path == '/api/next/experiments':
+        return __import__('experiments').set_switch(c, uid, data)
     if path == '/api/next/exam/goal':
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':

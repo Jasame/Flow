@@ -60,10 +60,29 @@ class AttemptTests(Db):
             report = ev.report(self.c, self.uid)
             return report, ps.study_days(self.c, self.uid), ps._answers(self.c, self.uid, 0, self.now + DAY)
         before = seen()
-        ev.attempt(self.c, self.uid, 'u:listen:x', 's1', 'gist', 'lq:x:0', 'lq:x:0', 'choice', 'tap', correct=True, evaluator='rule')
+        ev.attempt(self.c, self.uid, 'u:listen:x', 's1', 'gist', 'lq:x:0', 'lq:x:0', 'choice', 'tap', support=0, correct=True, evaluator='rule')
         ev.attempt(self.c, self.uid, 'u:heard:1', 's2', 'recall', 'lr:1:1', 'lf:1', 'choice', 'tap', correct=False, evaluator='rule')
         self.assertEqual(seen(), before)
         self.assertEqual(len(self.rows()), 2)
+
+    def test_a_day_with_only_these_rows_is_no_study_day_for_the_teacher_or_the_console(self):
+        import class_service as cs, console_data as cd
+        ev.attempt(self.c, self.uid, 'u:heard:1', 's2', 'recall', 'lr:1:1', 'lf:1', 'choice', 'tap', support=0, evaluator='rule')
+        self.c.execute('DELETE FROM next_reviews WHERE user_id=?', (self.uid,))
+        cs.schema(self.c)
+        self.c.execute("INSERT INTO classes(id,name,code,created) VALUES(1,'t','T1',0)")
+        self.c.execute('INSERT INTO class_members(user_id,class_id,joined_at) VALUES(?,1,0)', (self.uid,))
+        sql, args = cs._base('learning_events', 1, True)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) ' + sql, args).fetchone()[0], 0)
+        self.assertEqual(cd.activity(self.c, self.uid).get(self.uid, {}), {})
+
+    def test_deleting_one_record_takes_its_rows(self):
+        import history_service as hs
+        nx._evidence(self.c, self.uid, 'speak:' + PID, 'ai:req-1', 'retell', 'sp:retell:x', 'sf:x', 'speak', 'speech')
+        ev.outcome(self.c, self.uid, 'two:x', 'tf:two:x', 'ai:req-1', True, 'ai')
+        ev.outcome(self.c, self.uid, 'redo:write', 'tf:redo:41:0', 'redo:41:0:write', True, 'self')
+        hs._remove(self.c, self.uid, [{'id': 41, 'request_id': 'req-1'}], [], False)
+        self.assertEqual((self.rows(), self.rows('task_outcomes')), ([], []))
 
     def test_outcomes_keep_one_row_per_attempt_and_judge_and_go_with_the_records(self):
         import history_service as hs
