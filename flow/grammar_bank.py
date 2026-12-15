@@ -750,7 +750,9 @@ def placement_score(c, uid, data, now=None):
                 answered(c, uid, g['id'], 'placement', support, now)
         c.commit()
         ar = __import__('ability_radar')  # the starting check is the radar's grammar assessment
-        ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores})
+        ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores,
+                  # 内测版: how many were asked too, as 阅读 and 听力 keep them: the level range needs both (G1-rules §6.3)
+                  **({'levels': {b: {'right': scores[b], 'of': counts[b]} for b in scores}} if nx.phase1() else {})})
     title = lambda n: meta.get(n, {}).get('title', n)
     return {'done': True, 'level': level, 'scores': [{'band': b, 'right': scores[b], 'of': sum(1 for g in graded if g['band'] == b)} for b in BANDS if b in scores],
             'gaps': [{'id': g['node'], 'title': title(g['node']), 'band': g['band']} for g in gaps],
