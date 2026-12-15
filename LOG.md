@@ -2867,3 +2867,10 @@
   - #897 内置材料分段：482 篇只加空行，线上启动时同步（5.12）（内容）
 - 自检：DEPLOYED，装了 113 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49426408998
+
+### b355 · 2026-12-15 08:59
+- main `2ef61be`，构建 `e504e47`
+- 新合并的 PR（自 b354 起）：
+  - #909 请求等不到回复时不再一直等（A2 12-15）：普通 30 秒、AI 130 秒后放弃，按网络失败处理（开局和考试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49433916575
