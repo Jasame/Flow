@@ -32,35 +32,35 @@
     "prompt": "Why does Kofi mention discussing the maps in office hours?",
     "options": [
      "To help the lecturer remember him and his work",
-     "To complain about the office hours",
-     "To ask for the maps back",
-     "To show he did not understand them"
+     "To explain why his final essay was handed in late",
+     "To ask if he can borrow the maps for his new job",
+     "To show that he often needed help with the module"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "which you may remember because we discussed the maps in your office hours"
    },
    {
     "type": "vocab",
     "prompt": "What does \"take it personally\" mean in \"I will not take it personally\"?",
     "options": [
-     "collect it in person",
+     "come to your office to collect it myself",
      "feel hurt, as if it were a criticism of me",
-     "keep it a secret",
-     "do it myself"
+     "tell anyone else about your private reasons",
+     "ask you for a reference again in the future"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "I will not take it personally"
    },
    {
     "type": "detail",
     "prompt": "How will the museum contact the referee?",
     "options": [
-     "By phone",
-     "Through Kofi",
+     "By phone, next week",
+     "Through Kofi himself",
      "Directly by email",
-     "By post"
+     "By letter, in the post"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "the museum will contact you directly by email"
    }
   ],
@@ -175,11 +175,11 @@
     "prompt": "What is the interview mainly about?",
     "options": [
      "A student's year of sharing a room with an exchange student, and what she learned",
-     "How to pass an English exam",
-     "Why students should live alone",
-     "How to apply to study abroad"
+     "How a student passed her English exams by studying with a roommate",
+     "Why students from different cultures find it hard to share a room",
+     "How a student prepared for a year abroad and chose the right university"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "last year you shared a room with an exchange student"
    },
    {
@@ -187,11 +187,11 @@
     "prompt": "What does Mei mean by 'Assume good intentions'?",
     "options": [
      "Believe that the other person is not trying to upset you",
-     "Always say yes to your roommate",
-     "Expect your roommate to clean the room",
-     "Never talk about problems"
+     "Agree with your roommate whenever you can, to avoid arguments",
+     "Expect your roommate to follow your habits without being asked",
+     "Keep your problems to yourself until the end of the year"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Assume good intentions."
    },
    {
@@ -199,23 +199,23 @@
     "prompt": "What does \"taking them personally\" mean in \"without taking them personally\"?",
     "options": [
      "feeling that the problems are an attack on you",
-     "solving them alone",
-     "writing them down",
-     "forgetting them quickly"
+     "asking a teacher to come and solve them for you",
+     "writing them down and showing them to friends",
+     "making them sound worse than they really are"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "without taking them personally"
    },
    {
     "type": "detail",
     "prompt": "How did Mei and her roommate deal with their problems?",
     "options": [
-     "They asked a teacher to help",
-     "They changed rooms",
+     "They asked a teacher to talk to both of them",
+     "They agreed to study in different rooms at night",
      "They wrote a short list of house rules together",
-     "They stopped talking for a month"
+     "They stopped talking until they both felt calmer"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "wrote a short list of house rules together"
    }
   ],

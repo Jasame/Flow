@@ -21,12 +21,12 @@
     "type": "main",
     "prompt": "What is the writer's main argument?",
     "options": [
-     "Remakes should be banned",
-     "Old films are always better than new ones",
-     "Studios should only make original films",
+     "Remakes fail because studios have run out of ideas and are afraid of new writers",
+     "Remakes work best when they repeat the famous scenes that fans still love",
+     "Remakes should be judged by how closely they match the original's quality",
      "Remakes work best when they rethink the original instead of copying or replacing it"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "The remakes that work tend to treat the original as raw material rather than as a monument"
    },
    {
@@ -34,23 +34,23 @@
     "prompt": "Why does the writer say no new version \"can give that back\"?",
     "options": [
      "Part of what people love in an old film is their own memory of watching it",
-     "The original actors are no longer available",
-     "New films are far too expensive",
-     "Studios do not own the rights to old films"
+     "The actors and directors who made the original special are no longer there to help",
+     "Audiences today are too used to modern effects to enjoy a simple story",
+     "Studios change so much of the story that fans can hardly recognise the film"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "it is tangled up with who we were when we first saw it"
    },
    {
     "type": "vocab",
     "prompt": "What does \"a pale copy\" mean in \"a remake stops being a pale copy\"?",
     "options": [
-     "a colourful poster",
+     "an old story that young people don't know",
      "a weak imitation with less life than the original",
-     "an exact replica",
-     "a cheaper cinema ticket"
+     "an exact copy with the same scenes and music",
+     "an expensive project that a studio can't sell"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "a remake stops being a pale copy"
    },
    {

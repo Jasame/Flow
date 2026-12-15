@@ -32,7 +32,7 @@ class ChatTests(unittest.TestCase):
    self.assertEqual(chat.chat(self.c,1,self.data('request-0000000003'))[1],409);invoke.assert_not_called()
  def test_quota_validation_and_offline(self):
   self.assertEqual(chat.chat(self.c,1,self.data(message='x'*1001))[1],400)
-  day=time.strftime('%Y-%m-%d',time.gmtime());self.c.execute('INSERT INTO ai_usage VALUES(?,?,20)',(1,day));self.c.commit()
+  day=time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600));self.c.execute('INSERT INTO ai_usage VALUES(?,?,20)',(1,day));self.c.commit()
   with patch.object(chat,'request_model',return_value=('不设个人上限','stop')) as invoke:self.assertEqual(chat.chat(self.c,1,self.data())[1],200);self.assertEqual(invoke.call_count,1)
   with patch.dict(os.environ,{'FLOW_AI_KEY':''}):
    r,status=chat.chat(self.c,1,self.data('offline-request-0001'));self.assertEqual(status,200);self.assertEqual(r['mode'],'lesson')

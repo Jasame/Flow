@@ -1661,10 +1661,24 @@
     },
     // Undo only the last matching action, even if a send is already in progress.
     unpush(item, owner = this.owners.get(item.body) || snapOwner()) {
-      const l = this.list(owner), k = l.map(x => JSON.stringify(x)).lastIndexOf(JSON.stringify(item));
+      const bare = x => JSON.stringify({ ...x, noRouteSince: undefined });  // the queue's own note is not part of the action
+      const l = this.list(owner), k = l.map(bare).lastIndexOf(bare(item));
       if (k < 0) return false;
       l.splice(k, 1);
       return this.write(owner, l);
+    },
+    // A refusal for good: our server's own words (e.ours), not a page of nginx or of a proxy, whatever its number, and not
+    // 「接口不存在」 (the server went back to an older version for a while).
+    refused(e) { return !!e.ours && !e.noRoute && [400, 404, 410, 413, 422].includes(e.status); },
+    // 「接口不存在」 for the first entry: it waits, as long as the server takes a late 「听完了」 (7 days from the first time
+    // it was met), then counts as no longer valid, so that what comes after it is not held up for ever.
+    NO_ROUTE_MS: 7 * 86400000,
+    noRouteOver(it, owner) {
+      if (it.noRouteSince && Date.now() - it.noRouteSince >= this.NO_ROUTE_MS) return true;
+      // every entry for that 「接口」 starts its 7 days now, not once it comes first: one after another they would add up
+      const l = this.list(owner), fresh = x => x.path === it.path && !x.noRouteSince;
+      if (l.some(fresh)) this.write(owner, l.map(x => fresh(x) ? { ...x, noRouteSince: Date.now() } : x));
+      return false;
     },
     jobs: new Map(),
     // what the last send did, for 还有 N 条没上传's 现在重试 (06-pending.js): sent, and how many the server would not take
@@ -1753,7 +1767,7 @@
             duplicates++;
           } else {
             // Unknown conflicts must remain pending.
-            if (![400, 404, 410, 413, 422].includes(e.status)) break;
+            if (!this.refused(e) && !(e.noRoute && this.noRouteOver(it, owner))) break;
             rejected++;
           }
         }

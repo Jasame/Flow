@@ -20,12 +20,12 @@
     "type": "main",
     "prompt": "What is the main point of the article?",
     "options": [
-     "Public libraries are disappearing because people download books",
-     "Cafés have become better places to study than libraries",
-     "Librarians should stop helping visitors with online forms",
+     "Libraries have lost most of their visitors since books could be downloaded at home",
+     "Libraries now offer the same things as cafés, so they need to start asking visitors for money",
+     "Libraries should become quiet places again so that people can study and read in peace",
      "Libraries have changed into shared public spaces while keeping their original purpose"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "Yet the underlying idea has barely changed since public libraries first opened their doors"
    },
    {
@@ -45,11 +45,11 @@
     "prompt": "In \"not a luxury but a lifeline\", what does \"lifeline\" mean?",
     "options": [
      "something a person depends on to manage their life",
-     "something pleasant but unnecessary",
-     "a long queue at the entrance",
-     "a line printed on a library card"
+     "something a person remembers from their childhood",
+     "something a person does to fill a free afternoon",
+     "something a person pays for once and uses for years"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "that is not a luxury but a lifeline"
    },
    {

@@ -20,47 +20,47 @@
     "prompt": "What is the main purpose of Anna's email?",
     "options": [
      "To ask the landlord to arrange a repair of the heating",
-     "To complain about her neighbour",
-     "To say that she is moving out",
-     "To ask for a lower rent"
+     "To complain that the last repair of the heating was done badly",
+     "To tell the landlord that she is moving out soon",
+     "To ask the landlord to pay for a new heater and boiler"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Could you arrange for someone to come and take a look this week?"
    },
    {
     "type": "inference",
     "prompt": "Why does Anna mention the kitchen tap at the end?",
     "options": [
-     "The tap is broken again",
+     "To show that the tap needs to be repaired again",
      "To thank the landlord and keep the tone friendly",
-     "To ask for a new kitchen",
-     "To complain about slow repairs"
+     "To explain why she thinks the kitchen is damp",
+     "To remind the landlord that repairs are often too slow"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "for sorting out the kitchen tap so quickly last month"
    },
    {
     "type": "vocab",
     "prompt": "What does \"damp\" mean in \"starting to feel damp\"?",
     "options": [
-     "very hot",
-     "dirty",
+     "slightly warm",
+     "rather rough",
      "slightly wet",
-     "cracked"
+     "a bit loose"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "starting to feel damp"
    },
    {
     "type": "detail",
     "prompt": "What has Anna already tried?",
     "options": [
-     "Calling an engineer",
-     "Buying a new boiler",
-     "Asking her neighbour to fix it",
+     "Calling an engineer and asking a neighbour to keep the key for him",
+     "Reading the instructions and opening the boiler to look inside",
+     "Buying a small heater for each room and closing all the windows",
      "Checking the settings and turning the system off and on again"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "I have checked the settings and tried turning the system off and on again"
    }
   ],
@@ -179,12 +179,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How to lift heavier weights",
-     "Why gyms are too expensive",
+     "The best way to use gym equipment without getting hurt",
+     "The reasons why new members feel nervous and stop going",
      "The polite behaviour people expect in a gym without being told",
-     "How to choose a personal trainer"
+     "The rules that gyms should write on the wall for newcomers"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "you will notice a set of rules that nobody has written on the wall"
    },
    {
@@ -203,24 +203,24 @@
     "type": "vocab",
     "prompt": "What does \"work in\" mean in \"let them work in\"?",
     "options": [
-     "arrive at work",
-     "join a class",
+     "finish their work before they train",
+     "do their exercises in another room",
      "take turns using the equipment",
-     "repair the machine"
+     "show you how to use the machine"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "it is polite to let them work in, taking turns"
    },
    {
     "type": "detail",
     "prompt": "According to the writer, what annoys people most?",
     "options": [
-     "Loud music",
+     "Waiting for a person who is using a phone on a machine",
      "Searching the whole room for a missing pair of weights",
-     "Crowded changing rooms",
-     "Slow machines"
+     "Standing in front of the mirror while others check their form",
+     "Getting advice that they did not ask for from other members"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "nothing annoys people more than searching the whole room for a missing pair"
    }
   ],
@@ -339,12 +339,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How to take better photos of food",
+     "How to take better photos of food, and where to share them online",
      "Why people photograph their food, and what critics say about it",
-     "Why restaurants ban cameras",
-     "How to cook food that looks beautiful"
+     "Why some restaurants ban phones, and how their customers feel",
+     "How food photos change what people order, and what cooks think of it"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "the habit is so widespread that it deserves a closer look"
    },
    {
@@ -352,11 +352,11 @@
     "prompt": "How can food photos work as a kind of diary?",
     "options": [
      "Looking through them brings back memories of the days they were taken",
-     "They record how much each meal cost",
-     "They show how to cook each dish",
-     "They are sent to the restaurant"
+     "People can compare how much they spent on meals from month to month",
+     "They help people to remember what they should eat to stay healthy",
+     "People write a long note under each photo about how they felt that day"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "can bring back memories of trips, celebrations and ordinary Tuesdays"
    },
    {
@@ -364,23 +364,23 @@
     "prompt": "What does \"ritual\" mean in \"it has become a familiar ritual\"?",
     "options": [
      "a regular action done in the same way each time",
-     "a kind of meal",
-     "a rule in a restaurant",
-     "a photo app"
+     "a funny story that friends enjoy telling again",
+     "a strict rule that every customer has to follow",
+     "a serious problem that restaurants have to solve"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "it has become a familiar ritual"
    },
    {
     "type": "detail",
     "prompt": "What do cooks sometimes complain about?",
     "options": [
-     "Customers do not finish their food",
+     "Customers order dishes for the photos and then leave them on the plate",
      "Dishes go cold while customers look for the perfect angle",
-     "Photos make the food look worse",
-     "Customers ask for the recipe"
+     "Photos online make their dishes look worse than they really are",
+     "Other customers are disturbed by the light from the phones"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "their dishes go cold while customers search for the perfect angle"
    }
   ],

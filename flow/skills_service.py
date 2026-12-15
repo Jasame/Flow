@@ -68,13 +68,13 @@ def _day_start(now=None):
 
 # ---------- recording ----------
 
-def log(c, uid, skill, kind, score, level=None, pack=None, commit=True, op=None, fp=None, evaluator=None):
+def log(c, uid, skill, kind, score, level=None, pack=None, commit=True, op=None, fp=None, evaluator=None, at=None):
     """One score. False: `op` was used for something else (nothing is written); a repeat of the same op is True."""
     if not uid or skill not in EVENT_SKILLS:
         return True
     score = max(0.0, min(1.0, float(score)))
     n = c.execute('INSERT OR IGNORE INTO next_skill_events(user_id,skill,kind,score,level,pack,created,op,fp,evaluator) '
-                  'VALUES(?,?,?,?,?,?,?,?,?,?)', (uid, skill, kind, score, level if level in LEVELS else None, pack, time.time(), op, fp, evaluator)).rowcount
+                  'VALUES(?,?,?,?,?,?,?,?,?,?)', (uid, skill, kind, score, level if level in LEVELS else None, pack, at or time.time(), op, fp, evaluator)).rowcount
     if commit:
         c.commit()
     return bool(n) or c.execute('SELECT fp FROM next_skill_events WHERE user_id=? AND op=?', (uid, op)).fetchone()[0] == fp
@@ -718,7 +718,8 @@ def report(c, uid, now=None):
         return round(sum(s) / len(s), 2) if s else None
     skills = [{'id': sk, 'label': SKILLS[sk], 'now': avg(sk, week, now), 'before': avg(sk, prev, week),
                'count': sum(1 for e in evts if e['skill'] == sk and e['created'] > week)} for sk in EVENT_SKILLS]
-    reviews = q("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND created<? AND rating IN ('again','hard','good','easy')", uid, week, end)
+    reviews = q("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND created<? AND rating IN ('again','hard','good','easy') AND "
+                + __import__('vocab_service').NOT_UNIT, uid, week, end)
     learned = ps.new_words(c, uid, week, now + 1)  # first answered this week, not just put into the queue
     mastered = q("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND kind='word' AND stability>=21 AND last>=? AND last<?", uid, week, end)
     fixed = q("SELECT COUNT(DISTINCT r.card) FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.user_id=? AND r.created>=? AND r.created<? AND k.source='mistake' AND r.rating IN ('good','easy')", uid, week, end)
@@ -854,7 +855,8 @@ _DICT_SPELLING = {
     'recognise': 'recognize', 'recognises': 'recognizes', 'recognised': 'recognized',
     'recognising': 'recognizing', 'analyse': 'analyze', 'analysed': 'analyzed',
     'analysing': 'analyzing', 'jewellery': 'jewelry', 'pyjamas': 'pajamas',
-    'cosy': 'cozy', 'catalogue': 'catalog', 'catalogues': 'catalogs',
+    'cosy': 'cozy', 'catalogue': 'catalog', 'catalogues': 'catalogs', 'realise': 'realize', 'realises': 'realizes',
+    'realised': 'realized', 'realising': 'realizing', 'realisation': 'realization',
 }
 DICT_WEAK = set('a an the and but or of to for from at in on as than that them him her his us your you can could would '
                 'should will shall have has had was were is are am be been do does some there'.split())

@@ -1047,7 +1047,8 @@ def card_out(r, now=None, level=None, rich=False, c=None):
                 # starting with the question after the one that was missed, so review never repeats the miss first
                 out['variant'] = __import__('word_links').variant(norm[3:], out['extra'].get('item', -1) + 1 + (r['reps'] or 0))
             elif r['kind'] == 'question' and norm.startswith('gq:') and c is not None and r['node']:
-                out['variant'] = __import__('grammar_bank').variant(c, r['node'], int(norm[3:]) if norm[3:].isdigit() else -1, r['reps'] or 0)
+                out['variant'] = __import__('grammar_bank').variant(c, r['node'], int(norm[3:]) if norm[3:].isdigit() else -1, r['reps'] or 0,
+                                                                        r['user_id'] if 'user_id' in r.keys() else None, r['last'])
             out['skill'] = r['skill'] if 'skill' in r.keys() else None
             node = r['node'] if 'node' in r.keys() else None
             out['node'] = {'id': node, 'title': nx.nodes_meta(c).get(node, {}).get('title', node)} if node and c is not None else None
@@ -1234,8 +1235,11 @@ DUE_TODAY = "((state='review' AND due<?) OR (state!='review' AND due<=?))"
 # 单词 and 其他复习 (the owner, 2026-11-25: 「单词复习不要和其他的东西混在一起」; review-split-plan.md): a word or a
 # phrase, from a word book, a list or saved while reading, is 单词; a mistake (理解、语法、辨析、改错、发音), a saved
 # sentence or a sentence pattern is 其他复习, reviewed from 练习 → 复习. One table, one forgetting curve, two queues.
-OTHER = "(COALESCE(source,'')='mistake' OR kind NOT IN ('word','phrase') OR meaning LIKE '句型｜例：%')"
-WORDS = 'NOT ' + OTHER
+# A line kept from 「这句话用英语怎么说」 (kind 'unit', say_service) is in neither: it has questions and a page of its own.
+_NOT_WORDS = "(COALESCE(source,'')='mistake' OR kind NOT IN ('word','phrase') OR meaning LIKE '句型｜例：%')"
+OTHER = "(kind!='unit' AND " + _NOT_WORDS + ')'
+ONE_A_LINE = "NOT (kind='unit' AND norm LIKE 'u:recall:%')"  # it has a row for each ability: where things are counted or listed, once
+WORDS = 'NOT ' + _NOT_WORDS
 OTHER_SECONDS = 25  # a mistake or a pattern takes longer than a word, until this learner's own pace is known
 
 
@@ -1244,7 +1248,7 @@ def part_sql(part):
 
 
 def is_other(r):
-    return (r['source'] or '') == 'mistake' or r['kind'] not in ('word', 'phrase') or (r['meaning'] or '').startswith('句型｜例：')
+    return r['kind'] != 'unit' and ((r['source'] or '') == 'mistake' or r['kind'] not in ('word', 'phrase') or (r['meaning'] or '').startswith('句型｜例：'))
 
 
 def _reviews_due(c, uid, now, part='words'):
@@ -1468,7 +1472,7 @@ def rate(c, uid, data):
                            (uid, op)).fetchone() if op else None
         if replay and replay['fingerprint'] != fingerprint:
             return {'error': '评分标识已用于其他作答'}, 409
-        r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+        r = c.execute("SELECT * FROM next_cards WHERE id=? AND user_id=? AND kind!='unit'", (card, uid)).fetchone()  # a kept line is judged by the server (say_service)
         if not r:
             return ({'ok': True, 'replayed': True}, 200) if replay else ({'error': '记录不存在'}, 404)
         # A queue written by a page older than 2026-12-12 has no operation_id. Its answer carries the time it was given
@@ -1581,6 +1585,18 @@ def undo(c, uid, data):
                 return {'cancelled': True}, 200
         u = c.execute('SELECT * FROM next_undo WHERE user_id=?', (uid,)).fetchone()
         now = time.time()
+        if not pending and _valid_review_id(op):
+            # The same undo sent again after a lost reply: it was done under this number, and nothing is written now (the
+            # first answer's card and review are gone, the evidence taken back, the showing counted back once). The card is
+            # as it is: a card rated again since (another number) keeps its new rating. A page that sends the rating too
+            # (the queued undo does) must send the one this number was given; the page's plain undo carries the card only.
+            # 2026-12-15, Q1: the second try said it could no longer be undone.
+            done = c.execute("SELECT fingerprint FROM next_review_operations WHERE user_id=? AND operation_id=? AND outcome='cancelled'",
+                             (uid, op)).fetchone()
+            again = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+            if done and again and (data.get('rating') is None or done['fingerprint'] == _rating_fingerprint(card, data)) \
+                    and (not u or u['card'] != card or json.loads(u['prior']).get('operation_id') != op):
+                return {'card': card_out(again, now, c=c), **counts_for(c, uid, again, now)}, 200
         if not u or u['card'] != card or now - u['created'] > UNDO_SECONDS:
             return stale
         prior = json.loads(u['prior'])
@@ -1665,8 +1681,8 @@ def more_new(c, uid, data):
 
 def set_known(c, uid, data):
     known = 1 if data.get('known', True) else 0
-    n = c.execute('UPDATE next_cards SET known=? WHERE id=? AND user_id=?', (known, int(data['id']), uid)).rowcount
-    if known:
+    n = c.execute("UPDATE next_cards SET known=? WHERE id=? AND user_id=? AND kind!='unit'", (known, int(data['id']), uid)).rowcount
+    if known and n:
         c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode) VALUES(?,?,?,?,?)', (uid, int(data['id']), 'known', time.time(), 'known'))
     else:  # 太简单 taken back (撤销, within seconds): its 'known' row goes too, so the day's count is as before
         c.execute("DELETE FROM next_reviews WHERE id=(SELECT id FROM next_reviews WHERE user_id=? AND card=? AND rating='known' AND created>? ORDER BY id DESC LIMIT 1)",
@@ -1948,7 +1964,10 @@ def score_test(c, uid, data):
         c.commit()
         ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
         # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)
-        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest})
+        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest,
+                  # 内测版: [known, asked] of each list and of the made-up words, and how long each list was that day: the
+                  # range of the size is worked out from these (G1-rules §6.3). Counts only, never which words
+                  **({'per': per, 'fake': fake, 'sizes': sizes} if nx.phase1() else {})})
     return {'estimate': estimate, 'suggest': suggest, 'bands': {k: round(v, 2) for k, v in known.items()}, 'ceiling': ceiling,
             'titles': {**{b['id']: b['title'] for b in registry()}, 'beyond': '超纲难词'},
             'guessing': fa > 0.2, 'skip_rank': skip_rank}, 200
@@ -2037,7 +2056,7 @@ def unflag_extra(c, uid, data):
 
 
 def detail(c, uid, cid):
-    r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (cid, uid)).fetchone()
+    r = c.execute("SELECT * FROM next_cards WHERE id=? AND user_id=? AND kind!='unit'", (cid, uid)).fetchone()
     if not r:
         return {'error': '记录不存在'}, 404
     hist = [dict(h) for h in c.execute('SELECT rating, created, mode FROM next_reviews WHERE card=? AND user_id=? ORDER BY created', (cid, uid))]
@@ -2157,8 +2176,20 @@ def ai_examples(c, uid, data):
     from chat_service import request_model
     words = [w for w in (data.get('words') or []) if isinstance(w, str) and re.fullmatch(r'[a-z]+(?:-[a-z]+)*', w)][:8]
     d = nx.dictionary()
-    words = [w for w in dict.fromkeys(words) if w in d and needs_example(c, w)]
+    # The same request sent again after a lost reply: its examples are saved now, so no word "needs one" any more. The
+    # words it was asked for are those that still need one plus those this job wrote; its stored result comes back
+    # (run_job: same number and same words, no second call; other words, 409). 2026-12-15, Q1: the second try was empty.
+    row = c.execute("SELECT result FROM lab_jobs WHERE user_id=? AND request_id=? AND kind='next-examples' AND status='complete'",
+                    (uid, str(data.get('request_id', '')))).fetchone()
+    try:
+        wrote = json.loads(row['result']) if row and row['result'] else {}
+    except ValueError:
+        wrote = {}
+    wrote = wrote if isinstance(wrote, dict) else {}
+    words = [w for w in dict.fromkeys(words) if w in d and (needs_example(c, w) or w in wrote)]
     if not words:
+        if row:  # a finished request under this number, asked for other words
+            return {'error': '请求标识已用于其他内容', 'code': 'request_reused'}, 409
         return {'examples': {}}, 200
 
     def convert(raw):
@@ -2171,9 +2202,11 @@ def ai_examples(c, uid, data):
                              lambda: request_model(example_messages(words)), convert)  # by the words' level, not the learner's
     if status != 200:
         return result, status
-    save_examples(c, result['result'])
+    # only the words: an English page's result also says 'lang': 'en' (ai_lang.mark), which is no word (B2 2026-12-15: a TypeError after the charge)
+    written = {w: e for w, e in result['result'].items() if w in words}
+    save_examples(c, written)
     made = {w: [{'pack': None, 'i': None, 'text': e['sentence'], 'form': w, 'title': 'AI 例句', 'zh': e['translation'], 'audio': 0, 'ai': True}]
-            for w, e in result['result'].items()}
+            for w, e in written.items()}
     return {'examples': made, 'remaining': result.get('remaining')}, 200
 
 
@@ -2209,7 +2242,9 @@ def record_use(c, uid, uses, now=None, commit=True):
 # next_reviews gets a row only when the schedule moved (rating 'heard' / 'used', mode listening / speaking /
 # dialog-typed); those rows are not card reviews (CARD_REVIEW): no part of the day's minutes, catch-up or counts.
 
-CARD_REVIEW = "COALESCE(mode,'') NOT IN ('listening','speaking','dialog-typed','mine')"
+# nor are the questions on a kept line (unit-…, say_service): they make a day studied, not a word reviewed.
+NOT_UNIT = "COALESCE(mode,'') NOT LIKE 'unit-%'"  # alone: for the counts that go by the rating and take in the cards met while reading or listening
+CARD_REVIEW = "COALESCE(mode,'') NOT IN ('listening','speaking','dialog-typed','mine') AND " + NOT_UNIT
 MEET_EVENTS = ('heard_ok', 'heard_seen', 'misheard', 'used', 'misused', 'met')
 MEET_LINES = ('words', 'expression', 'listening', 'task')
 MEET_MODES = ('listening', 'speaking', 'dialog-typed', 'writing', 'reading', 'review', 'fast')

@@ -532,12 +532,42 @@ def bank_size(c, node):
     return c.execute("SELECT COUNT(*) FROM questions WHERE node=? AND status='published'", (node,)).fetchone()[0]
 
 
-def draw(c, node, k=4, seed=None):
+def seen(c, uid):
+    """The questions (ids, as text) whose answer this learner has had: answered, or shown to them. learning_events has the
+    answered ones still after 删除全部记录 empties the ledger."""
+    out = {r[0] for r in c.execute("SELECT DISTINCT item FROM learning_events WHERE user_id=? AND (source LIKE 'next-node:%' OR source LIKE 'next-exam:%' "
+                                   "OR source LIKE 'next-place:%')", (uid or -1,))}
+    return out | {r[0][3:] for r in c.execute("SELECT family FROM item_ledger WHERE user_id=? AND family LIKE 'gf:%' AND "
+                                              "(first_attempt IS NOT NULL OR first_revealed IS NOT NULL)", (uid or -1,))}
+
+
+def _new_first(c, uid, rows, k, keep, rnd):
+    """k of a point's questions, the ones new to the learner first (G1-rules §6.2 题不够用: with ten to a point, a third
+    round drawn blind has one or two new ones left), and a new contrast question among them where two or more are asked.
+    keep: under a lesson or a note no answer is one's own, so half of the point's questions, and of its contrast ones, stay new
+    for the rounds without one."""
+    had, contrast = seen(c, uid), _contrast(c)
+    rows = rnd.sample(rows, len(rows))
+    marked, plain = ([r for r in rows if (r['id'] in contrast) == on] for on in (True, False))
+    new = lambda xs: [r for r in xs if str(r['id']) not in had]
+    take = lambda xs: new(xs)[:max(0, len(new(xs)) - -(-len(xs) // 2))] if keep else new(xs)
+    marked, plain = take(marked), take(plain)
+    first = marked[:1] if k > 1 else []
+    rest = marked[len(first):] + plain
+    out = (first + rnd.sample(rest, len(rest)) + [r for r in rows if str(r['id']) in had])[:k]
+    return rnd.sample(out, len(out))
+
+
+def draw(c, node, k=4, seed=None, uid=None, keep=False):
     """k published questions on a point in random order, each with its options shuffled. The client sends back the
-    original option index (map[j]), so the stored answer never leaves the server."""
+    original option index (map[j]), so the stored answer never leaves the server. uid: on the 内测版 the learner's new ones
+    come first (_new_first)."""
     rows = c.execute("SELECT id, prompt, options FROM questions WHERE node=? AND status='published'", (node,)).fetchall()
     rnd = random.Random(seed)
-    rows = rnd.sample(rows, min(k, len(rows)))
+    if uid and __import__('next_service').phase1():
+        rows = _new_first(c, uid, rows, k, keep, rnd)
+    else:
+        rows = rnd.sample(rows, min(k, len(rows)))
     out = []
     for r in rows:
         opts = json.loads(r['options'])
@@ -547,12 +577,28 @@ def draw(c, node, k=4, seed=None):
     return out
 
 
-def variant(c, node, exclude, k):
+TURN = 3  # 换一道: at least so many questions take turns, or the answer is learnt by heart (G1-rules §6.2 题不够用)
+
+
+def variant(c, node, exclude, k, uid=None, last=None):
     """Another question on the same point for a grammar mistake in review: the k-th of the others in turn, so the rule is
-    what is practised, not the memory of one item."""
+    what is practised, not the memory of one item. uid: on the 内测版 the ones the learner has had before, made up to TURN
+    with new ones while half of the point's stay new: the point is named above it, so the answer is never one's own. The new
+    ones are taken in a fixed order, so the question stays the same when the page is loaded again, answered or not.
+    last: when the card was last reviewed; the question answered then is not asked twice running, though others joined since."""
     rows = c.execute("SELECT id, prompt, options FROM questions WHERE node=? AND status='published' AND id!=? ORDER BY id", (node, exclude)).fetchall()
     if not rows:
         return None
+    if uid and __import__('next_service').phase1():
+        had, contrast = seen(c, uid), _contrast(c)
+        new = sorted((r for r in rows if str(r['id']) not in had), key=lambda r: r['id'] in contrast)  # the contrast ones last
+        old = len(rows) - len(new)
+        add = {r['id'] for r in new[:max(min(TURN - old, len(new) - (len(rows) + 2) // 2), 0 if old else 1)]}
+        rows = [r for r in rows if str(r['id']) in had or r['id'] in add]
+        before = last and c.execute('SELECT item FROM learning_events WHERE user_id=? AND node=? AND created<=? ORDER BY created DESC, id DESC LIMIT 1',
+                                    (uid, node, last)).fetchone()
+        if before and before[0] == str(rows[k % len(rows)]['id']):
+            k += 1
     r = rows[k % len(rows)]
     opts = json.loads(r['options'])
     order = list(range(len(opts)))
@@ -587,17 +633,30 @@ def mix_nodes(c, uid, now=None):
     return first + watch + [n for n in due(c, uid, now) if n not in watch and n not in first]
 
 
-def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=None):
+def _others(node, meta, rnd):
+    """Points to hide a point's questions among: the ones easily taken for it, then its level's, then any; none two levels
+    or more above it (现在完成进行时 of B2 among 完成时's of A2 is a question they have not got to)."""
+    import next_service as nx, graph_links as GL
+    near, up = {b for b, _ in GL.confusable(node)}, list(nx.LEVELS)
+    rest = [n for n in meta if n != node and up.index(nx.node_level(n)) < up.index(nx.node_level(node)) + 2]
+    rnd.shuffle(rest)
+    return sorted(rest, key=lambda n: 0 if n in near else 1 if nx.node_level(n) == nx.node_level(node) else 2)
+
+
+def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=None, node=None, only=None):
     """An interleaved round of grammar questions across several points (questions on different points mixed together
     make the learner decide which rule applies, which is what using a language asks for).
     pair 'a,b': a confusable pair, three questions each; topic: one question on each point of a topic; exam (考点语法,
     考试冲刺): six of that exam's points, flagged and due ones first (exam_sprint.grammar_nodes);
+    node (内测版): three questions on this point among three on others, with no lesson above them and nothing to say which is
+    which until it is answered: a round on one point alone gives its rule away. only (内测版, what 能力 sends people to do):
+    'firm', the points to go over again, or 'recheck', those passed by the old rule; one alone goes among others too;
     otherwise today's review (flagged and due points), or, with none, practice on the learner's next points.
     most: at most this many questions (4 for 「做 4 道语法题」 once 今日's plan is done, r28); 8 otherwise."""
     import next_service as nx, graph_links as GL
     rnd = random.Random(seed)
     meta = nx.nodes_meta(c)
-    note, kind, left = None, 'due', 0
+    note, kind, left, each = None, 'due', 0, {}  # each: a point asked another number of questions than per
     if pair:
         nodes = [n for n in pair.split(',')[:2] if n in meta]
         if len(nodes) != 2:
@@ -614,6 +673,20 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
         if not nodes:
             return {'error': '没有这一类'}, 404
         kind, per = 'topic', 1
+    elif (node or only) and nx.phase1():
+        kind, per = 'point' if node else only, 3
+        if node:
+            nodes = [node] if node in meta else []
+        else:
+            nodes = [n for n, s in point_states(c, uid)[0].items() if s[{'firm': 'watch', 'recheck': 'recheck'}[only]]] if only in ('firm', 'recheck') else []
+            left, nodes = max(0, len(nodes) - 4), nodes[:4]
+        if node and not nodes or only and only not in ('firm', 'recheck'):
+            return {'error': '知识点不存在'}, 404
+        if len(nodes) == 1:
+            nodes += _others(nodes[0], meta, rnd)[:3]
+            each = {n: 1 for n in nodes[1:]}
+        elif len(nodes) > 2:
+            per = 2
     else:
         nodes = mix_nodes(c, uid)
         left = max(0, len(nodes) - 6)
@@ -629,7 +702,7 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
         per = min(3, -(-4 // max(1, len(nodes))))  # at least four questions in a round
     items = []
     for n in nodes:
-        for q in draw(c, n, per, rnd.random()):
+        for q in draw(c, n, each.get(n, per), rnd.random(), uid, keep=kind == 'pair'):  # the two points named above them: help too
             items.append({**q, 'node': n, 'node_title': meta[n]['title']})
     states = nx.graph_states(c, uid)
     items = _interleave(items, rnd)[:max(1, min(8, most or 8))]
@@ -687,6 +760,60 @@ def due(c, uid, now=None):
     """Points whose re-check has come, oldest first."""
     now = now or time.time()
     return [r['node'] for r in c.execute('SELECT node FROM next_grammar_review WHERE user_id=? AND due<=? ORDER BY due', (uid, now))]
+
+
+# ---------------------------------------------------------------- what each point's answers prove (能力页新版)
+
+def _contrast(c):
+    """{question id} whose answer is the form the point is confused with (questions.contrast, B4); none marked yet: empty."""
+    if not any(r['name'] == 'contrast' for r in c.execute('PRAGMA table_info(questions)')):
+        return set()
+    return {r['id'] for r in c.execute('SELECT id FROM questions WHERE contrast=1')}
+
+
+def point_states(c, uid, now=None, graph=None):
+    """({point: state}, summary) by G1-rules §6.2 and §6.4: evidence_rules.state with proof in it (what the next level
+    takes), and how many points stand where: by adds up to total; old_mastered is what 做题已验证 counted by the old rule,
+    from the answers before the switch (event_service.switched_at; None for a learner with nothing under it).
+    graph: next_service.graph_states(c, uid), when the caller has it. An answer counts as given on one's own only with the
+    contract's columns (first, seen_answer), so the ones from before them, and all of the 正式版's, reach 做对过 at most."""
+    import next_service as nx, event_service as ev, evidence_rules as ER
+    now = now or time.time()
+    graph = graph or nx.graph_states(c, uid)
+    asked, of = {}, {}  # question -> its point and how many options; point -> its published questions
+    for q in c.execute('SELECT id, node, options, status FROM questions WHERE node IS NOT NULL'):
+        asked[str(q['id'])] = (q['node'], len(json.loads(q['options'])))
+        if q['status'] == 'published':
+            of.setdefault(q['node'], []).append(str(q['id']))
+    contrast, switch = _contrast(c), ev.switched_at(c)
+    rows, done, shown, given = {}, seen(c, uid), {}, set()  # done: no new question any more
+    for r in c.execute("SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' ORDER BY created, id", (uid or -1,)):
+        if r['node'] not in graph:
+            continue
+        question = r['item'] if r['source'].startswith(('next-node:', 'next-exam:', 'next-place:')) else None
+        rows.setdefault(r['node'], []).append({**dict(r), 'options': asked.get(question, (None, 4))[1],
+                                               'contrast': question is not None and question.isdigit() and int(question) in contrast})
+    for r in c.execute("SELECT family FROM item_ledger WHERE user_id=? AND family LIKE 'gf:%'", (uid or -1,)):
+        given.add(asked.get(r['family'][3:], (None,))[0])
+    # an answer shown, or the lesson: read it and answer one right after, and that is no later day. Reading a text is not
+    # contact (G1 12-15)
+    for r in c.execute("SELECT item, created FROM item_exposures WHERE user_id=? AND item LIKE 'gq:%' "
+                       "AND (event='revealed' OR event='issued' AND surface IN ('node-page', 'mix-pair'))", (uid or -1,)):
+        shown.setdefault(asked.get(r['item'][3:], (None,))[0], []).append(r['created'])
+    out, old_mastered = {}, 0
+    for n, g in graph.items():
+        mine, reveals = rows.get(n, []), shown.get(n, [])
+        lad = ER.ladder(mine, now, met=bool(g['met'] or g['used'] or n in given), reveals=reveals,
+                        contrast=any(int(q) in contrast for q in of.get(n, ())))
+        old = ev.summarize(n, [r for r in mine if switch is None or r['created'] < switch])
+        old_solid = old['distinct'] >= nx.SOLID_DISTINCT and bool(old['delayed'] or old['transfer']) and old['state'] != '需要巩固'
+        left = sum(1 for q in of.get(n, ()) if q not in done)
+        last = max([r['created'] for r in mine] + reveals, default=None)
+        out[n] = {**ER.state(lad, g['flags'], g['clean'], old_solid, left), 'proof': ER.proof(lad, left, last is None or ER.later_day(last, now))}
+        old_mastered += old_solid
+    of = lambda test: sum(1 for s in out.values() if test(s))
+    return out, {'total': len(out), 'by': {k: of(lambda s: s['key'] == k) for k in ER.STATE}, 'stale': of(lambda s: 'stale' in s['notes']),
+                 **{k: of(lambda s: s[k]) for k in ('mastered', 'watch', 'recheck')}, 'old_mastered': old_mastered or None}
 
 
 # ---------------------------------------------------------------- the starting check
@@ -774,21 +901,26 @@ def placement_score(c, uid, data, now=None):
     gaps = [g for g in graded if not g['correct'] and BANDS.index(g['band']) <= upto]
     known = [g for g in graded if g['correct']]
     if uid:
-        day = _today(now)
+        day, support = _today(now), ER.support_level('placement')
+
+        def keep(g):
+            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', g['correct'],
+                      ev.assisted(c, uid, keys(g['id'])[1], 0, support, now), 'rule', {'via': 'placement'}, now,
+                      **answered(c, uid, g['id'], 'placement', support, now))
         for i, g in enumerate(known):
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', True, 0, 'rule', {'via': 'placement'}, now,
-                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
+            keep(g)
             schedule(c, uid, g['node'], True, now, first=1 + i % 7)  # spread the first re-checks over a week
         for g in gaps:
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', False, 0, 'rule', {'via': 'placement'}, now,
-                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
+            keep(g)
             schedule(c, uid, g['node'], False, now)
         for g in graded:  # a miss above the level is no evidence about its point, but the reply shows its answer too
             if not g['correct'] and g not in gaps:
-                answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now)
+                answered(c, uid, g['id'], 'placement', support, now)
         c.commit()
         ar = __import__('ability_radar')  # the starting check is the radar's grammar assessment
-        ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores})
+        ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores,
+                  # 内测版: how many were asked too, as 阅读 and 听力 keep them: the level range needs both (G1-rules §6.3)
+                  **({'levels': {b: {'right': scores[b], 'of': counts[b]} for b in scores}} if nx.phase1() else {})})
     title = lambda n: meta.get(n, {}).get('title', n)
     return {'done': True, 'level': level, 'scores': [{'band': b, 'right': scores[b], 'of': sum(1 for g in graded if g['band'] == b)} for b in BANDS if b in scores],
             'gaps': [{'id': g['node'], 'title': title(g['node']), 'band': g['band']} for g in gaps],

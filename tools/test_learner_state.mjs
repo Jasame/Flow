@@ -22,7 +22,7 @@ function fixture(storage) {
   vm.runInNewContext([
     part('00-head', 'function localKey', 'function rid('),
     part('00-head', 'function rid(', '// .up:'),  // the request ids api() lets go of once answered
-    part('00-head', 'async function api(', 'const ICON ='),
+    part('00-head', 'function hasId(', 'const ICON ='),
     part('01-audio-offline', 'const OUTBOX =', '// sent when the phone'),
     part('05-data', 'const DATA =', '// ---- preloading'),
     part('81-me', 'function forgetAccountHere', 'function signOutEverywhere'),
@@ -81,7 +81,10 @@ test('coalesced flush waits for the actual send and keeps later items with their
 test('expired entries are not counted, undo and storage failure cannot loop', async () => {
   const e = fixture();
   e.q.push(entry());
-  e.request = async () => { throw { status: 410 }; };
+  e.request = async () => { throw { status: 410, ours: false }; };  // nginx or a proxy says it, not our server: it stays (2026-12-15)
+  assert.equal(await e.q.flush(), 0);
+  assert.equal(e.q.list().length, 1);
+  e.request = async () => { throw { status: 410, ours: true }; };
   assert.equal(await e.q.flush(), 0);
   assert.equal(e.q.list().length, 0);
   e.q.push(entry()); assert.ok(e.q.unpush(entry()));
@@ -91,6 +94,81 @@ test('expired entries are not counted, undo and storage failure cannot loop', as
   e.request = async () => { calls++; return { j: {} }; };
   await e.q.flush();
   assert.equal(calls, 1);
+});
+
+test('a refusal that is not the server\'s own keeps every record, in order, and all go when it is back', async () => {
+  for (const status of [400, 404, 410, 413, 422]) {
+    const e = fixture(), tried = [];
+    for (const id of [1, 2, 3]) e.q.push({ ...entry(), body: { ...entry().body, id } });
+    e.request = async (path, body) => { tried.push(body.id); throw { status, ours: false }; };
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(tried, [1]);  // what comes after does not overtake it
+    assert.equal(e.q.list().length, 3);
+    tried.length = 0; e.request = async (path, body) => { tried.push(body.id); return { j: {} }; };
+    assert.equal(await e.q.flush(), 3);
+    assert.deepEqual(tried, [1, 2, 3]);
+  }
+});
+
+test('「接口不存在」 waits 7 days from the first time it was met, then makes way; being offline never counts', async () => {
+  const e = fixture(), day = 86400000; let now = Date.now(); const real = Date.now;
+  vm.runInNewContext('Date.now = () => clock()', Object.assign(e, { clock: () => now }));
+  try {
+    const first = { ...entry(), body: { ...entry().body, id: 1 } }, second = { ...entry(), body: { ...entry().body, id: 2 } };
+    e.q.push(first); e.q.push(second);
+    e.request = async () => { throw { network: true }; };
+    await e.q.flush(); now += 30 * day;
+    e.request = async (path, body) => { if (body.id === 1) throw { status: 404, ours: true, noRoute: true }; return { j: {} }; };
+    assert.equal(await e.q.flush(), 0);  // met for the first time, a month after it was made
+    assert.equal(e.q.list().length, 2);
+    assert.equal(JSON.stringify(e.q.list()[0].body), JSON.stringify(first.body));  // what is sent has not changed
+    now += 7 * day - 1000;
+    assert.equal(await e.q.flush(), 0);
+    assert.equal(e.q.list().length, 2);
+    now += 2000;
+    assert.equal(await e.q.flush(), 1);
+    assert.equal(e.q.list().length, 0);
+    assert.ok(e.notices.some(x => /失效/.test(x)));
+    // a record so marked is still the one 撤销 takes out
+    e.q.push(first); e.request = async () => { throw { status: 404, ours: true, noRoute: true }; };
+    await e.q.flush();
+    assert.ok(e.q.unpush(first));
+    assert.equal(e.q.list().length, 0);
+  } finally { Date.now = real; }
+});
+
+test('several records for a missing 「接口」 wait the same 7 days, not 7 days each, and the rest goes that day', async () => {
+  const e = fixture(), day = 86400000; let now = Date.now();
+  vm.runInNewContext('Date.now = () => clock()', Object.assign(e, { clock: () => now }));
+  const gone = id => ({ path: '/api/next/relisten', body: { pack: 'p', id } }), sent = [];
+  for (const id of [1, 2, 3]) e.q.push(gone(id));
+  e.q.push(entry());
+  e.request = async (path, body) => { if (path === '/api/next/relisten') throw { status: 404, ours: true, noRoute: true }; sent.push(path); return { j: {} }; };
+  await e.q.flush();
+  now += 5 * day; e.q.push(gone(5)); e.q.push({ ...entry(), body: { ...entry().body, operation_id: 'later' } }); await e.q.flush();
+  assert.equal(e.q.list().length, 6);
+  now += 2 * day + 1000;
+  assert.equal(await e.q.flush(), 1);
+  assert.deepEqual(sent, [entry().path]);
+  // one made on the fifth day has its own 7 days, from that day
+  assert.deepEqual(Array.from(e.q.list(), x => x.body.id === 5 ? 5 : x.body.operation_id), [5, 'later']);
+  now += 5 * day;
+  assert.equal(await e.q.flush(), 1);
+  assert.equal(e.q.list().length, 0);
+});
+
+test('「听完了」: a web page with 404 in answer leaves the record on the device, a refusal of ours takes it away', async () => {
+  for (const [refusal, left] of [[{ status: 404 }, 1], [{ status: 404, ours: true, noRoute: true }, 1], [{ status: 404, ours: true }, 0]]) {
+    const e = fixture();
+    vm.runInNewContext(part('27-walk', 'function walkMerge(', '\n  }\n') + '\n}' + '\nthis.W = { ' + part('27-walk', '    report() {', '    draw(all) {') + ' };', e);
+    Object.assign(e.W, { s: { user: 'me', spans: [[0, 60]], data: { lesson: 'l1' }, heardAt: 1700000000 }, mine: () => 'me', valid: () => true, sent: '' });
+    e.request = async () => { throw refusal; };
+    e.W.report();
+    assert.equal(e.q.list().length, 1);
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(e.q.list().length, left, JSON.stringify(refusal));
+    assert.equal(e.W.sent === '', left === 1);  // what stays may be reported again
+  }
 });
 
 test('only a matching snapshot can migrate an old queue, and review data cannot cross accounts', async () => {
@@ -367,7 +445,7 @@ function todayLine(readHref = '#/m/demo') {
       getElementById: id => [...nodes].find(n => n.id === id) },
     phase1On: () => true, sceneDay: () => 'today', load: () => ({ day: 'today' }),
     zhEn: zh => zh, esc: String, greeting: () => '', todayScene: () => 'desk',
-    sceneOffered: () => false, announceHTML: () => '', updateCardHTML: () => '', trialSurveyHTML: () => '',
+    sceneOffered: () => false, announceHTML: () => '', updateCardHTML: () => '', trialSurveyHTML: () => '', phrasesRow: () => null,
     clearInterval() {}, setInterval(fn) { env.poll = fn; }, refreshHome: async () => {},
   };
   vm.runInNewContext([

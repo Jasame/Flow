@@ -7,7 +7,7 @@
         if (mk) mk.onclick = async () => {
           if (!S.user) return needLogin('登录后可以让 AI 出题。');
           mk.disabled = true; mk.innerHTML = '<span class="spin"></span> 正在出题…';
-          try { await api('/api/next/import/enrich', { id, request_id: rid('ie') }); delete MAT[id]; toast('题目出好了'); route(true); }
+          try { await api('/api/next/import/enrich', { id, request_id: sameRid('ie', id) }); delete MAT[id]; toast('题目出好了'); route(true); }
           catch (e) { toast(e.message); mk.disabled = false; mk.textContent = '✦ 让 AI 出几道理解题'; }
         };
         return;
@@ -113,7 +113,30 @@
         const hit = [...t.querySelectorAll('.sent')].filter(x => { const f = flat(x.textContent); return f && (e.includes(f) || f.includes(e)); });
         hit.forEach(x => x.classList.add('ev'));
         if (hit[0]) hit[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+      // In the column the same sentence is marked in the text on the left, so the quote under the answer takes only the room
+      // the options leave: whole when it fits, else as many whole lines as do, and under two lines none. Not marked on the
+      // left (the sentence was not found there): whole, as on a phone.
+      // Where even that is not enough (large text, a short window) the column moves up to the options that stay.
+      const fitQuote = move => {
+        const col = aside(), box = col && col.querySelector('.q'), res = box && box.querySelector('.chk-res'), ev = res && res.querySelector('.evidence');
+        if (!ev) return;
+        ev.hidden = false; ev.classList.remove('cut'); ev.style.removeProperty('--n');
+        const prompt = box.querySelector('.prompt'), px = (el, k) => parseFloat(getComputedStyle(el)[k]) || 0, whole = ev.offsetHeight;
+        // where the options that stay will be: the others are still folding away, so their places are added up, not read
+        const top = prompt.getBoundingClientRect().bottom - col.getBoundingClientRect().top + col.scrollTop + px(prompt, 'marginBottom');
+        const ends = [...box.querySelectorAll('.chk-o:not(.gone)')].reduce((y, o) => y + 8 + o.firstElementChild.offsetHeight, top);
+        const room = () => col.clientHeight - px(col, 'paddingBottom') - ends - 8 - res.offsetHeight;  // under nought: that much is covered
+        if (room() < 0 && pane.querySelector('.chk-text .sent.ev')) {
+          const lines = Math.floor((room() + whole - 16) / px(ev, 'lineHeight'));
+          if (lines >= 2) { ev.classList.add('cut'); ev.style.setProperty('--n', lines); } else ev.hidden = true;
+        }
+        if (move) col.scrollTop = Math.max(0, Math.min(Math.ceil(-room()), top));
+      };
+      // once now, and once when the page's words are in the interface's language (English is longer: more lines)
+      const fitAnswer = () => { fitQuote(true); requestAnimationFrame(() => { if (pane._chk === token && cur !== 'end') fitQuote(true); }); };
       const token = {}; pane._chk = token;
+      const refit = () => { if (pane._chk !== token || !pane.isConnected) removeEventListener('resize', refit); else if (cur !== 'end') fitQuote(); };
+      addEventListener('resize', refit);
       const relayout = () => {
         const head = view.querySelector('.study-head');
         if (pane._chk !== token || !pane.isConnected || !head || head.dataset.at !== 'check') { if (STUDY_TABLET.removeEventListener) STUDY_TABLET.removeEventListener('change', relayout); else STUDY_TABLET.removeListener(relayout); return; }
@@ -159,6 +182,7 @@
           ${optionOrder(id + ':' + k, q.options.length).map((j, pos) => [q.options[j], j, pos]).map(([o, j, pos]) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[pos]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}
           ${aside() ? '<nav class="chk-nav"></nav>' : ''}<div class="fb card flat chk-res" aria-live="polite">${g ? result(k) : ''}</div></div></div>`;
         onward(); navOn(k);
+        if (aside()) { aside().scrollTop = 0; fitAnswer(); }
         const box = H().querySelector('.q');
         // A tablet rotation or question change must not create a second attempt.
         if (pending.has(k)) {
@@ -183,7 +207,8 @@
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
             // help used on this text before the answer (20-study.js HELP): 查词, AI 讲解, 中文
-            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: version, assisted: help.length > 0, support: help };
+            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: version, assisted: help.length > 0, support: help,
+              at: Date.now() / 1000 };  // when: an answer sent later from the queue belongs to its own day (00-head.js adds when it was sent)
             validateAnswer(k);
             // Keep a second attempt behind the first answer during a reconnect.
             const pendingAnswer = () => OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&
@@ -218,7 +243,7 @@
               else x.parentNode.classList.add('gone'); });
             box.querySelector('.fb').innerHTML = result(k);
             if (aside()) markEvidence(r.evidence);
-            onward(); navOn(k); toQ();
+            onward(); navOn(k); fitAnswer(); toQ();
             const go2 = box.querySelector('#chkGo'); if (go2 && !matchMedia('(pointer:coarse)').matches) go2.focus({ preventScroll: true });
           } catch (e) {
             if (studyOwner !== snapOwner()) return;

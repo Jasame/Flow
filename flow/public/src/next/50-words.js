@@ -234,7 +234,8 @@
         <div class="row center"><button class="btn primary" id="lg">登录 / 注册</button><a class="btn" href="#/vocab/test">先测测词汇量</a></div></div>`;
       document.getElementById('lg').onclick = () => openLogin(); return;
     }
-    q = q || ''; page = page || 1; f = f || '';
+    q = q || ''; page = page || 1;
+    f = Object.prototype.hasOwnProperty.call(WD_ALL, f || '') ? f : '';  // an address typed by hand (#/cards/…): not a filter → 全部
     const owner = snapOwner(), turn = routeTurn, hash = location.hash;
     const active = () => owner === snapOwner() && turn === routeTurn && hash === location.hash;
     const readList = (q, page, f) => api('/api/next/cards?q=' + encodeURIComponent(q) + '&page=' + page + '&f=' + f);
@@ -313,7 +314,7 @@
     // the filter in force is always one of the buttons: a window made narrower (or wider) keeps it, though its own three
     // (or five) do not have it
     const filts = (tab ? WD_FILT : WD_FILT3).slice();
-    if (WD_ALL[f] && !filts.some(x => x[0] === f)) filts.splice(filts.length - (tab ? 1 : 0), 0, [f, WD_ALL[f]]);
+    if (f && !filts.some(x => x[0] === f)) filts.splice(filts.length - (tab ? 1 : 0), 0, [f, WD_ALL[f]]);
     const partC = `      ${none ? '' : `<div class="wp-search"><form class="searchrow" id="sf" role="search"><input type="search" name="q" aria-label="搜索单词、意思或原句" enterkeyhint="search" placeholder="搜单词、意思${TOUCH ? '' : '（按 / 跳到这里）'}" value="${esc(q)}"></form>
         <div class="seg wp-filt${filts.length > 3 && !tab ? ' more' : ''}" role="group" aria-label="筛选">${filts.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
       <div id="listSlot">${listHTML(list, q, page, f, false, tab)}</div>`}`;
@@ -894,7 +895,7 @@
         try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); if (current()) { toast('已放回'); again(); } } catch (e) { if (current()) toast(e.message); b.disabled = false; }
       }; });
       if (c.kind === 'word' && S.user && !(c.examples || []).length) {
-        api('/api/next/vocab/examples', { words: [c.text.toLowerCase()], request_id: rid('ve') }).then(r => {
+        api('/api/next/vocab/examples', { words: [c.text.toLowerCase()], request_id: sameRid('ve', [c.text.toLowerCase()]) }).then(r => {
           if (!current()) return;
           const ex = (r.examples || {})[c.text.toLowerCase()];
           if (ex && ex.length) c.examples = ex;

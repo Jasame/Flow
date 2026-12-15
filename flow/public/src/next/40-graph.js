@@ -104,7 +104,8 @@
       <div class="section stack-s"><div class="section-head"><h2 class="h2">先试一题</h2><span class="tiny muted">有提示，不计入验证</span></div>${choice(pg.guided, 0, 'guided')}</div>` : ''}
       ${n.practice.length ? `<div class="section stack-s" id="practice"><div class="section-head"><h2 class="h2">验证一下</h2><span class="tiny muted">${S.user ? '做对会点亮这个点；做错的会进错题本' : '登录后成绩会记进你的图谱'}</span></div>
         ${pg ? `<p class="small muted">${zhEn(`做题前先问自己：${esc(pg.clue)}`, `Ask yourself first:<br><span data-zh>${esc(pg.clue)}</span>`)}</p>` : ''}<div class="stack">${n.practice.map((q, i) => choice(q, i, 'check')).join('')}</div><div id="pscore" class="small"></div>
-        <button class="btn" id="again" hidden>再来一组（题库 ${n.bank || 10} 题，随机抽 4 题）</button></div>` : ''}
+        <button class="btn" id="again" hidden>${S.user && phase1On() ? '再来一组' : `再来一组（题库 ${n.bank || 10} 题，随机抽 4 题）`}</button>
+        ${S.user && phase1On() ? `<div class="stack-s"><div class="row"><a class="btn" href="#/mix/node/${encodeURIComponent(n.id)}">不看讲解，混着练一轮</a></div><span class="tiny muted">和别的点混在一起出题，答完才说考的是哪个。</span></div>` : ''}</div>` : ''}
       <div class="section stack-s rel"><h2 class="h2">和它相连的点</h2>
         <div class="rel-flow">${n.prereq ? `<div class="rel-step"><span class="tiny muted">先学</span>${nodeChip(n.prereq)}</div><i class="rel-arrow" aria-hidden="true"></i>` : ''}
           <div class="rel-step me"><span class="tiny muted">现在</span><span class="node-chip st st-${n.status}">${esc(n.title)}</span></div>

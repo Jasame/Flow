@@ -20,24 +20,24 @@
     "type": "main",
     "prompt": "What is the writer's main opinion?",
     "options": [
-     "Children should never have their own money",
-     "Parents should pay children for every job",
+     "Children learn more about money when they have to ask their parents for it",
+     "Parents should pay children for simple jobs such as making their beds",
      "A small weekly amount of pocket money helps children learn about money",
-     "Pocket money should be spent on books only"
+     "Pocket money teaches children to expect money without doing anything for it"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "a small amount of pocket money each week is one of the best ways for children to learn about money"
    },
    {
     "type": "inference",
     "prompt": "Why does the writer say the mistake is \"cheaper at eight than at twenty-eight\"?",
     "options": [
-     "Sweets cost less for children",
+     "Sweets and toys cost less than the things that adults want",
      "Learning from small mistakes early costs less than learning later",
-     "Adults never make money mistakes",
-     "Children get more money than adults"
+     "Adults who had pocket money make fewer mistakes",
+     "Children lose less because their parents give the money back"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "it is a much cheaper lesson at eight than at twenty-eight"
    },
    {
@@ -45,11 +45,11 @@
     "prompt": "What does \"budget\" mean in \"match the family's budget\"?",
     "options": [
      "the money a family has to spend",
-     "the size of a family",
-     "a family holiday",
-     "a shopping list"
+     "the number of people in the whole family",
+     "the way that a family likes to live",
+     "the rules that a family has at home"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "it should match the family's budget"
    },
    {

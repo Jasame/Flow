@@ -445,7 +445,7 @@
         const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = no; fr.readAsDataURL(blob); });
         if (page !== RC.page) return;
         const mime = /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm';
-        const out = await api('/api/next/recite/check', { id: r.id, para: k, audio: { mime_type: mime, data }, duration: Math.round(secs * 10) / 10, pauses, request_id: rid('rc') });
+        const out = await api('/api/next/recite/check', { id: r.id, para: k, audio: { mime_type: mime, data }, duration: Math.round(secs * 10) / 10, pauses, request_id: sameRid('rc', [r.id, k, data, secs, pauses]) });
         if (page !== RC.page) return;
         const x = out.result;
         if (x.nothing_heard) { say(esc(x.note || zhEn('没听清你说的，再说一遍试试。', "I didn't catch that. Say it again."))); idle(); return; }
@@ -453,6 +453,11 @@
       } catch (e) {
         if (page !== RC.page) return;
         say(esc(e.message) + (e.code === 'recite_too_long' ? ` <a class="link small" href="#/recite/${r.id}">${zhEn('回到这篇稿子，一段一段背', 'Back to the text: one paragraph at a time')}</a>` : ''));
+        // no answer: the recording is kept for another try, the same request (one use of the day's 20), not said again
+        if (e.network || e.status === 409 || e.status >= 500) {
+          res.querySelector('.card').insertAdjacentHTML('beforeend', `<button class="btn" type="button" id="rcAgain">${zhEn('用刚才的录音再试一次', 'Try again with this recording')}</button>`);
+          res.querySelector('#rcAgain').onclick = () => { if (page === RC.page) send(blob, secs, pauses, page); };
+        }
       }
       idle();
     };

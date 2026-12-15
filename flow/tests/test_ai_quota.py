@@ -13,6 +13,11 @@ ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', '
 PID = 'v5-science-b2-noise-cancelling'
 
 
+def beijing(t):
+    """The day a call at t is counted on: worked out here, not asked of the product, so a wrong day there still fails."""
+    return time.strftime('%Y-%m-%d', time.gmtime(t + 8 * 3600))
+
+
 class QuotaTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -41,6 +46,20 @@ class QuotaTests(unittest.TestCase):
         a = q.today(self.c, uid, midnight - 8 * 3600)  # 16:00 Beijing: the next reset is tonight's 00:00, not tomorrow 08:00
         self.assertEqual(a['reset_at'], midnight)
         self.assertIn('北京时间 00:00', a['reset_text'])
+
+    def test_a_used_up_day_stops_the_next_call_at_any_hour(self):
+        # 00:30 and 07:30 Beijing are still yesterday in UTC: yesterday's count must not stop anyone, today's must
+        midnight = 1797350400  # 2026-12-16 00:00 Beijing
+        for at, day, before in ((midnight - 1800, '2026-12-15', '2026-12-14'), (midnight + 1800, '2026-12-16', '2026-12-15'),
+                                (midnight + 7.5 * 3600, '2026-12-16', '2026-12-15'), (midnight + 8.5 * 3600, '2026-12-16', '2026-12-15')):
+            for who, line, env in ((1, '你今天的 5 次', {}), (2, '本站', {'FLOW_AI_DAILY_LIMIT': '50', 'FLOW_AI_USER_DAILY_LIMIT': '0'})):  # the learner's line, the site's
+                with self.subTest(at=at, who=who), patch('time.time', lambda: at), patch.dict(os.environ, env):
+                    self.c.execute('DELETE FROM ai_usage')
+                    self.c.execute('INSERT INTO ai_usage VALUES(1,?,50)', (before,))
+                    self.assertEqual(cs.reserve_with_day(self.c, who), (None, day)); self.c.commit()
+                    self.c.execute('UPDATE ai_usage SET count=50 WHERE day=?', (day,))
+                    stopped, charged = cs.reserve_with_day(self.c, who); self.c.rollback()
+                    self.assertIsNone(charged); self.assertIn(line, stopped); self.assertIn('北京时间 00:00', stopped)
 
     def test_regulars_look_back_seven_beijing_days(self):
         # at 01:00 Beijing on 12-16 the window is 12-10 to 12-16; by UTC it would still reach back to 12-09
@@ -174,7 +193,7 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual((t['stopped'], t['limit'], t['adjusted']), ('paused', 9, True)); self.assertNotIn('内部原因', json.dumps(t, ensure_ascii=False))
 
     def test_calls_from_before_tasks_were_counted_show_as_other(self):
-        day = time.strftime('%Y-%m-%d', time.gmtime())
+        day = beijing(time.time())
         self.c.execute('INSERT INTO ai_usage VALUES(1,?,4)', (day,)); self.c.commit()
         self.use(1, 1, 'next-essay')
         self.assertEqual([(k['kind'], k['count']) for k in q.today(self.c, 1)['by_kind']], [('next-essay', 1), ('other', 4)])
@@ -253,8 +272,8 @@ class QuotaTests(unittest.TestCase):
     def test_days_in_a_row_near_the_ceiling(self):
         now = time.time()
         for back, n in ((0, 4), (1, 5), (2, 4), (3, 1), (4, 5)):  # today 4 of 5, then 5, 4, a quiet day, 5
-            self.c.execute('INSERT INTO ai_usage VALUES(1,?,?)', (time.strftime('%Y-%m-%d', time.gmtime(now - back * 86400)), n))
-        self.c.execute('INSERT INTO ai_usage VALUES(2,?,1)', (time.strftime('%Y-%m-%d', time.gmtime(now)),))
+            self.c.execute('INSERT INTO ai_usage VALUES(1,?,?)', (beijing(now - back * 86400), n))
+        self.c.execute('INSERT INTO ai_usage VALUES(2,?,1)', (beijing(now),))
         self.c.commit()
         with patch.object(q, '_unit_costs', lambda c: ({}, 0.0)):
             rows = {r['user_id']: r for r in q.report(self.c, now=now)}
@@ -277,7 +296,7 @@ class QuotaTests(unittest.TestCase):
 
     def test_a_persons_counts_go_after_90_days_and_the_days_total_stays(self):  # D2: 「保存多久」
         now = time.time()
-        old, kept = (time.strftime('%Y-%m-%d', time.gmtime(now - d * 86400)) for d in (95, 30))
+        old, kept = (beijing(now - d * 86400) for d in (95, 30))
         self.c.executemany('INSERT INTO ai_usage VALUES(?,?,?)', [(1, old, 4), (2, old, 3), (0, old, 2), (1, kept, 5)])
         self.c.executemany('INSERT INTO ai_usage_kind VALUES(?,?,?,?)', [(1, old, 'chat', 4), (2, old, 'chat', 1), (2, old, 'next-essay', 2), (1, kept, 'chat', 5)])
         q.set(self.c, 1, 'admin@flow', '一直留', limit=8); self.c.commit()
@@ -332,7 +351,7 @@ class QuotaTests(unittest.TestCase):
     def test_read_aloud_characters_go_after_90_days_with_the_account_and_into_the_export(self):  # B6, D2
         import account_data
         now = time.time()
-        old, kept = (time.strftime('%Y-%m-%d', time.gmtime(now - d * 86400)) for d in (95, 30))
+        old, kept = (beijing(now - d * 86400) for d in (95, 30))
         self.c.executemany('INSERT INTO tts_usage(day, who, chars, files) VALUES(?,?,?,?)',
                            [(old, 1, 300, 2), (old, 0, 500, 3), (old, -1, 900, 9), (kept, 1, 120, 1), (kept, 0, 120, 1), (kept, 2, 40, 1)])
         self.c.execute('INSERT INTO tts_import(day, who, chars) VALUES(?,?,?)', (old, 1, 200)); self.c.commit()

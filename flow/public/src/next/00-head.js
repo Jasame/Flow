@@ -119,6 +119,7 @@
     setTimeout(() => toast(m[3] === 'out' ? `今天的 ${m[2]} 次 AI 用完了，北京时间 00:00 重置；学材料、背单词和做题照常能用`
       : `今天的 AI 还剩 ${m[1]} 次，北京时间 00:00 重置`), 800);  // after the answer is on the page
   }
+  const NO_REPLY = () => zhEn('没收到回复，可能已经成功了，先看一下再重试', 'No reply. It may have gone through: check before trying again');
   // One request to the server: an error becomes a message the page can show, and a session that ended asks to sign in
   // again (not for a preload: quiet). Returns the answer parsed (j) and as text (t, for the data layer to share).
   async function request(path, body, quiet, signal) {
@@ -126,7 +127,7 @@
     if (signal) opt.signal = signal;
     if (uiLang() === 'en') opt.headers['X-Flow-Lang'] = 'en';  // the server answers in English too (ui_lang.py)
     // X-Requested-With: our own header (切换账号 needs it signed out too: another site's form cannot send it, account_switch.py)
-    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(body); }
+    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(path === '/api/next/check' ? Object.assign({}, body, { sent: Date.now() / 1000 }) : body); }
     // No answer at all (a weak network that keeps the connection open) must not leave a button waiting for ever (A2
     // 2026-12-15: an import held 60 s, button still disabled, nothing said). Give up after a while and say so, as for a
     // lost connection: 30 s, plus time to send a big body (a screenshot, a recording) at ~200 kbit/s; an AI call (it
@@ -141,24 +142,43 @@
       if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', () => ctl.abort(), { once: true }); }
       opt.signal = ctl.signal;
     }
+    // Something sent without an id and not answered may have been done all the same (the server saves, then answers), and
+    // sent again it may count twice: say so. Not signing in or out, nor a device that knew it was offline.
+    const blind = body !== undefined && !hasId(body) && navigator.onLine !== false && !/^\/api\/(login|logout|auth\/code)$/.test(path);
     const tooLate = () => {
       noteIssue('api', '等不到回复', path.split('?')[0]);
-      const e = new Error(zhEn('网络太慢，等了很久没有回复，请稍后重试', 'The network is too slow: no answer came. Try again later')); e.network = true; e.timeout = true; return e;
+      const e = new Error(blind ? NO_REPLY() : zhEn('网络太慢，等了很久没有回复，请稍后重试', 'The network is too slow: no answer came. Try again later')); e.network = true; e.timeout = true; return e;
     };
     let r;
     const waiting = aiWait(path, body);
-    try { r = await fetch(path, opt); } catch (x) { clearTimeout(timer); waiting(); if (late) throw tooLate(); if (signal && signal.aborted) throw x; noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
-    let t = await r.text().catch(() => null);
+    const cut = () => { noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error(blind ? NO_REPLY() : '网络连接失败，请检查网络'); e.network = true; return e; };
+    const unsure = what => {
+      noteIssue('api', what, path.split('?')[0]);
+      const e = new Error(blind ? NO_REPLY() : hasId(body) ? zhEn('没收到回复，请再试一次，不会重复提交', 'No reply. Try again: it will not be submitted twice') : '网络连接失败，请检查网络');
+      e.network = true; e.unsure = true; return e;
+    };
+    try { r = await fetch(path, opt); } catch (x) { clearTimeout(timer); waiting(); if (late) throw tooLate(); if (signal && signal.aborted) throw x; throw cut(); }
+    let broke = null;
+    const t = await r.text().catch(x => { broke = x || new Error('cut'); return ''; });
     clearTimeout(timer); waiting();
-    if (t === null) { if (late) throw tooLate(); t = ''; }
+    if (broke && late) throw tooLate();
+    if (broke && signal && signal.aborted) throw broke;  // the page itself let it go: no fault of the network
+    let j = null; try { j = t ? JSON.parse(t) : null; } catch (x) { /* not JSON: a page from something in between */ }
+    const ours = !!j && typeof j === 'object';
+    // 200, but the answer broke off half way or is not ours (a sign-in page of the network, 2026-12-15): no answer came.
+    // Taken for an empty one, a text was kept on the phone with nothing in it, a wrong mark was shown, and a record
+    // waiting on the device was dropped as sent. unsure: what was sent may have been saved (the server saves, then answers).
+    if (r.ok && !ours) throw unsure(broke ? '回复没有收全' : '回复不是语流的内容');
+    if (!ours) j = {};
     aiQuotaSeen(r.headers.get('X-Flow-AI-Quota'), r.ok);
-    let j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { /* not JSON: an error page */ }
     if (!r.ok) {
       if (r.status >= 500) noteIssue('api', `服务器返回 ${r.status}`, path.split('?')[0]);  // 4xx are answers (a wrong password …), not faults
       // No message of ours (an nginx page while the server restarts, a gateway timeout, an upload too large): plain words,
       // no status code (UI audit 2026-11-25: 「请求失败（502）」 on every page during a release). The server's own messages stay.
       const plain = r.status === 413 ? '内容太大，传不上去，换小一点的再试' : r.status >= 500 || r.status === 429 ? '服务暂时有点忙，请稍后重试' : '没有成功，请稍后重试';
       const e = new Error(j.error || plain); e.status = r.status; e.field = j.field; e.code = j.code;
+      e.noRoute = r.status === 404 && (j.error === '接口不存在' || j.error === 'Not found');  // the server went back to a version without it
+      e.ours = typeof j.error === 'string';  // the server's own refusal, not a page of nginx or of something in between
       if (j.code === 'check_already_answered') e.firstCorrect = j.first_correct;
       // Signed out on the server (30 days away, a password change, 退出所有设备): say so and offer to sign in again.
       if (r.status === 401 && S.user && !quiet && !/^\/api\/(login|register|auth\/)/.test(path)) {
@@ -199,20 +219,25 @@
   const CAN_STREAM = typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined' && typeof fetch === 'function';
   async function requestStream(path, body, on) { const j = await streamOnce(path, body, on); answered(body); return j; }
   async function streamOnce(path, body, on) {
-    if (!CAN_STREAM) return (await request(path, body)).j;
+    const owner = snapOwner();
+    const whole = async () => {
+      if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));  // never sent again for the next account
+      return (await request(path, body)).j;
+    };
+    if (!CAN_STREAM) return (await requestTwice(path, body, undefined, owner)).j;
     await DATA.ready;
     const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'flow', Accept: 'text/event-stream' };
     if (uiLang() === 'en') headers['X-Flow-Lang'] = 'en';
     if (S.csrf) headers['X-CSRF-Token'] = S.csrf;
     let r;
     try { r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(body) }); }
-    catch (x) { return (await request(path, body)).j; }
+    catch (x) { return whole(); }
     const type = r.headers.get('Content-Type') || '';
     if (!r.ok) {
       // an error comes as it does for request(): the server's own words, else plain ones; a sign-in that ended, a refused
       // guardian or storage consent go the long way (request() has the sheets for them)
       const t = await r.text().catch(() => ''); let j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { /* not JSON */ }
-      if (r.status === 401 || (r.status === 403 && (j.code === 'guardian' || j.code === 'storage')) || j.code === 'ai_day_full') return (await request(path, body)).j;
+      if (r.status === 401 || (r.status === 403 && (j.code === 'guardian' || j.code === 'storage')) || j.code === 'ai_day_full') return whole();
       if (r.status >= 500) noteIssue('api', `服务器返回 ${r.status}`, path.split('?')[0]);
       const e = new Error(j.error || (r.status === 413 ? '内容太大，传不上去，换小一点的再试' : r.status >= 500 || r.status === 429 ? '服务暂时有点忙，请稍后重试' : '没有成功，请稍后重试'));
       e.status = r.status; e.code = j.code; throw e;
@@ -220,7 +245,7 @@
     if (!/text\/event-stream/.test(type) || !r.body) {
       const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (x) { /* not JSON */ }
       if (j && j.result) { dataForget(); return j; }
-      return (await request(path, body)).j;
+      return whole();
     }
     let result = null, failed = null;
     try {
@@ -244,11 +269,32 @@
     } catch (x) { /* broken: below */ }
     if (result) { dataForget(); aiQuotaLeft(result.remaining); return result; }
     if (failed) { const e = new Error(failed.error || '服务暂时有点忙，请稍后重试'); e.status = failed.status; throw e; }
-    return (await request(path, body)).j;
+    return whole();
   }
   // Reading goes through the data layer (05-data.js: shared, kept a short while, preloaded). Sending waits until the
   // server has said who is signed in (the page may first be drawn from the copy kept on the phone), and empties the
   // data layer's memory, since what was sent may change what the pages show.
+  // Sent twice with the same id, the server does it once and answers the second time from what it kept: an AI request
+  // (request_id: run_job), a review or a practice (operation_id), an answer to a reading question (its round).
+  function hasId(body) { return !!body && ['request_id', 'operation_id', 'round_id'].some(k => typeof body[k] === 'string' && !!body[k]); }
+  // Something sent whose answer did not arrive whole goes once more, word for word, when it has an id (A0 2026-12-15: the
+  // AI use is already counted, so without it the learner would have to tap again to see the answer). Not for the next
+  // account, not once the page let it go, and never without an id: it could count twice.
+  async function requestTwice(path, body, signal, owner) {
+    try { return await request(path, body, false, signal); }
+    catch (e) {
+      if (!e.unsure || !hasId(body) || owner !== snapOwner() || (signal && signal.aborted)) throw e;
+      try { return await request(path, body, false, signal); }
+      catch (again) {
+        // Not a new id here: the first one may well have been done, and a new one would be a second use of the AI.
+        if (again.code === 'request_reused') throw new Error(zhEn('没收到回复，可能已经有结果了，请到练习记录里看看', 'No reply. The result may be in your practice history'));
+        // The server away (a release) or a page of a proxy says nothing of the first one, which may be done: still 「no reply」,
+        // so a review waits in the queue with its id and is not made a second time under a new one (Q1 2026-12-15).
+        if (again.status >= 500 || (again.status && !again.ours)) throw e;
+        throw again;
+      }
+    }
+  }
   async function api(path, body, signal) {
     if (body === undefined) return dataGet(path);
     const owner = snapOwner();
@@ -256,7 +302,7 @@
     await DATA.ready;
     if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
     let reply;
-    try { reply = await request(path, body, false, signal); }
+    try { reply = await requestTwice(path, body, signal, owner); }
     catch (e) {
       // A caller may create a fresh body for offline replay. Never attribute a late failure to the next account.
       if (e.network && owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
@@ -266,7 +312,7 @@
       dropRid(body.request_id);
       body = { ...body, request_id: rid(body.request_id.split('-')[0] || 'rq') };
       OUTBOX.owners.set(body, owner);
-      reply = await request(path, body, false, signal);
+      reply = await requestTwice(path, body, signal, owner);
     }
     const { j } = reply;
     answered(body);

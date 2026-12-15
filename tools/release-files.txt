@@ -352,6 +352,8 @@ flow/recite.py
 flow/reference_service.py
 flow/relisten_service.py
 flow/requirements-vertex.txt
+flow/say_grade.py
+flow/say_service.py
 flow/scenarios.py
 flow/search_eval.py
 flow/seed.py
@@ -367,7 +369,9 @@ flow/teacher_service.py
 flow/tests/db_seed.py
 flow/tests/question_flaws_1215.txt
 flow/tests/test_a2_consistency.py
+flow/tests/test_ability_api.py
 flow/tests/test_ability_radar.py
+flow/tests/test_ability_rules.py
 flow/tests/test_access_check.py
 flow/tests/test_account_data.py
 flow/tests/test_account_ids.py
@@ -417,6 +421,7 @@ flow/tests/test_css_vars.py
 flow/tests/test_daily_knowledge.py
 flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
+flow/tests/test_daily_second_try.py
 flow/tests/test_db_seed.py
 flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
@@ -506,6 +511,7 @@ flow/tests/test_request_size.py
 flow/tests/test_review_summary.py
 flow/tests/test_rewrite_minimal.py
 flow/tests/test_say_samples.py
+flow/tests/test_say_service.py
 flow/tests/test_search_route.py
 flow/tests/test_shadow_eval.py
 flow/tests/test_skill_operations.py
@@ -579,6 +585,7 @@ tools/flow-pull.sh
 tools/gen_audio.py
 tools/gen_word_audio.py
 tools/grammar_guess.py
+tools/guess_check.py
 tools/make_icons.py
 tools/narration_pack.py
 tools/release-files.txt

@@ -35,8 +35,8 @@
         "answer": 0,
         "evidence": "parchment gives off a soft bluish glow, while the leftover ink absorbs the light instead of glowing"
       },
-      {"type": "inference", "prompt": "Why does the writer call this work \"a quiet tribute to both scribes\"?", "options": ["Both scribes later became famous", "Both scribes wrote prayer books", "Both scribes used ultraviolet light", "Both the original writer and the one who reused the page helped the text survive"], "answer": 3, "evidence": "the one whose words were sacrificed, and the one whose thrift preserved them, however unintentionally"},
-      {"type": "vocab", "prompt": "What does \"thrift\" mean in \"the one whose thrift preserved them\"?", "options": ["skill at drawing", "careful use of resources to avoid waste", "speed of writing", "religious belief"], "answer": 1, "evidence": "the one whose thrift preserved them"}
+      {"type": "inference", "prompt": "Why does the writer call this work \"a quiet tribute to both scribes\"?", "options": ["Both the writer of the lost text and the one who copied it are named in modern studies", "Both scribes are admired today for the beauty of the books that they decorated by hand", "Both scribes hoped that later readers would be able to see what was hidden on the page", "Both the original writer and the one who reused the page helped the text survive"], "answer": 3, "rev": 2, "evidence": "the one whose words were sacrificed, and the one whose thrift preserved them, however unintentionally"},
+      {"type": "vocab", "prompt": "What does \"thrift\" mean in \"the one whose thrift preserved them\"?", "options": ["skill at making ink that lasted", "careful use of resources to avoid waste", "deep respect for an earlier writer", "wish to keep a secret from other readers"], "answer": 1, "rev": 2, "evidence": "the one whose thrift preserved them"}
     ],
     "dictation_index": 0,
     "vocabulary": [
@@ -161,16 +161,16 @@
         "type": "inference",
         "prompt": "Why does the writer say hydrogen 'can only be as clean as the energy that went into making it'?",
         "options": [
-          "Because burning hydrogen releases carbon dioxide",
-          "Because hydrogen leaks easily from storage tanks",
+          "Because hydrogen gives off carbon dioxide when it is used in a fuel cell",
+          "Because hydrogen becomes dirty when it is kept in old tanks for too long",
           "Because hydrogen has to be produced from other substances using energy",
-          "Because fuel cells need oxygen from the air to work"
+          "Because hydrogen is mostly made in places without clean water"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "someone has to manufacture it, either by using electricity to split water or by extracting it from fossil fuels"
       },
-      {"type": "vocab", "prompt": "What does \"viable\" mean in \"the most viable option available\"?", "options": ["cheapest", "newest", "practical and able to work", "most popular"], "answer": 2, "evidence": "the most viable option available"},
-      {"type": "detail", "prompt": "According to the writer, why is hydrogen difficult to store?", "options": ["It is too heavy to move easily", "It turns into water too quickly", "It explodes at room temperature", "It takes up a lot of space unless it is highly compressed or chilled"], "answer": 3, "evidence": "it takes up a great deal of space unless it is squeezed to very high pressures or chilled until it turns liquid"}
+      {"type": "vocab", "prompt": "What does \"viable\" mean in \"the most viable option available\"?", "options": ["expensive to develop", "new and exciting to investors", "practical and able to work", "popular with the public"], "answer": 2, "rev": 2, "evidence": "the most viable option available"},
+      {"type": "detail", "prompt": "According to the writer, why is hydrogen difficult to store?", "options": ["It is so heavy that ordinary trucks cannot carry enough of it", "It turns back into water when it is kept for more than a few days", "It releases carbon dioxide unless it is squeezed out of other compounds", "It takes up a lot of space unless it is highly compressed or chilled"], "answer": 3, "rev": 2, "evidence": "it takes up a great deal of space unless it is squeezed to very high pressures or chilled until it turns liquid"}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -284,11 +284,11 @@
         "prompt": "What is the main point of the explainer?",
         "options": [
           "Baby-like features reliably trigger a caring response, and designers use this on purpose",
-          "Cute features were invented by modern toy companies",
-          "People who like cute animals are easily fooled by advertising",
-          "The affection people feel for cute objects is not real"
+          "Cute features were invented by modern toy companies, and real animals rarely have them",
+          "People who like cute animals are easily fooled, so adverts for toys should be controlled",
+          "The affection people feel for cute objects is not real, because the objects cannot love them"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "The emotion is entirely authentic; it is simply being evoked by a design rather than by a creature that needs us."
       },
       {
@@ -303,7 +303,7 @@
         "answer": 2,
         "evidence": "tend to have oversized heads, huge eyes and stubby legs"
       },
-      {"type": "inference", "prompt": "What is the writer's attitude to cute designs used to sell products?", "options": ["Cute designs should be banned", "People who like cute toys are being foolish", "The feelings are real, but we should notice when they are being used to sell", "Advertisers do not understand cuteness"], "answer": 2, "evidence": "it may help us notice when a sweet face is being used to conceal a sales pitch"},
+      {"type": "inference", "prompt": "What is the writer's attitude to cute designs used to sell products?", "options": ["The designs are unfair to children, so toys with big eyes should be banned", "The people who like such toys are foolish, because they confuse them with babies", "The feelings are real, but we should notice when they are being used to sell", "The advertisers do not understand cuteness, so their adverts rarely work"], "answer": 2, "rev": 2, "evidence": "it may help us notice when a sweet face is being used to conceal a sales pitch"},
       {"type": "vocab", "prompt": "What does \"menacing\" mean in \"narrow, menacing eyes\"?", "options": ["sleepy", "colourful", "threatening", "friendly"], "answer": 2, "evidence": "narrow, menacing eyes"}
     ],
     "dictation_index": 11,
@@ -429,16 +429,16 @@
         "type": "detail",
         "prompt": "According to the email, why do many shops show a crossed-out 'original' price?",
         "options": [
-          "To prove that the product is authentic",
-          "Because the law requires it during a sale",
-          "To show customers how much prices have risen",
+          "Because it proves that the product was made by a famous company",
+          "Because a small difference in price helps them to sell old stock faster",
+          "Because customers have a right to know how prices have changed",
           "Because a high first number makes the real price seem smaller"
         ],
-        "answer": 3,
+        "answer": 3, "rev": 2,
         "evidence": "which is precisely why sellers like to name it first and why so many shops advertise a crossed-out 'original' price"
       },
-      {"type": "main", "prompt": "What is the main purpose of Ruth's email?", "options": ["To ask Sam to buy a lamp for her", "To complain about a dishonest seller", "To share an example of anchoring and suggest teaching a lesson on it together", "To describe her grandmother's house"], "answer": 2, "evidence": "Would you be up for teaching it with me?"},
-      {"type": "vocab", "prompt": "What does \"inflated\" mean in \"even when we suspect it is inflated\"?", "options": ["written down", "made higher than it should be", "hidden", "reduced"], "answer": 1, "evidence": "An anchor works even when we suspect it is inflated"}
+      {"type": "main", "prompt": "What is the main purpose of Ruth's email?", "options": ["To describe a week by the coast and invite Sam to come along on the next trip", "To warn Sam about a dishonest seller and suggest a better place to buy lamps", "To share an example of anchoring and suggest teaching a lesson on it together", "To apologise for teaching anchoring badly and ask Sam to explain it to her pupils"], "answer": 2, "rev": 2, "evidence": "Would you be up for teaching it with me?"},
+      {"type": "vocab", "prompt": "What does \"inflated\" mean in \"even when we suspect it is inflated\"?", "options": ["based on what the item is worth", "made higher than it should be", "copied from another seller's list", "lower than the usual market price"], "answer": 1, "rev": 2, "evidence": "An anchor works even when we suspect it is inflated"}
     ],
     "dictation_index": 6,
     "vocabulary": [

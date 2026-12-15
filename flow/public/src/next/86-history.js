@@ -40,11 +40,15 @@
       <div class="hist-list">${r.items.map(x => histRow(x)).join('')}${r.total > r.items.length ? `<a class="hist-more" href="#/history">全部 ${r.total} 次 ${HIST_GO}</a>` : ''}</div></details>`;
   }
   // 删除: one record (id) or all of them. The question about the mistakes has no default (D2, the user 2026-11-27).
-  function historyDelete(rec, after) {
+  // marks: 做题记录 (which questions were given and answered) go with 删除全部记录; only: there is nothing else to delete
+  function historyDelete(rec, after, marks, only) {
     const one = !!rec, n = one && rec.fixes ? rec.fixes.kept : 0;
-    openSheet(`<div class="stack hist-del"><h2 class="h2" id="sheetTitle">${one ? `删除${histDate(rec.day)}的这次记录？` : '删除全部练习记录？'}</h2>
-      <p>${one ? '删掉以后，这一次的反馈和你的回答就看不到了，不能恢复；分数会留着，用来算进步。' : '删掉以后，以前每一次的反馈和你的回答就都看不到了，不能恢复；分数会留着，用来算进步。测评和考试的成绩不在这里面。'}</p>
-      ${!one || n ? `<p class="q">${one ? `这次练习留下的 ${n} 条错题也一起删掉吗？` : '这些练习留下的错题也一起删掉吗？'}</p>
+    openSheet(`<div class="stack hist-del"><h2 class="h2" id="sheetTitle">${one ? `删除${histDate(rec.day)}的这次记录？` : only ? '删除做题记录？' : '删除全部练习记录？'}</h2>
+      <p>${one ? '删掉以后，这一次的反馈和你的回答就看不到了，不能恢复；分数会留着，用来算进步。' : only ? '出题、看提示和看答案的时间、每道题第一次的时间，还有听和说每次作答的记录，会删掉，不能恢复。单词、语法和阅读每道题的对错、用没用提示、是不是第一次答会留着，用来算进步。'
+        : '删掉以后，以前每一次的反馈和你的回答就都看不到了，不能恢复；分数会留着，用来算进步。测评和考试的成绩不在这里面。'}</p>
+      ${!one && marks && !only ? '<p>做题记录也会删掉：出题、看提示和看答案的时间、每道题第一次的时间，还有听和说每次作答的记录。单词、语法和阅读每道题的对错、用没用提示、是不是第一次答会留着，用来算进步。</p>' : ''}
+      ${one ? '' : '<p>没说完就离开的对话、没看反馈就走开的回答也会一起删掉。</p>'}
+      ${(!one && !only) || n ? `<p class="q">${one ? `这次练习留下的 ${n} 条错题也一起删掉吗？` : '这些练习留下的错题也一起删掉吗？'}</p>
         <div class="hist-two"><button class="btn" type="button" data-m="1">一起删</button><button class="btn" type="button" data-m="0">${one ? '只删这条记录' : '只删记录'}</button></div>`
         : '<button class="btn block" type="button" data-m="0">删除</button>'}
       <button class="btn ghost block" type="button" data-close>先不删</button><p class="tiny" id="histDelErr" role="alert"></p></div>`, card => {
@@ -52,7 +56,7 @@
         card.querySelectorAll('button').forEach(x => { x.disabled = true; });
         try {
           await api(one ? '/api/next/history/delete' : '/api/next/history/delete-all', one ? { id: rec.id, mistakes: b.dataset.m === '1' } : { mistakes: b.dataset.m === '1' });
-          closeSheet(); toast(one ? '这次记录已删除' : '练习记录已全部删除'); after();
+          closeSheet(); toast(one ? '这次记录已删除' : only ? '做题记录已删除' : '练习记录已全部删除'); after();
         } catch (e) { card.querySelectorAll('button').forEach(x => { x.disabled = false; }); card.querySelector('#histDelErr').textContent = e.message; }
       });
     });
@@ -288,7 +292,7 @@
             const reply = await orderedRedo(owner, { id, i: it.i, how: 'say' }, pending => {
               if (!here() || blob !== recording) return null;
               if (pending()) throw new Error(zhEn('这句的重练记录尚未同步。请联网后再试。', 'Your practice result needs to sync first. Reconnect and try again.'));
-              return api('/api/next/history/resay', { id, i: it.i, audio, request_id: rid('rs') });
+              return api('/api/next/history/resay', { id, i: it.i, audio, request_id: sameRid('rs', [id, it.i, audio]) });
             });
             if (!reply || !here() || blob !== recording || !redoCurrent(owner)) return;
             const x = reply.result;
@@ -316,10 +320,10 @@
   }
   // #/history: every record, newest first, a day a block; the kinds across the top
   async function historyView() {
-    let type = historyView.type || '', items = [], more = false, total = 0, heard = false;
+    let type = historyView.type || '', items = [], more = false, total = 0, marks = false, heard = false;
     const load = async before => {
       const r = await api('/api/next/history?limit=20' + (type ? '&type=' + type : '') + (before ? '&before=' + before : ''));
-      items = before ? items.concat(r.items) : r.items; more = !!r.more; total = r.total || 0; heard = !!r.heard;
+      items = before ? items.concat(r.items) : r.items; more = !!r.more; total = r.total || 0; marks = !!r.marks; heard = !!r.heard;
     };
     const list = () => items.length ? histGroups(items)
       : `<div class="empty"><p>${type ? '这一类还没有记录。' : '还没有记录。口语情景、复述、作文、翻译这些练完以后，AI 的反馈会留在这里，以后还能再看。'}</p></div>`;
@@ -329,7 +333,8 @@
         <div class="hist-chips" role="radiogroup" aria-label="按类型看">${HIST_TYPES.map(([id, l]) => `<button class="hist-chip" type="button" role="radio" aria-checked="${id === type}" data-type="${id}">${l}</button>`).join('')}</div>
         <div id="histList">${list()}</div>
         ${more ? `<button class="hist-more" id="histMore" type="button">更早的 ${HIST_DOWN}</button>` : ''}
-        ${total ? `<p class="hist-foot">${HIST_KEEP}只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>` : ''}
+        ${total ? `<p class="hist-foot">${HIST_KEEP}只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>`
+          : marks && !type ? '<p class="hist-foot">做题记录记的是哪道题或哪个词、时间、看没看提示和答案，只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>' : ''}
         ${heard ? '<p class="hist-foot"><button class="hist-link" id="histHeard" type="button" data-tap="history-clear-heard">清空随身听记录</button></p>' : ''}`;
       view.querySelectorAll('.hist-chip').forEach(b => b.onclick = async () => { type = historyView.type = b.dataset.type; try { await load(); } catch (e) { toast(e.message); return; } draw(); });
       const m = document.getElementById('histMore');
@@ -337,7 +342,7 @@
       const clear = document.getElementById('histHeard');
       if (clear) clear.onclick = () => heardClear(async () => { try { await load(); } catch (e) { /* the page as it is */ } draw(); });
       const all = document.getElementById('histAll');
-      if (all) all.onclick = () => historyDelete(null, async () => { try { await load(); } catch (e) { /* the page as it is */ } draw(); });
+      if (all) all.onclick = () => historyDelete(null, async () => { try { await load(); } catch (e) { /* the page as it is */ } draw(); }, marks, !total);
     };
     await load(); draw();
   }
@@ -415,6 +420,7 @@
       view.innerHTML = `${head}${iw ? iwResult(x) : writeResult(x)}<div class="redo-host" id="histRedo"></div>
         ${x.task ? blk(x.type === 'zh2en' ? '中文原句' : iw ? '题目' : '题目或要求', '', `<p class="hist-p wr-text"${iw ? ' lang="en"' : ' data-zh'}>${esc(x.task)}</p>`) : ''}
         ${x.text ? `<details class="hist-fold"><summary><span>你写的</span><span class="r">原文</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p wr-text" lang="en">${esc(x.text)}</p></div></details>` : ''}${foot}${iw ? IELTS_TM : ''}`;
+      view.querySelectorAll('[data-ex-block]').forEach(b => { b.dataset.exTop = '1'; });  // 「看中文」 above the marking (31-ex-zh.js)
       view.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
       writeTap(view);
       if (x.text && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, x.text);  // 改完再写一遍
@@ -445,9 +451,10 @@
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
       ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}`;
-    // English explanations get 「看中文」 (31-ex-zh.js): the feedback is one block, its button above 再练一次
+    // English explanations get 「看中文」 (31-ex-zh.js): the feedback is one block, its button above it
     view.innerHTML = `${head}${body.includes('<span data-ex>') ? `<div data-ex-block>${body}</div>` : body}
       ${foot}`;
+    view.querySelectorAll('[data-ex-block]').forEach(b => { b.dataset.exTop = '1'; });
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }

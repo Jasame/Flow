@@ -323,6 +323,7 @@
     ['recognising', 'recognizing'], ['analyse', 'analyze'], ['analysed', 'analyzed'],
     ['analysing', 'analyzing'], ['jewellery', 'jewelry'], ['pyjamas', 'pajamas'],
     ['cosy', 'cozy'], ['catalogue', 'catalog'], ['catalogues', 'catalogs'],
+    ['realise', 'realize'], ['realises', 'realizes'], ['realised', 'realized'], ['realising', 'realizing'], ['realisation', 'realization'],
   ];
   const spellingKeys = new Map(SPELLING_PAIRS);
   const spellingAlternates = new Map(SPELLING_PAIRS);
@@ -364,7 +365,7 @@
     // the file each word will play (CLIP.wordSrc: its own small clip on an iPhone or iPad, its sprite elsewhere)
     prefetchAudio(first.items.flatMap(x => [CLIP.wordSrc(x), ...(x.examples || []).filter(e => e.audio).map(e => `/audio/${S.voice}/${encodeURIComponent(e.pack)}.json?v=${e.audio}`)]));
     const lacking = first.items.filter(x => x.kind === 'word' && !(x.examples || []).length).map(x => x.text.toLowerCase()).slice(0, 8);
-    if (lacking.length && !offline) api('/api/next/vocab/examples', { words: lacking, request_id: rid('ve') }).then(r => {
+    if (lacking.length && !offline) api('/api/next/vocab/examples', { words: lacking, request_id: sameRid('ve', lacking) }).then(r => {
       Object.entries(r.examples || {}).forEach(([w, ex]) => items.forEach(x => { if (x.text.toLowerCase() === w && !(x.examples || []).length) x.examples = ex; }));
     }).catch(() => {});
     const items = first.items.slice(), seen = new Set(items.map(x => x.id));
@@ -566,7 +567,7 @@
         const mic = document.getElementById('sndMic'), out = document.getElementById('sndOut');
         mic.onclick = () => MIC.toggle(mic, 4, async blob => {
           out.innerHTML = '<span class="spin"></span>';
-          try { const x = (await api('/api/next/say', { text: c.text, audio: await MIC.payload(blob), request_id: rid('sy') })).result; out.innerHTML = aiTag() + ' ' + (x.ok ? '<span class="ok-mark">✓ 这次读准了</span>' : `<span class="bad-mark">AI 听成了「${esc(x.heard || '?')}」</span><div class="tiny muted">${esc(x.tip || x.note || '')}</div>`) + (x.tentative ? '<div class="tiny muted">AI 的判断只作参考，不会进错题本</div>' : ''); }
+          try { const audio = await MIC.payload(blob), x = (await api('/api/next/say', { text: c.text, audio, request_id: sameRid('sy', [c.text, audio]) })).result; out.innerHTML = aiTag() + ' ' + (x.ok ? '<span class="ok-mark">✓ 这次读准了</span>' : `<span class="bad-mark">AI 听成了「${esc(x.heard || '?')}」</span><div class="tiny muted">${esc(x.tip || x.note || '')}</div>`) + (x.tentative ? '<div class="tiny muted">AI 的判断只作参考，不会进错题本</div>' : ''); }
           catch (e) { out.textContent = e.message; }
         });
         view.querySelectorAll('[data-self]').forEach(b => b.onclick = () => rate(b.dataset.self, Date.now() - t0));
@@ -900,6 +901,7 @@
         toast(pending ? zhEn('已在本机撤销，联网后同步', 'Undone here. Will sync when online.') : '已撤销，再答一次这一张'); haptic('tap'); ask();
       } catch (e) {
         toast(e.message);
+        if (e.network) return;  // no answer came: 撤销 stays, to try again
         if (!(u.known && undo === u)) { undo = null; const b = document.getElementById('undo'); if (b) b.remove(); }  // 太简单 not taken back: try again
       }
       finally { busy = false; }

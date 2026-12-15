@@ -47,10 +47,11 @@
     speakTablet(view, before0);  // a tablet: the whole screen, tasks and 用得上的说法 in a right column, the record key large (46-speak-tablet.js)
     view.querySelectorAll('[data-say]').forEach(b => b.onclick = () => TTS.say(b.dataset.say));
     const chat = view.querySelector('#chat');
+    const paused = () => !!chat.paused && chat.paused();  // on a tablet: reading back, or a hand on the page (46-speak-tablet.js)
     const bubble = (role, text, extra) => {
       chat.insertAdjacentHTML('beforeend', `<div class="msg ${role}"><div class="b" translate="no">${esc(text)}</div>${extra || ''}</div>`);
       const m = chat.lastElementChild; tapEach(m, '.b', role === 'me'); tapEach(m, '.fix', true);
-      m.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
+      if (!paused()) m.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
       return m;
     };
     // a line already on the page said again as the stream or the result has it (口语提速): the words tappable again
@@ -58,7 +59,7 @@
     // 8 lines a round (output_service.DIALOG_LINES): then only 结束并看反馈, which the server takes whatever the length
     const FULL = 8, full = () => mine() >= FULL;
     const busy = on => { ['#dlgSend', '#dlgEnd', '#dlgMic', '#dlgText'].forEach(s => { const b = view.querySelector(s); if (b) b.disabled = (on && s !== '#dlgText') || (s !== '#dlgEnd' && full()); }); };  // the box only when the round is full
-    const showInput = () => { const box = view.querySelector('#dlgIn'); if (box && !box.hidden) box.scrollIntoView({ block: 'end', behavior: REDUCED ? 'auto' : 'smooth' }); };
+    const showInput = () => { const box = view.querySelector('#dlgIn'); if (box && !box.hidden && !paused()) box.scrollIntoView({ block: 'end', behavior: REDUCED ? 'auto' : 'smooth' }); };
     const mine = () => hist.filter(h => h.role === 'me').length;
     let lastRid = '';  // the request id of the latest turn: the end's is the record's (改完再说一遍, 86-history.js)
     // on: the page takes the answer as it comes (口语提速, requestStream: heard / sentence / audio events, then the result); where the
@@ -117,7 +118,7 @@
       el.className = 'dlg-wait small muted'; el.setAttribute('role', 'status');
       el.innerHTML = `<span class="spin" aria-hidden="true"></span><span>${spoken ? '正在听你说的…' : '对方正在回…'}</span> <span class="secs" aria-hidden="true">0 秒</span>`;
       const secs = el.querySelector('.secs'), timer = setInterval(() => { secs.textContent = Math.floor((Date.now() - t0) / 1000) + ' 秒'; }, 1000);
-      chat.append(el); el.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
+      chat.append(el); if (!paused()) el.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
       return {
         el,
         done() { clearInterval(timer); el.remove(); },

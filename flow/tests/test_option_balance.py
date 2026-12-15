@@ -81,13 +81,43 @@ class PagesTests(unittest.TestCase):
 
 
 class LengthTests(unittest.TestCase):
-    # how many answers are 30%+ longer than every other option (12-15 baseline); lower these as batches land
-    LONG_NOW = {'v5': 569, 'graded': 36, 'revised': 39}
+    # how many answers are 30%+ longer than every other option (569 v5 on 12-15, less batch 1's 50, batch 2's 104, batch 3's 106, batch 4's 105, batch 5's 104 and batch 6's 100: none left); lower these as batches land
+    LONG_NOW = {'v5': 0, 'graded': 36, 'revised': 39}
 
     def test_long_answers_only_go_down(self):
         got = collections.Counter(g for g, _, _, q in questions() if long_answer(q))
         for g, most in self.LONG_NOW.items():
             self.assertLessEqual(got[g], most, g)
+
+
+class GuesserTests(unittest.TestCase):
+    """G1 12-15: a guesser who only takes the longest, the shortest or a middle-length option does no better than chance (plus 1.96
+    standard errors) on the rewritten questions (tools/guess_check.py; the whole bank is over until the batches land)."""
+    def setUp(self):
+        sys.path.insert(0, str(ROOT.parent / 'tools'))
+        import guess_check
+        self.g = guess_check
+
+    def test_rewritten_questions_cannot_be_guessed_by_length(self):
+        rows = [r for r in self.g.bank() if r[2].get('rev', 1) > 1]
+        self.assertGreaterEqual(len(rows), 569)
+        for kind, part in {'all': rows, **self.g.by_type(rows)}.items():  # each type too: main-idea answers must not all be the longest
+            if kind != 'all' and len(part) < self.g.MIN_TYPE:
+                continue
+            got = self.g.report(part)
+            for guesser in ('longest', 'shortest', 'middle'):
+                rate, limit = got[guesser]
+                self.assertLessEqual(rate, limit, (kind, guesser))
+
+    def test_the_guessers(self):
+        q = {'options': ['aa', 'bbbb', 'cccc', 'd'], 'answer': 1}
+        self.assertEqual(self.g.hits(q, 'the bbbb')['longest'], 0.5)  # two equally long: half a hit
+        self.assertEqual(self.g.hits(q, 'the bbbb')['shortest'], 0)
+        self.assertEqual(self.g.hits(q, 'the bbbb')['overlap'], 1)
+        self.assertEqual(self.g.hits(q, '')['middle'], 0)
+        self.assertEqual(self.g.hits({**q, 'answer': 0}, '')['middle'], 1)
+        self.assertEqual(self.g.hits({'options': ['a', 'b', 'c', 'd'], 'answer': 0}, '')['middle'], 0.25)  # all equal: at random
+        self.assertGreater(*self.g.report([('p', 0, {'options': ['a', 'b', 'c', 'dddd'], 'answer': 3}, '')] * 50)['longest'])
 
 
 if __name__ == '__main__':

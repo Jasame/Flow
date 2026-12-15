@@ -36,12 +36,21 @@ class OfflineTabs(unittest.TestCase):
             p.add_script_tag(content=SCRIPT)
         self.a.evaluate('snapHome()')
 
+    def sees(self, page, expr):
+        # Two pages are two renderers over one localStorage: a write reaches the other page a moment later, and
+        # CI runs it later than the Mac. Wait for the setup (and for the result) to arrive; the assertions that
+        # something did NOT change stay unconditional.
+        page.wait_for_function(expr, timeout=2500)
+
     def newer(self, switch=False):
         if switch:
             self.b.evaluate("OFF.clear();save(SNAP,null);S.user.id=8;snapHome()")
         self.assertTrue(self.b.evaluate("OFF.put('r',pack('v2','r'))"))
         self.assertTrue(self.b.evaluate("begin();release(pack('v2'));result"))
-        return self.b.evaluate("[localStorage['flow-offline'],localStorage['flow-snap']]")
+        before = self.b.evaluate("[localStorage['flow-offline'],localStorage['flow-snap']]")
+        self.a.wait_for_function("b => localStorage['flow-offline'] === b[0] && localStorage['flow-snap'] === b[1]",
+                                 arg=before, timeout=2500)  # page A acts on what B just wrote
+        return before
 
     def unchanged(self, before):
         self.assertEqual(self.b.evaluate("[localStorage['flow-offline'],localStorage['flow-snap']]"), before)
@@ -62,6 +71,7 @@ class OfflineTabs(unittest.TestCase):
         self.b.evaluate("void study('p');refresh({...pack('v2'),answers:undefined})")
         before = self.b.evaluate("localStorage['flow-snap']")
         self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('p')).check_version"), 'v2')
+        self.sees(self.a, "snapMaterialGet(materialPath('p'))?.check_version === 'v2'")
         self.a.evaluate("refresh({...pack('v1'),answers:undefined})")
         self.assertEqual(self.b.evaluate("localStorage['flow-snap']"), before)
 
@@ -70,6 +80,7 @@ class OfflineTabs(unittest.TestCase):
                                section('01-audio-offline','  async function preloadMaterial','  /* ---------- unlocking'))
         self.a.evaluate("void preloadMaterial('p')")
         self.b.evaluate("snapMaterial(materialPath('p'),pack('v2'))")
+        self.sees(self.a, "snapMaterialGet(materialPath('p'))?.check_version === 'v2'")
         self.a.evaluate("refresh(pack('v1'))")
         self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('p')).check_version"), 'v2')
         self.assertFalse(self.a.evaluate("!!MAT.p"))
@@ -77,7 +88,9 @@ class OfflineTabs(unittest.TestCase):
     def test_recent_merge_unrelated(self):
         self.a.evaluate("void study('p')")
         self.b.evaluate("snapMaterial(materialPath('r'),pack('v2','r'))")
+        self.sees(self.a, "snapMaterialGet(materialPath('r'))?.check_version === 'v2'")
         self.a.evaluate("refresh(pack('v1'))")
+        self.sees(self.b, "snapMaterialGet(materialPath('p'))?.check_version === 'v1'")
         self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('p')).check_version"), 'v1')
         self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('r')).check_version"), 'v2')
 
@@ -86,7 +99,7 @@ class OfflineTabs(unittest.TestCase):
         rewrite = section('22-study-read', "      const mk = pane.querySelector('#mkVar')", '      reader.onclick =')
         self.a.evaluate("""() => {
           document.body.innerHTML='<button id="mkVar">rewrite</button><button data-ver="o" aria-selected="true">original</button>';
-          const pane=document.body,id='p',st={},rid=()=>'test',stopAlong=()=>{},read=()=>{};
+          const pane=document.body,id='p',st={},sameRid=()=>'test',stopAlong=()=>{},read=()=>{};
           let m=MAT.p={...pack('v1'),answers:undefined,user_level:'A2'};
         """ + toggle + rewrite + "}")
 
@@ -95,6 +108,7 @@ class OfflineTabs(unittest.TestCase):
         self.a.click('#mkVar')
         self.assertTrue(self.b.evaluate("begin();release(pack('v1'));result"))
         before = self.b.evaluate("localStorage['flow-offline']")
+        self.sees(self.a, "OFF.get('p')?.check_version === 'v1'")
         self.a.evaluate("refresh({sentences:['rewrite'],cached:true})")
         self.assertEqual(self.a.evaluate("MAT.p.sentences"), ['rewrite'])
         self.assertEqual(self.b.evaluate("localStorage['flow-offline']"), before)
@@ -104,20 +118,27 @@ class OfflineTabs(unittest.TestCase):
         self.mount_reader()
         self.assertTrue(self.b.evaluate("begin();release(pack('v1'));result"))
         self.b.evaluate("OFF.put('p',{...OFF.get('p'),title:'keep'})")
+        self.sees(self.a, "OFF.get('p')?.title === 'keep'")  # page A rewrites what B saved, so A must have it
         self.a.click('#mkVar')
         self.a.evaluate("refresh({sentences:['rewrite'],cached:true})")
+        # no waiting here: the page that rewrote sees its own write at once, or the product did not save it
+        self.assertEqual(self.a.evaluate("OFF.get('p').sentences"), ['rewrite'])
+        self.sees(self.b, "OFF.get('p')?.sentences?.[0] === 'rewrite'")
         saved = self.b.evaluate("OFF.get('p')")
         self.assertEqual(saved['title'], 'keep')
         self.assertEqual(saved['answers'], [{'answer':0}])
         self.assertEqual(saved['sentences'], ['rewrite'])
         self.b.evaluate("OFF.put('p',{...OFF.get('p'),title:'updated'})")
+        self.sees(self.a, "OFF.get('p')?.title === 'updated'")
         self.a.click('[data-ver]')
+        self.sees(self.b, "OFF.get('p')?._showOriginal === true")
         self.assertEqual(self.b.evaluate("OFF.get('p')"), dict(saved,title='updated',_showOriginal=True))
 
     def test_rewrite_rejects_different_options(self):
         self.mount_reader()
         self.b.evaluate("const other=pack('v1'); other.questions[0].options.reverse(); OFF.put('p',other)")
         before = self.b.evaluate("localStorage['flow-offline']")
+        self.sees(self.a, "OFF.get('p')?.questions?.[0]?.options?.[0] === 'B'")
         self.a.click('#mkVar')
         self.a.evaluate("refresh({sentences:['rewrite'],cached:true})")
         self.a.click('[data-ver]')
@@ -258,6 +279,7 @@ class OfflineTabs(unittest.TestCase):
         self.a.evaluate("OFF.put('p',pack('v0'));study('p')")
         self.a.evaluate("refresh({...pack('v2'),answers:undefined})")
         self.a.evaluate("release(pack('v2'))")
+        self.sees(self.b, "OFF.get('p')?.check_version === 'v2'")
         self.assertEqual(self.b.evaluate("OFF.get('p').check_version"), 'v2')
         self.assertEqual(self.b.evaluate("OFF.get('p').answers[0].answer"), 1)
 

@@ -979,7 +979,7 @@
       else if (name === 'teacher') { setNav(''); await teacherSignup(decodeURIComponent(a || '')); }
       else if (name === 'teach' || (name === '' && S.user && S.user.teacher)) { setNav('today'); await teachHome(); }
       // Only the personalised home needs the level questions first; everything else works for a new guest too.
-      else if (!hasProfile() && !['lookup', 'walk', 'follow', 'me', 'vocab', 'sounds', 'library', 'graph', 'm', 'cards', 'import', 'report', 'review', 'placement', 'exam', 'series', 'mix', 'easy', 'words', 'speak', 'write', 'growth', 'radar', 'practice', 'ielts', 'guide', 'feedback', 'weekly-off', 'invite', 'class', 'updates', 'history'].includes(name)) { location.replace('#/welcome'); return; }
+      else if (!hasProfile() && !(phase1On() && (name === 'say' || name === 'phrases')) && !['lookup', 'walk', 'follow', 'me', 'vocab', 'sounds', 'library', 'graph', 'm', 'cards', 'import', 'report', 'review', 'placement', 'exam', 'series', 'mix', 'easy', 'words', 'speak', 'write', 'growth', 'radar', 'practice', 'ielts', 'guide', 'feedback', 'weekly-off', 'invite', 'class', 'updates', 'history'].includes(name)) { location.replace('#/welcome'); return; }
       else if (name === 'placement') { setNav('practice'); await placementView(); }
       else if (name === 'exam') { setNav('practice'); await (b ? examTypeView(a, decodeURIComponent(b)) : examView(a)); }
       else if (name === 'series') { setNav('today'); await seriesView(decodeURIComponent(a || '')); }
@@ -992,7 +992,7 @@
       else if (name === 'radar') { setNav('radar'); await (a === 'goals' ? radarGoals() : a === 'test' && (b === 'reading' || b === 'listening') ? assessComprehension(b) : a === 'test' && (b === 'speaking' || b === 'writing') ? assessJudged(b) : a === 'test' ? radarTests() : radarView()); }
       else if (name === 'growth') { setNav('me'); await growthView(a ? decodeURIComponent(a) : ''); }
       else if (name === 'two') { setNav('today'); await twoView(decodeURIComponent(a || '')); }  // 听两句、答一句 (26-two-lines.js)
-      else if (name === 'mix') { setNav('practice'); await mixView(a === 'pair' || a === 'topic' || a === 'exam' || a === 'more' ? a : 'due', b ? decodeURIComponent(b) : ''); }
+      else if (name === 'mix') { setNav('practice'); await mixView(['pair', 'topic', 'exam', 'more', 'node', 'firm', 'recheck'].indexOf(a) >= 0 ? a : 'due', b ? decodeURIComponent(b) : ''); }
       else if ((name === 'm' && a) || name === 'walk') {
         const walk = name === 'walk';
         setNav(walk ? 'practice' : 'today');
@@ -1032,6 +1032,9 @@
       else if (name === 'graph') { setNav('practice'); await (a ? nodeView(decodeURIComponent(a)) : graphView()); }
       // 查词 (51-lookup.js): #/lookup/<词> (a phone's 分享 brings a passage here too; the page picks the words out of it)
       else if (name === 'lookup') { setNav('cards'); let w = ''; try { w = parts().slice(1).map(x => decodeURIComponent(x)).join('/'); } catch (e) { w = ''; } await lookupView(w); }
+      // 这句话用英语怎么说 (55-say.js; the 内测版 only): the line for a meaning; the learner's own lines and today's questions on them
+      else if (name === 'say' && phase1On()) { setNav('cards'); await sayView(decodeURIComponent(a || ''), b || ''); }
+      else if (name === 'phrases' && phase1On()) { setNav('cards'); await (a === 'go' ? phrasesRound() : phrasesView()); }
       else if (name === 'cards' && a === 'mistake') { setNav('practice'); await mistakeView(); }  // 错题本: 练习 → 复习
       // #/cards/find/<词>: the words list with that word searched (the iPhone's system search opens a word this way, 语流 C1)
       // (a 「/」 left unencoded, as in borrow / lend, is still part of the word)

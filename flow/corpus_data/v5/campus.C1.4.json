@@ -56,12 +56,12 @@
     "type": "detail",
     "prompt": "What does the writer propose instead?",
     "options": [
-     "Letting students choose which exams count",
-     "Grading each class against the previous year",
+     "Guaranteeing each student a higher grade when the whole group improves, however hard the exam is",
+     "Letting teachers raise the marks of anyone who can show that they helped other students to learn",
      "Setting clear standards in advance and adjusting them only when an exam has plainly gone wrong",
-     "Removing written exams from university courses"
+     "Keeping the curve but using it just for very large classes with several teachers"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "A fairer approach would set clear standards in advance"
    }
   ],

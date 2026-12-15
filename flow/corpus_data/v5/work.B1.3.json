@@ -31,24 +31,24 @@
     "type": "inference",
     "prompt": "Why does the writer suggest writing down how long each task will take?",
     "options": [
-     "Managers want to know",
+     "Managers want to know how long the work will take before they agree to it",
      "People usually think tasks will take less time than they really do",
-     "It makes the list look longer",
-     "It is a company rule"
+     "A list with times next to each task looks longer and more serious",
+     "A company can pay its workers fairly if it knows their hours"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "because most of us are too hopeful about time"
    },
    {
     "type": "vocab",
     "prompt": "What does \"guilty\" mean in \"without feeling guilty\"?",
     "options": [
-     "tired",
-     "excited",
+     "tired, as if you have worked until midnight",
+     "excited, as if something good will happen soon",
      "bad, as if you have done something wrong",
-     "bored"
+     "bored, as if you have nothing useful to do"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "without feeling guilty"
    },
    {
@@ -174,12 +174,12 @@
     "type": "main",
     "prompt": "What is the writer's opinion?",
     "options": [
-     "Headphones should be banned in offices",
+     "Headphones should be banned in offices, because they stop people from talking",
      "Headphones at work are usually reasonable if they are used sensibly",
-     "Only managers should wear headphones",
-     "Open offices should be closed"
+     "Headphones are useful for managers, but other workers should do without them",
+     "Open offices should be closed, because they are too noisy"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "I think headphones are often a reasonable choice"
    },
    {
@@ -199,23 +199,23 @@
     "prompt": "What does \"a wall\" mean in \"headphones should not become a wall\"?",
     "options": [
      "something that keeps people away",
-     "a place to hang pictures",
-     "a kind of music",
-     "a quiet room"
+     "a place to hang pictures and notes",
+     "a present that workers expect",
+     "a subject for jokes in the office"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "headphones should not become a wall"
    },
    {
     "type": "detail",
     "prompt": "Which rule does the writer suggest?",
     "options": [
-     "Wear headphones only after lunch",
-     "Never play music at work",
+     "Wear headphones in the first hour of the day and keep the rest of it free for conversation",
+     "Keep one ear free so that you can hear the phone or a colleague who needs help",
      "Take headphones off in the first hour of the day or when a colleague stands by your desk",
-     "Use only one ear"
+     "Take headphones off in the afternoon so that the team can talk about the day's work"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "take their headphones off during the first hour of the day"
    }
   ],
@@ -329,12 +329,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How to write a job advert",
+     "How to write a job advert that attracts the right people",
      "How to read a job advert carefully to understand the job",
-     "Why companies hide the salary",
-     "How to answer interview questions"
+     "Why companies often hide the salary in their job adverts",
+     "How to prepare for the questions in a job interview"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "it often tells you more than it seems to"
    },
    {
@@ -342,23 +342,23 @@
     "prompt": "Why does the writer compare 'support' and 'lead'?",
     "options": [
      "To show that the verbs tell you how much responsibility the role has",
-     "To teach new grammar",
-     "To show that adverts use too many verbs",
-     "To suggest that leading is easier"
+     "To explain which words you should use when you describe yourself in a letter",
+     "To show that companies use different words for the same kind of job",
+     "To suggest that jobs with the word 'lead' usually mean long hours"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "A role that asks you to 'support' and 'assist' is different from one that asks you to 'lead' and 'manage'."
    },
    {
     "type": "vocab",
     "prompt": "What does \"desirable\" mean in \"'essential' and 'desirable'\"?",
     "options": [
-     "necessary for everyone",
+     "necessary but hard to learn",
      "nice to have but not necessary",
-     "very difficult",
-     "not allowed"
+     "easy to learn while you work",
+     "important for some other jobs"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "desirable ones are a bonus"
    },
    {

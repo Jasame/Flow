@@ -36,7 +36,7 @@
         "evidence": "She didn't know the code, and nobody answered the bell."
       },
       {"type": "inference", "prompt": "Why does Omar say \"everyone gets stuck out here on day one\"?", "options": ["To say the office is closed", "To make Lina feel less silly", "To ask Lina for the code", "To complain about the door"], "answer": 1, "evidence": "Don't worry, everyone gets stuck out here on day one."},
-      {"type": "vocab", "prompt": "What does \"silly\" mean in \"she started to feel a little silly\"?", "options": ["excited", "very angry", "very cold", "a bit stupid or embarrassed"], "answer": 3, "evidence": "she started to feel a little silly"}
+      {"type": "vocab", "prompt": "What does \"silly\" mean in \"she started to feel a little silly\"?", "options": ["excited about the new job", "angry with the other people", "ill because of the cold rain", "a bit stupid or embarrassed"], "answer": 3, "rev": 2, "evidence": "she started to feel a little silly"}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -99,8 +99,8 @@
         "answer": 0,
         "evidence": "No, it's broken again. I'm making tea instead."
       },
-      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["A friendly chat between two colleagues in the office kitchen", "Planning a hiking trip", "How to fix a coffee machine", "How to make pasta"], "answer": 0, "evidence": "Morning, Ana! Is the coffee machine working today?"},
-      {"type": "vocab", "prompt": "What does \"from scratch\" mean in \"make pasta from scratch\"?", "options": ["from the beginning, using basic things like flour and eggs", "very quickly", "with a friend", "from a packet"], "answer": 0, "evidence": "Now I want to make pasta from scratch."}
+      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["A friendly chat between two colleagues in the office kitchen", "A plan for two colleagues to go hiking together at the weekend", "A lesson on how to fix a broken coffee machine", "A recipe for pasta that Kenji saw on a cooking show"], "answer": 0, "rev": 2, "evidence": "Morning, Ana! Is the coffee machine working today?"},
+      {"type": "vocab", "prompt": "What does \"from scratch\" mean in \"make pasta from scratch\"?", "options": ["from the beginning, using basic things like flour and eggs", "very quickly, using a packet that you heat in hot water", "with help from a friend who has already made it before", "by following each step of a recipe that you saw on a cooking show"], "answer": 0, "rev": 2, "evidence": "Now I want to make pasta from scratch."}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -163,8 +163,8 @@
         "answer": 1,
         "evidence": "so I have time to ask someone else"
       },
-      {"type": "inference", "prompt": "Why does Aisha offer to do the cleaning at closing time too?", "options": ["She enjoys cleaning", "Tomás is ill", "To make the swap fairer for Tomás", "The manager asked her to"], "answer": 2, "evidence": "I know Sunday evenings are busy, so I'm happy to do the cleaning at closing time too."},
-      {"type": "vocab", "prompt": "What does \"In return\" mean in \"In return, I can work your Sunday evening shift\"?", "options": ["next year", "by mistake", "to give something back for his help", "at the same time"], "answer": 2, "evidence": "In return, I can work your Sunday evening shift."}
+      {"type": "inference", "prompt": "Why does Aisha offer to do the cleaning at closing time too?", "options": ["To finish work early on Saturday", "To get paid for some extra hours that week", "To make the swap fairer for Tomás", "To show Rosa she is a hard worker"], "answer": 2, "rev": 2, "evidence": "I know Sunday evenings are busy, so I'm happy to do the cleaning at closing time too."},
+      {"type": "vocab", "prompt": "What does \"In return\" mean in \"In return, I can work your Sunday evening shift\"?", "options": ["after I come back from the wedding", "if our manager says that it is okay", "to give something back for his help", "before we both start work on Monday"], "answer": 2, "rev": 2, "evidence": "In return, I can work your Sunday evening shift."}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -227,8 +227,8 @@
         "answer": 3,
         "evidence": "He called his colleague Nadia, who knew the city well."
       },
-      {"type": "inference", "prompt": "What does the manager mean by \"When you check, they come back\"?", "options": ["Guests get lost and come back", "Guests forget their bags", "Guests return to a hotel that gives them the right help", "Guests come back to the desk to complain"], "answer": 2, "evidence": "When you check, they come back."},
-      {"type": "vocab", "prompt": "What does \"proud\" mean in \"Jun felt proud\"?", "options": ["angry", "worried", "pleased about something he did well", "tired"], "answer": 2, "evidence": "Jun felt proud."}
+      {"type": "inference", "prompt": "What does the manager mean by \"When you check, they come back\"?", "options": ["Guests who get lost will walk back to the front desk", "Guests expect to receive a map when they arrive", "Guests return to a hotel that gives them the right help", "Guests come to the desk again to thank the manager"], "answer": 2, "rev": 2, "evidence": "When you check, they come back."},
+      {"type": "vocab", "prompt": "What does \"proud\" mean in \"Jun felt proud\"?", "options": ["sorry that he had bothered his colleague", "worried about what the manager would say", "pleased about something he did well", "surprised that the guest came back"], "answer": 2, "rev": 2, "evidence": "Jun felt proud."}
     ],
     "dictation_index": 5,
     "vocabulary": [
