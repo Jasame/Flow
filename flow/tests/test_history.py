@@ -345,6 +345,45 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.items(kind='shadow', pack=pid)['total'], 1)
         self.assertEqual(len(hs.one(c, 1, hs.record_id(c, 1, request_id=third['request_id']))[0]['items']), 2)
 
+    def test_paragraphs_added_keep_the_old_version_number_working(self):
+        """12-15: breaks were added to 452 of 570 texts (blank lines where there were spaces). The number a text had before
+        names it still: an open page, a record, a 再练一次 link. A reworded text, a rewrite, a text with no breaks and the
+        new number work as before."""
+        c = self.c
+        pid = nx.home(c, 1, 'B1')['today'][0]['id']
+        pack = json.loads(nx._pack_row(c, 1, pid)['content'])
+        flat = 'I live in Paris. We leave tomorrow.'
+        pack.update(cefr='B2', body='I live in Paris.\n\nWe leave tomorrow.')
+        c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(pack), pid))
+        c.execute("INSERT INTO next_variants VALUES(?, 'B1', ?, '[]', ?)", (pid, 'I live in France. We leave on Friday.', time.time()))
+        c.commit()
+        m = nx.material(c, 1, pid)[0]
+        old, new = nx._shadow_version(flat), nx._shadow_version(pack['body'])
+        self.assertNotEqual(old, new)
+        self.assertEqual((m['shadow_version'], m['shadow_alias']), (new, [old]))
+        self.assertEqual((m['variant']['shadow_alias'], nx._shadow_versions('No breaks here.')), ([], (nx._shadow_version('No breaks here.'),)))
+        data = lambda v, rid, **k: dict(pack=pid, i=1, audio={'mime_type': 'audio/webm', 'data': 'eA=='}, request_id=rid, shadow_version=v, **k)
+        with patch('lab_service.audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch('next_service.local_pron', return_value=None), \
+                patch('chat_service.request_model', return_value=(json.dumps({'transcript': 'We leave tomorrow.'}), 'stop')):
+            for v, rid in ((old, 'para-old-0001'), (new, 'para-new-0001')):  # an open old page and a new one
+                out, code = nx.shadow(c, 1, data(v, rid))
+                self.assertEqual((code, out['result']['sentence']), (200, 'We leave tomorrow.'), v)
+            reworded = nx._shadow_version('I live in Rome. We leave tomorrow.')  # a changed word is a new version
+            self.assertEqual(nx.shadow(c, 1, data(reworded, 'para-word-0001'))[1], 409)
+            rewrite = data(m['variant']['shadow_version'], 'para-rewr-0001', variant_level='B1')
+            self.assertEqual(nx.shadow(c, 1, rewrite)[1], 200)
+            self.assertEqual(nx.shadow(c, 1, dict(rewrite, shadow_version=old, request_id='para-rewr-0002'))[1], 409)
+        # the history of the text, asked by either number, holds the records made under each (one per number and day)
+        self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=old)['total'],
+                         self.items(kind='shadow', pack=pid, shadow_version=new)['total'])
+        self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=old)['total'], 2)
+        self.assertEqual(self.items(kind='shadow', pack=pid, shadow_version=reworded)['total'], 0)
+        flat_pack = dict(pack, body=flat)  # a text that never had breaks: one number, as before
+        c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(flat_pack), pid)); c.commit()
+        m2 = nx.material(c, 1, pid)[0]
+        self.assertEqual((m2['shadow_version'], m2['shadow_alias']), (old, []))
+
     def test_shadowing_is_one_record_per_text_and_day(self):  # step 4 (B9's step4.md)
         pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
         import re
