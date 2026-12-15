@@ -119,9 +119,20 @@ class RadarTests(Db):
         self.assertEqual([self.dim('reading')[k] for k in ('state', 'range', 'change', 'prev_range')], ['ok', ['B2', 'C1'], None, None])
         self.assertEqual(self.dim('reading')['tests'], 3)
 
+    def test_what_moved_is_between_the_last_two_as_each_stood_then(self):
+        low, high = {'A2': (8, 8), 'B1': (2, 8)}, {'A2': (8, 8), 'B1': (8, 8), 'B2': (7, 8), 'C1': (3, 8)}
+        moved = lambda: (self.dim('reading')['change'], self.dim('reading')['prev_range'])
+        self.record('reading', low, NOW - 130 * DAY); self.record('reading', high, NOW - 125 * DAY)
+        self.assertEqual((self.dim('reading')['state'], moved()), ('expired', (None, None)))
+        self.record('reading', low, NOW - 124 * DAY); self.record('reading', high, NOW - 2 * DAY)
+        self.assertEqual(moved(), ('up', ['A2', 'B1']))
+        self.record('reading', high, NOW - DAY)
+        self.assertEqual(moved(), ('same', ['B2', 'C1']))
+
     def test_an_old_test_is_past_its_time_and_practice_is_only_a_fact(self):
         with patch('skills_service.ability', return_value={'skills': [{'id': 'reading', 'level': 'B1', 'count': 23}, {'id': 'listening', 'level': None, 'count': 0},
-                                                                      {'id': 'vocab', 'level': 'B2', 'count': 9}, {'id': 'writing', 'level': 'A2', 'count': 1}]}):
+                                                                      {'id': 'vocab', 'level': 'B2', 'count': 9}, {'id': 'writing', 'level': 'A2', 'count': 1},
+                                                                      {'id': 'speaking', 'level': 'B1', 'count': 0}]}):
             self.record('reading', {'A2': (3, 4), 'B1': (2, 4)}, NOW - 121 * DAY)
             got = {d['id']: (d['state'], d['practice']) for d in self.radar()['dims']}
         self.assertEqual(got, {'reading': ('expired', {'level': 'B1', 'count': 23}), 'writing': ('untested', {'level': 'A2', 'count': 1}),
@@ -136,6 +147,8 @@ class RadarTests(Db):
             elif k != 'vocab':
                 self.record(k, {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8), 'C1': (8, 8)})
         self.assertEqual((self.radar()['focus'], self.radar()['next']), (None, []))
+        self.c.execute("UPDATE next_assess SET created=? WHERE skill='reading'", (NOW - 50 * DAY,)); self.c.commit()
+        self.assertEqual(self.radar()['next'], [{'kind': 'retest', 'dim': 'reading', 'count': None, 'href': '#/radar/test/reading'}])
         self.record('reading', {'A2': (3, 4), 'B1': (1, 4)}, NOW + 1)
         for n in (0, 1):
             self.answer(n, right=False, at=NOW + 9 + n)
@@ -165,7 +178,7 @@ class PointTests(Db):
                          [('independent', 'later_day', False, False, 1), ('tried', 'later_day', True, False, 2)])
 
     def test_the_lesson_opened_that_day_makes_it_no_later_day(self):
-        for way in ('node', 'mix', 'read'):
+        for way in ('node', 'mix', 'read', 'given'):
             with self.subTest(way):
                 for t in ('learning_events', 'item_ledger', 'item_exposures'):
                     self.c.execute(f'DELETE FROM {t}')
@@ -180,11 +193,13 @@ class PointTests(Db):
                     import graph_links as GL
                     other = next(b if a == P else a for a, b, _ in GL.CONFUSABLE if P in (a, b))
                     self.get('mix', pair=f'{P},{other}')
+                elif way == 'given':  # given in a round and left there
+                    ev.issue(self.c, self.uid, 'mix', [GB.keys(self.questions()[9][0])])
                 else:  # reading a text that has it is not touching the rule
                     pack = next(p for _, p in nx._public_packs(self.c) if P in nx.pack_grammar(p))
                     self.c.execute("INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,'read',?)", (self.uid, pack['id'], NOW + DAY)); self.c.commit()
-                self.assertEqual(self.state()['proof']['ready'], way == 'read')
-                self.assertEqual(self.answer(3, at=NOW + DAY + 60)['state']['level'], 4 if way == 'read' else 3)
+                self.assertEqual(self.state()['proof']['ready'], way in ('read', 'given'))
+                self.assertEqual(self.answer(3, at=NOW + DAY + 60)['state']['level'], 4 if way in ('read', 'given') else 3)
 
     def test_help_and_a_seen_answer_do_not_prove_it(self):
         for n in range(3):
@@ -198,6 +213,35 @@ class PointTests(Db):
         for n in (6, 7):
             self.answer(n, False, at=NOW + 30 + n)
         self.assertEqual(self.state()['proof']['kind'], 'no_new')
+
+    def test_new_questions_are_the_published_ones_whose_answer_was_not_seen(self):
+        eight = [q for q, _ in self.questions()[:8]]
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in eight], NOW); self.c.commit()
+        self.assertEqual(self.state()['proof']['kind'], 'no_new')  # two left, and it takes three
+        for t in ('item_ledger', 'item_exposures'):
+            self.c.execute(f'DELETE FROM {t}')
+        self.assertEqual(self.state()['proof']['kind'], 'beat_chance')
+        self.c.executemany("UPDATE questions SET status='retired' WHERE id=?", [(q,) for q in eight]); self.c.commit()
+        self.assertEqual(self.state()['proof']['kind'], 'no_new')
+
+    def test_the_route_says_the_same_as_the_topics(self):
+        self.answer(0)
+        g = self.get('graph')
+        by = {v['id']: v['state'] for t in g['topics'] for v in t['nodes']}
+        self.assertEqual({v['id']: v['state'] for b in g['route'] for v in b['nodes']}, by)
+        self.assertEqual(by[P]['key'], 'tried')
+
+    def test_what_the_old_rule_did_not_call_passed_is_no_old_pass(self):
+        self.beta.return_value = False
+        for n in (0, 1, 2):
+            self.answer(n, at=NOW - 9 * DAY + n)  # all in one go
+        old = lambda: (GB.point_states(self.c, self.uid, NOW)[1]['old_mastered'], GB.point_states(self.c, self.uid, NOW)[0][P]['notes'])
+        self.assertEqual(old(), (None, []))
+        self.answer(3, at=NOW - 5 * DAY)
+        self.assertEqual(old(), (1, ['old_solid']))
+        for n in (4, 5):
+            self.answer(n, False, at=NOW - 4 * DAY + n)
+        self.assertEqual(old(), (None, []))
 
     def test_questions_done_stay_done_after_the_records_are_deleted(self):
         for n in range(10):
