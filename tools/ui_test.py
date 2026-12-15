@@ -1077,6 +1077,18 @@ def run_device(pw, dev, opts):
     # an upright phone shows the title, the radar and the button without scrolling (a phone on its side and wider screens are not held to it)
     first = rd['goBottom'] <= rd['floor'] if dev in ('phone', 'phone-360') else True
     check(dev, 'radar: one green button, on the first screen above the tab bar, nothing wider than the screen', rd['greens'] == 1 and first and not rd['wide'], rd)
+    # 每一项 (the list under the radar): no two links take the same spot, the invisible 44 px of 99-tap.css counted
+    # (B8's device run, 2026-12-15: 去测 and 「差距最大：…」 under it shared 15 px)
+    lap = pg.evaluate("""() => { const hit = e => { const r = e.getBoundingClientRect(), p = getComputedStyle(e, '::after'), on = p.content !== 'none' && p.position === 'absolute';
+        const w = Math.max(r.width, on ? parseFloat(p.minWidth) || 0 : 0), h = Math.max(r.height, on ? parseFloat(p.minHeight) || 0 : 0), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return { n: e.textContent.trim().slice(0, 8), l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 }; };
+      const ls = [...document.querySelectorAll('.radar-each a')].filter(e => e.offsetParent !== null).map(hit), over = [];
+      ls.forEach((a, i) => ls.slice(i + 1).forEach(b => { const x = Math.min(a.r, b.r) - Math.max(a.l, b.l), y = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (x > 0.5 && y > 0.5) over.push(a.n + ' × ' + b.n + ' ' + Math.round(x) + 'x' + Math.round(y)); }));
+      const each = document.querySelector('.radar-each');
+      return { shown: !!each && each.offsetParent !== null, links: ls.length, over }; }""")
+    # a tablet shows its own rows instead of this list (99-zz-tablet-b5.css): nothing to measure there
+    check(dev, 'radar: in 每一项 no two links share a tap area', lap['over'] == [] and (lap['links'] >= 7 if lap['shown'] else dev not in ('phone', 'phone-land', 'desktop')), lap)
     if dev == 'tablet':
         # 平板第 5 批 (48-radar.js radarSide, 99-zz-tablet-b5.css): three figures by the radar, the six skills a row each (a line
         # on the bar where the goal is, 去测 / 重测 56 high), and the one solid button is the tablet's; the phone's button and list give way
