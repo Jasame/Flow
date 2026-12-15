@@ -2,7 +2,8 @@
 我的文章 is read for its format (import_service.layout: blank lines, single lines, an email, a dialogue, a list, headings,
 lines a PDF or a web page wrapped, Windows line ends and stray spaces), its sentences know where a paragraph begins
 (next_service.paragraph_starts, and the page's splitSentences splits the same way), and 读 / 听 / 轻松读 show the
-paragraphs with the sentences as they were (✦, word taps, read-along). Flow's own texts are one paragraph and stay so."""
+paragraphs with the sentences as they were (✦, word taps, read-along). Flow's own texts carry the editor's paragraphs
+(5.12, 2026-12-15: blank lines between the recorded sentences), never split at view time."""
 import json
 import re
 import shutil
@@ -131,13 +132,15 @@ class ImportTests(unittest.TestCase):
         self.assertEqual((m['breaks'], m['paras']), ([3], [3]))
         self.assertTrue(m['sentences'][3].startswith('In the second part'))
 
-    def test_flow_texts_have_no_paragraphs_to_show(self):
-        """No built-in material has a paragraph stored (corpus SPEC: one paragraph); none is split by guesswork or AI."""
+    def test_flow_texts_keep_their_sentences_in_paragraphs(self):
+        """A built-in material's paragraphs (5.12, 2026-12-15: written by the editor into the corpus files, never by AI
+        at view time) are blank lines between its sentences: the sentences are those of the text in one block."""
         rows = self.c.execute('SELECT id, content FROM lab_packs').fetchall()
         self.assertGreater(len(rows), 200)
         for r in rows:
             body = json.loads(r['content']).get('body') or ''
-            self.assertEqual(nx.paragraph_starts(body), [], r['id'])
+            self.assertEqual(nx.sentences(body), nx.sentences(' '.join(body.split('\n\n'))), r['id'])
+            self.assertEqual(nx.line_starts(body), nx.paragraph_starts(body), r['id'])  # every new line begins a paragraph
 
     def test_corpus_check_takes_blank_line_paragraphs_only(self):
         import corpus_validate as cv

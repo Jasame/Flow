@@ -34,7 +34,7 @@ Tauri 2 做的「原生外壳 + 关键功能原生」：窗口里就是网站（
 | 登录 | 系统网页引擎自己的 cookie 存储，关掉再开还是登录状态 | （默认行为） |
 | 麦克风 | 只给本站页面（跟读、口语、发音）；摄像头、定位一律拒绝 | `lib.rs` `on_permission_request` |
 | User-Agent | 末尾 `FlowDesktop/<版本> (Windows)` 或 `(macOS)` | `ua.rs` |
-| 菜单 | macOS：语流 / 编辑（⌘C ⌘V 要靠它）/ 显示（后退 ⌘[、前进 ⌘]、重新载入 ⌘R、缩放）/ 窗口 / 帮助；Windows：托盘菜单 | `menu.rs` |
+| 菜单 | macOS：语流 / 编辑（⌘C ⌘V 要靠它）/ 显示（后退 ⌘[、前进 ⌘]、重新载入 ⌘R、缩放）/ 窗口 / 帮助；Windows、Linux：托盘菜单，缩放用 Ctrl + / − / 0 或 Ctrl + 滚轮 | `menu.rs` |
 | 自动更新 | 0.1.1 起：正式版启动时查新版本，后台下载、退出时装上；只装用户私钥签过名的（见下） | `updater.rs`、`tools/make_update.py` |
 
 ## 网页接口 `window.FlowApp`（桌面这边）
