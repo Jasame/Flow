@@ -1,3 +1,3 @@
-2ab001f23ca05312550979bf887ff64cb2bbb807 a12b731a4f5728d36174fab2dd18ebce673414abc591dcd9f2c998d751fb7763 e2e light ref=build-862860bd9da1 tag=b366 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
-# b366 main: Merge pull request #953 from Jasame/phonetics-british = build of 862860bd9da1
+1f55984dfb24dd2c013515ba72ad5cf36f2668cc 96a1ea796d5a8e9643880efe0589d0fa4fb60db09d839b9244971dcb4f59fae7 e2e light ref=build-4e5a3d7dab74 tag=b367 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
+# b367 main: Merge pull request #958 from Jasame/b3-shadow-version = build of 4e5a3d7dab74
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
