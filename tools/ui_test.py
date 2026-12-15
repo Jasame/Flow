@@ -3264,6 +3264,42 @@ def recite_check(browser):
     pg.click('#rcRes a[href^="#/recite/"] >> nth=0'); pg.wait_for_selector('#view .rc-today', timeout=8000)
     lv = pg.evaluate("() => document.querySelectorAll('#view .rc-para')[0].querySelectorAll('.rc-bar i.on').length")
     check(dev, '背稿: the first paragraph now shows two steps', lv == 2, lv)
+    # 脱稿 (R6): a faked microphone and a faked check (no AI here): failed → one sentence overruled → pending → confirmed
+    rid_ = re.search(r'#/recite/(\d+)', pg.url).group(1)
+    pg.evaluate("""() => {
+      navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [] });
+      window.MediaRecorder = class { constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+        start() { this.state = 'recording'; }
+        stop() { this.state = 'inactive'; setTimeout(() => { this.ondataavailable({ data: new Blob([new Uint8Array(2000)], { type: 'audio/webm' }) }); this.onstop(); }, 20); }
+        static isTypeSupported() { return true; } };
+    }""")
+    row = lambda i, heat, **kw: {'i': i, 'heat': heat, 'n': 6, 'said': 6 if heat == 4 else 0, 'changed': [], 'left': [0, 1] if heat == 0 else [],
+                                 'extra': [], 'halts': 0, 'moved': False, 'misread': 0, 'same': 0, **kw}
+    sheet = lambda state, rows, finds: {'sentences': rows, 'words': ['good', 'morning'], 'heard': [], 'ratio': 0.9, 'halts': 0, 'findings': finds, 'passed': state == 'pending',
+                                        'state': state, 'pending': state == 'pending', 'try_id': 7, 'too_fast': False, 'judge_failed': False, 'seconds': 40, 'needed': 45}
+    bad = [row(i, 0 if i == 1 else 4) for i in range(8)]
+    good = [row(i, 4) for i in range(8)]
+    pg.route('**/api/next/recite/check', lambda q: q.fulfill(json={'result': sheet('failed', bad, [{'code': 'left', 'para': 0, 'sentences': [1], 'n': 6, 'said': 0}])}))
+    pg.route('**/api/next/recite/fix', lambda q: q.fulfill(json={'result': sheet('pending', good, [{'code': 'fine'}]), 'levels': [6, 6, 6]}))
+    pg.route('**/api/next/recite/confirm', lambda q: q.fulfill(json={'ok': True, 'state': 'confirmed', 'levels': [6, 6, 6], 'learnt': False}))
+    pg.goto(BASE + f'/#/recite/{rid_}/all/full'); pg.wait_for_selector('#rcSay', timeout=8000)
+    one_ = pg.evaluate("() => [document.querySelectorAll('#view .btn.primary').length, document.querySelector('#view').textContent]")
+    check(dev, '背稿 脱稿: one solid button, says the AI cost, no placeholder', one_[0] == 1 and '每天最多 20 遍' in one_[1] and '马上开放' not in one_[1], one_[0])
+    pg.click('#rcSay')
+    if pg.query_selector('#micGo'): pg.click('#micGo')
+    pg.wait_for_function("() => document.getElementById('rcSay').textContent.trim() === '说完了'", timeout=8000)
+    pg.wait_for_timeout(900); pg.click('#rcSay'); pg.wait_for_selector('#view .rc-heat', timeout=8000)
+    heat = pg.evaluate("() => [document.querySelectorAll('#view .rc-heat .rc-cell').length, document.querySelectorAll('#view .rc-heat .rc-cell.h0').length, document.querySelector('#rcRes').textContent]")
+    check(dev, '背稿 脱稿: a cell a sentence, the missed one empty, the finding says what was missed, no percentage', heat[0] == 8 and heat[1] == 1 and '漏了第 2 句' in heat[2] and '%' not in heat[2], heat[:2])
+    pg.click('#view .rc-heat .rc-cell.h0'); pg.wait_for_selector('#rcFix', timeout=4000)
+    pg.click('#rcFix'); pg.wait_for_selector('#view [data-yes="1"]', timeout=4000)
+    pend = pg.evaluate("() => [...document.querySelectorAll('#view .btn.primary')].map(b => b.textContent.trim())")
+    check(dev, '背稿 脱稿: 「我说的是对的」 turns it into a pass that waits for the learner', pend == ['这几句我都是背出来的'], pend)
+    pg.click('#view [data-yes="1"]'); pg.wait_for_function("() => document.querySelector('.rc-verdict').textContent === '过了'", timeout=4000)
+    l = pg.evaluate(LAYOUT_JS, True)
+    check(dev, '背稿 脱稿: confirmed, no sideways scroll on a phone', l['overflow'] <= 1, l['overflow'])
+    pg.unroute('**/api/next/recite/check')
+    pg.goto(BASE + f'/#/recite/{rid_}'); pg.wait_for_selector('#view .rc-today', timeout=8000)
     l = pg.evaluate(LAYOUT_JS, True)
     check(dev, '背稿: no sideways scroll on a phone', l['overflow'] <= 1, l['overflow'])
     pg.click('#rcDel'); pg.wait_for_selector('#rcDelHost [data-rc-yes]', timeout=4000)
@@ -6924,9 +6960,9 @@ def review_side_run(pw):
         check(dev, '查词: a misspelling asks AI by itself once Enter or 查 opened it (typing asked nothing): just the word goes, the explanation (no AI mark: marks off) with 这条不对, the near words under it',
               'receive' in near and asked == [{'q': 'comm'}, {'q': 'recieve'}] and 'AI生成' not in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')) and below and not pg.query_selector('#lkAsk'), [near, asked, ai[:120], below])
         pg.unroute('**/api/next/lookup/ai')
-        pg.route('**/api/next/lookup/ai', lambda r: r.fulfill(status=429, json={'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}))
+        pg.route('**/api/next/lookup/ai', lambda r: r.fulfill(status=429, json={'error': '今天的 AI 解释次数用完了，北京时间 00:00 重置', 'code': 'lookup_day'}))
         go(pg, '#/lookup/recieev'); pg.wait_for_selector('#lkAsk', timeout=8000)
-        check(dev, '查词: today\'s AI explanations used up: back to 让 AI 解释 with why', '明天可以再点' in (pg.text_content('#lkAi') or ''), pg.text_content('#lkAi'))
+        check(dev, '查词: today\'s AI explanations used up: back to 让 AI 解释 with why', '北京时间 00:00 以后可以再点' in (pg.text_content('#lkAi') or ''), pg.text_content('#lkAi'))
         go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
         zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)

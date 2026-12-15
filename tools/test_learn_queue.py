@@ -39,7 +39,7 @@ const c={id:1,mode:'recognize',state:'review'}, other=true, doneIds=new Set(), m
 const tally={good:0}, tipSeen=()=>{}, keys=()=>{}, badge=()=>{}, haptic=()=>{}, ask=()=>{}, REDUCED=true;
 """ + section('01-audio-offline','const OUTBOX =','\n  };') + '\n};\n' + (
     section(review,'const selfRated =','const OUTCOME =') + section(review,helper,'async function reviewView') if helper in (SRC/'60-review.js').read_text() else ''
-) + section('21-study-listen','const RELISTEN =','// 先盲听') + (SRC/'23-study-check.js').read_text() + section(
+) + section('21-study-listen','const RELISTEN =','// 先盲听') + section('20-study','const HELP = {','// Under the title') + (SRC/'23-study-check.js').read_text() + section(
     review,'const reviewOwner = snapOwner()','// 撤销: the latest') + """
 window.start = kind => {
   if(kind==='check') check();

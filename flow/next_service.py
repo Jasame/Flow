@@ -107,7 +107,7 @@ PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_re
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
-NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}')  # tem4-dict: 听写三级's passages (skills_service); tem4-pron: 语音小课 clips (corpus_data/tem4.json pron_clips)
+NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}|say-[0-9a-f]{8}')  # say: 「这句话用英语怎么说」 sample lines (corpus_data/say_samples.json clips); tem4-dict: 听写三级's passages (skills_service); tem4-pron: 语音小课 clips (corpus_data/tem4.json pron_clips)
 AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio')
 _AUDIO = {'mtime': None, 'index': {}}
 # 慢速朗读 (按场景学 第一期 播放条第二批, the 内测版 only): the same narrations read slower by the voice itself (Kokoro), in
@@ -121,6 +121,7 @@ WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 import grammar_more as GM
 import ui_lang
 import grammar_bank as GB
+import evidence_rules as ER  # G1's evidence contract: the help an answer had (support), beside assisted
 TOPICS = GM.TOPIC_ORDER
 LEVEL_NODES = {
     'A2': ('tense-present', 'tense-past', 'tense-perfect', 'conditional-real', 'nonfinite-infinitive', 'clause-adverb', 'clause-relative') + GM.LEVEL_MORE['A2'],
@@ -135,6 +136,30 @@ STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出
 # answered right without help, and a right answer on a later day than the first (event_service: delayed / transfer).
 # Right answers short of that are 做对过 (tried), not lit up as 已验证.
 SOLID_DISTINCT = 2
+
+# Help before an answer (G1 review, 2026-12-15: assisted used to be written as 0 here, so 独立完成 had no data behind it).
+# The page says what help it showed: assisted, and which kinds (SUPPORT_KINDS). The server adds what only it knows:
+# this question's answer came back with an answer in the last day (attempt_service.FAMILIAR_WINDOW). A page that says
+# nothing (an older page, an answer queued before the update) is stored as unknown, assisted NULL: still a rule-checked
+# answer, never independent (event_service.summarize and every independence count test assisted == 0).
+# G1's contract batch 1 (evidence_rules.py) adds learning_events.support: the same help as a level 0–3, counting the
+# surface's own help too (a point's page shows its lesson beside the question), on the 内测版 only. assisted keeps the
+# meaning above until the owner decides (evidence_rules.ASSISTED_FROM_SUPPORT).
+SUPPORT_KINDS = ('lookup', 'explain', 'zh', 'hint')
+ANSWER_SEEN_WINDOW = 86400
+# where a grammar answer came from (the page says it) → its surface for support; a round reschedules the point itself
+ANSWER_FROM = {'review': 'review-retry', 'mix': 'mix', 'mix-pair': 'mix-pair', 'exam': 'exam'}
+
+
+def _support(data):
+    """(assisted, kinds) as the page said it: 1 / 0 / None (not said or malformed), and the known kinds it named."""
+    a, kinds = data.get('assisted'), data.get('support')
+    if type(kinds) is int and 0 <= kinds <= 3:  # a level (evidence_rules.client_level), from a later page
+        return int(kinds >= 1), []
+    kinds = sorted({k for k in kinds if k in SUPPORT_KINDS}) if isinstance(kinds, list) else []
+    if kinds or a is True or a == 1 and type(a) is int:
+        return 1, kinds
+    return (0 if a is False or a == 0 and type(a) is int else None), []
 
 _DICT = None
 
@@ -1270,10 +1295,21 @@ def node_answer(c, uid, data):
     correct = choice == q['answer']
     out = {'correct': correct, 'answer': q['answer'], 'explanation': q['explanation'] or ''}
     if uid:
-        day = int(time.time() // 86400)
+        now = time.time()
+        day = int(now // 86400)
+        assisted, kinds = _support(data)
+        seen = c.execute('SELECT MAX(created) FROM learning_events WHERE user_id=? AND node=? AND source LIKE ?',
+                         (uid, q['node'], f"next-node:{q['id']}:%")).fetchone()[0]
+        if seen is not None and seen > now - ANSWER_SEEN_WINDOW:  # its answer was shown with that earlier reply
+            assisted, kinds = 1, kinds + ['answer']
+        surface = ANSWER_FROM.get(data.get('from'), 'node-page')
+        details = {'choice': choice, 'from': surface if surface != 'review-retry' else 'review'}
+        if kinds:
+            details['support'] = kinds
+        level = ER.support_level(surface, ER.client_level(data))
         __import__('event_service').record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
-                                           int(correct), 0, 'rule', {'choice': choice, 'from': data.get('from') if data.get('from') in ('review', 'mix', 'exam') else 'node-page'})
-        if not correct and data.get('from') not in ('review', 'mix', 'exam'):  # those rounds already reschedule the point
+                                           int(correct), ER.assisted(assisted, level), 'rule', details, now, support=level if phase1() else None)
+        if not correct and surface == 'node-page':  # the rounds (review, mix, exam) already reschedule the point
             __import__('skills_service').add_mistake(c, uid, 'question', q['prompt'], f"gq:{q['id']}", '', '', 'grammar', node=q['node'],
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
         review = GB.schedule(c, uid, q['node'], correct)
@@ -1929,8 +1965,11 @@ def check(c, uid, data):
                 return {'error': ui_lang.L('本轮已答过这道题，按最先同步成功的答案计分。', 'Already answered. The first answer synced this round counts.'),
                         'code': 'check_already_answered', 'first_correct': prior == q['answer']}, 409
             return result, 200  # old clients may still ask for feedback on a different choice
+        assisted, kinds = _support(data)
+        level = ER.support_level('check', ER.client_level(data))
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), 0, 'rule', {'choice': choice})
+                                           int(correct), ER.assisted(assisted, level), 'rule', dict({'choice': choice}, **({'support': kinds} if kinds else {})),
+                                           support=level if phase1() else None)
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
         score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]

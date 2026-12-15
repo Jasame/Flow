@@ -41,11 +41,23 @@
     const m = (x && x.meaning) || '', n = aiUpto(x), f = t => br ? esc(t).replace(/；|;/g, '<br>') : esc(t);
     return n ? f(m.slice(0, n)) + ' ' + aiTag() + f(m.slice(n)) : f(m);
   }
-  // Match raw text before escaping. Include the inflections supplied with this card.
-  function cuePattern(c) {
+  // The regular -s, -ed, -ing and -er forms of a single word (offer → offering, use → using, plan → planned).
+  function inflected(w) {
+    if (!/^[a-z]{3,}$/.test(w)) return [w];
+    const stem = w.slice(0, -1), out = [w].concat(['s', 'es', 'ed', 'ing', 'er', 'ers'].map(x => w + x));
+    if (/e$/.test(w)) out.push(w + 'd', w + 'r', w + 'rs', stem + 'ing');
+    if (/ie$/.test(w)) out.push(w.slice(0, -2) + 'ying');
+    if (/[^aeiou]y$/.test(w)) out.push(stem + 'ies', stem + 'ied', stem + 'ier', stem + 'iers');
+    if (/(^|qu|[^aeiou])[aeiou][b-df-hj-np-tvz]$/.test(w)) ['ed', 'ing', 'er', 'ers'].forEach(x => out.push(w + w.slice(-1) + x));
+    return out;
+  }
+  // Match raw text before escaping. Include the inflections supplied with this card; inflect also adds the regular
+  // ones, for the English definition (it often says the word in another form).
+  function cuePattern(c, inflect) {
     const forms = [c.text, ...(c.examples || []).map(e => e && e.form)]
       .filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().toLowerCase());
-    const terms = [...new Set(forms)].sort((a, b) => b.length - a.length)
+    const all = inflect ? forms.reduce((a, w) => a.concat(inflected(w)), []) : forms;
+    const terms = [...new Set(all)].sort((a, b) => b.length - a.length)
       .map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
     return terms.length ? new RegExp('(^|[^A-Za-z])(' + terms.join('|') + ')(?![A-Za-z])', 'gi') : null;
   }
@@ -67,10 +79,10 @@
     }
     return fallback;
   }
-  function cueGloss(c, re) {
+  function cueGloss(c, re, enRe) {
     // Keep offsets stable for the AI attribution in meanAiHTML.
-    const mask = s => s && re ? s.replace(re, (_, prefix, word) => prefix + '_'.repeat(word.length)) : s;
-    return { ...c, meaning: mask(c.meaning), meaning_en: mask(c.meaning_en) };
+    const mask = (s, p) => s && p ? s.replace(p, (_, prefix, word) => prefix + '_'.repeat(word.length)) : s;
+    return { ...c, meaning: mask(c.meaning, re), meaning_en: mask(c.meaning_en, enRe || re) };
   }
   // Keep the original gloss and AI attribution intact. Old offline cards, imports and
   // words under review may have no verified English entry, so never leave a blank card.
@@ -886,7 +898,7 @@
       del.setAttribute('aria-label', '删除 ' + c.text);
       const change = async remove => {
         if (!current() || known.disabled || del.disabled) return;
-        if (remove && !confirm('删除这个词和它的复习记录？')) return;
+        if (remove && !confirm(zhEn('删除这个词和它的复习记录？'))) return;
         known.disabled = del.disabled = true;
         try {
           if (remove) await api('/api/next/cards/delete', { id: c.id });

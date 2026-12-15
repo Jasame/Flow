@@ -147,6 +147,7 @@ FLOW_FILES=(
   corpus_data/pron-scorer.json
   corpus_data/pron-vocab.json
   corpus_data/revised-packs.json
+  corpus_data/say_samples.json
   corpus_data/shadow-eval.json
   corpus_data/tem4.json
   corpus_data/updates.json
@@ -263,6 +264,7 @@ FLOW_FILES=(
   daily_service.py
   easy_reading.py
   event_service.py
+  evidence_rules.py
   exam_service.py
   exam_sprint.py
   exam_types.py
@@ -282,6 +284,7 @@ FLOW_FILES=(
   growth_report.py
   growth_service.py
   guest_first.py
+  history_service.py
   ielts_speaking.py
   ielts_writing.py
   import_service.py

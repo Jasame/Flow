@@ -66,11 +66,19 @@
       });
     });
   }
+  // The sign-in or the 管理员 role is gone: every page locks, the same way the drawers do. True when it did.
+  function lost(e) { if (!accessLost(e)) return false; denyAdmin(); return true; }
+  function failed(e) { if (!lost(e) && !e.cancelled) alert(e.message); }  // an operation on a tab, not in a drawer
+  // One painting of one tab, the drawers' rule: only the latest one may write the page, so a late answer (an earlier
+  // tab, filter or page number) cannot cover what is there now. null: the tab is another one now, or access is gone.
+  function painting(tab) {
+    if (ST.denied || ST.tab !== tab) return null;
+    var mine = ST.paint = {};
+    return function () { return !ST.denied && ST.tab === tab && ST.paint === mine; };
+  }
+  function failOn(current) { return function (e) { if (current()) fail(e); }; }
   function fail(e) {
-    if (e.status === 403 || e.status === 401) {
-      main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';
-      return;
-    }
+    if (lost(e)) return;
     main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p><p class="muted">Flow 服务没有启动管理端口，或 nginx 的 ' + esc(API) + '/ 转发没有配置。</p></div>'; }
 
   function bars(options, total, opts) {
@@ -99,12 +107,15 @@
     return new Date(t * 1000).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' });
   }
   function relDay(iso) { return iso ? rel(new Date(iso + 'T12:00:00+08:00').getTime() / 1000).replace(/\d+ (分钟|小时)前|刚刚/, '今天') : '—'; }
-  function busy(b, p) { b.disabled = true; return p.then(function (r) { b.disabled = false; return r; }, function (e) { b.disabled = false; if (!e.cancelled) alert(e.message); throw e; }); }
+  function busy(b, p) { b.disabled = true; return p.then(function (r) { b.disabled = false; return r; }, function (e) { b.disabled = false; failed(e); throw e; }); }
   var LEVEL = { A2: 'A2 入门', B1: 'B1 中级', B2: 'B2 中高级', C1: 'C1 高级' };
 
   /* ---------- 概览：几个最重要的数字，和要处理的事 ---------- */
   function overview() {
+    var current = painting('overview');
+    if (!current) return;
     getJSON('/overview').then(function (d) {
+      if (!current()) return;
       var ai = d.ai, max = Math.max.apply(null, ai.week.map(function (x) { return x.count; }).concat([1])), lim = ai.limits || {};
       var todo = [];
       if (isAdmin() && d.feedback_open) todo.push(['#feedback', '待处理的问题反馈', n(d.feedback_open) + ' 条']);
@@ -149,7 +160,7 @@
           '</dl><p><a class="btn" href="#tasks">后台任务 →</a></p></section>' +
         '</div>';
       document.getElementById('reload').onclick = overview;
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   var DAILY = { complete: '已生成', running: '正在生成', failed: '生成失败', interrupted: '中断了', waiting: '还没生成', disabled: '没有开启' };
   function kpi(label, val, sub) { return '<div class="kpi"><div class="kpi-label">' + label + '</div><div class="kpi-val">' + val + '</div><div class="kpi-sub">' + sub + '</div></div>'; }
@@ -172,9 +183,12 @@
     main.querySelectorAll('[data-sv]').forEach(function (b) { b.onclick = function () { ST.sid = b.dataset.sv; ST.page = 1; ST.q = ''; again(); }; });
   }
   function surveyStats() {
+    var current = painting('survey');
+    if (!current) return;
     var qs = ST.sid ? '' : Object.keys(ST.filters).filter(function (k) { return ST.filters[k]; }).map(function (k) { return k + '=' + encodeURIComponent(ST.filters[k]); }).join('&');
     var link = siteUrl('/survey') + svParam('?');
     Promise.all([svDef(), getJSON('/survey/summary' + (qs ? '?' + qs + svParam('&') : svParam('?')))]).then(function (res) {
+      if (!current()) return;
       var def = res[0], s = res[1];
       var byId = {}; def.sections.forEach(function (sec) { sec.questions.forEach(function (q) { byId[q.id] = q; }); });
       var max = Math.max.apply(null, s.by_day.map(function (x) { return x.count; }).concat([1]));
@@ -209,7 +223,7 @@
       });
       main.innerHTML = html + '<div class="grid2">' + cards.join('') + '</div>';
       bindStats();
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   function bindStats() {
     bindSwitch(surveyStats);
@@ -232,7 +246,10 @@
     return esc(v);
   }
   function responses() {
+    var current = painting('responses');
+    if (!current) return;
     Promise.all([svDef(), getJSON('/survey/responses?page=' + ST.page + '&q=' + encodeURIComponent(ST.q) + svParam('&'))]).then(function (res) {
+      if (!current()) return;
       var def = res[0], d = res[1];
       var qs = []; def.sections.forEach(function (s) { qs = qs.concat(s.questions); });
       var pages = Math.max(1, Math.ceil(d.total / d.per_page));
@@ -255,10 +272,10 @@
       main.querySelectorAll('[data-hide]').forEach(function (b) {
         b.onclick = function () {
           b.disabled = true;
-          postJSON('/survey/hide', { id: Number(b.dataset.hide), hidden: b.dataset.v === '1' }).then(responses).catch(function (e) { alert(e.message); b.disabled = false; });
+          postJSON('/survey/hide', { id: Number(b.dataset.hide), hidden: b.dataset.v === '1' }).then(responses).catch(function (e) { failed(e); b.disabled = false; });
         };
       });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 学习数据 ---------- */
@@ -268,7 +285,10 @@
     'next-retell': '复述', 'next-dialog': '情景对话', 'next-essay': '短文批改', 'next-translate': '翻译批改', 'next-transsrc': '翻译原句', 'next-say': '发音检查', 'next-enrich': '导入文章出题' };
   var RATE = { again: '忘了', hard: '模糊', good: '记得', easy: '很熟', known: '标为熟知', used: '写作用对', misused: '写作用错', lookup: '阅读时查词' };
   function learningView() {
+    var current = painting('learning');
+    if (!current) return;
     getJSON('/learning').then(function (d) {
+      if (!current()) return;
       var max = Math.max.apply(null, d.active_days.map(function (x) { return x.count; }).concat([1]));
       var c = d.cohort, f = d.funnel_7d;
       var list = function (obj, names) {
@@ -298,7 +318,7 @@
             '<p class="muted">共 ' + n(d.materials) + ' 篇精选材料</p></section>' +
         '</div>';
       document.getElementById('reload').onclick = learningView;
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   // 页面报错: what learners' browsers reported (field_service.py), grouped by problem; which phones and releases.
@@ -332,7 +352,10 @@
   }
 
   function speedView() {
+    var current = painting('speed');
+    if (!current) return;
     getJSON('/speed?days=' + SP.days).then(function (d) {
+      if (!current()) return;
       var o = d.overall, sec = function (v) { return v == null ? '—' : (v / 1000).toFixed(1) + ' 秒'; };
       var PH = { startup: '打开前（跳转、唤醒、后台脚本）', dns: '查域名', connect: '建立连接', tls: '加密握手', ttfb: '服务器响应', html: '下载页面', scripts: '等脚本下载完', boot: '运行脚本', home_api: '取首页数据', render: '画出页面' };
       // one bar per set of medians: every visit, then the slowest quarter (where a slow opening really waits)
@@ -357,11 +380,14 @@
           table('先显示上次的内容 / 等服务器的回答', d.by.snap || []) + table('先打开的页面', d.by.page || []) + table('第一次打开 / 再次打开', d.by.repeat) + table('从桌面打开 / 在浏览器里', d.by.standalone) + table('按网络（安卓浏览器会告诉）', d.by.net) +
           table('按天', d.daily.map(function (x) { return Object.assign({ group: x.day }, x); })) : '<section class="card"><p class="muted">还没有数据：发版后学员打开网站就会开始记录。</p></section>');
       document.getElementById('spDays').onchange = function (e) { SP.days = Number(e.target.value); speedView(); };
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   function errorsView() {
+    var current = painting('errors');
+    if (!current) return;
     getJSON('/errors').then(function (d) {
+      if (!current()) return;
       var t = function (s) { return new Date(s * 1000).toLocaleString('zh-CN'); };
       main.innerHTML =
         '<div class="head-row"><div><h1>服务器错误</h1><p class="muted">学习者看到「服务暂时异常」的请求，按出错位置分组（近 ' + d.days + ' 天，只记路径，不记提交的内容）</p></div>' +
@@ -374,7 +400,7 @@
             '<details><summary>最近一次的调用栈</summary><pre class="trace">' + esc(g.trace) + '</pre></details></section>';
         }).join('') : '<section class="card"><p>没有错误。</p></section>') + clientIssues(d.client);
       document.getElementById('reload').onclick = errorsView;
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 学员（只有管理员）：每个账号一行，点开看详情、做操作 ---------- */
@@ -389,6 +415,7 @@
     ST.denied = true;
     LR.shown = false;
     closeDrawer();
+    var who = document.getElementById('who'); if (who) who.hidden = true;  // no longer 「管理员」 in the header
     main.innerHTML = '<div class="card"><p class="err" role="alert">' +
       (savedFor ? esc(savedFor.message) + '。' : '') + '请重新确认登录状态和管理员权限后刷新页面。</p></div>';
   }
@@ -734,7 +761,10 @@
   // 学员 → AI 额度: one row a person (管理员 only), most used in 30 days first; a row opens the account
   var AQ = { filter: 'all' };
   function aiQuotaView() {
+    var current = painting('aiquota');
+    if (!current) return;
     return getJSON('/ai-people').then(function (d) {
+      if (!current()) return;
       var F = { all: ['全部', function () { return true; }], adjusted: ['单独调整过', function (r) { return !!r.override || !!(r.voice && r.voice.adjusted); }],
         voice: ['今日有朗读', function (r) { return r.voice && r.voice.used > 0; }],
         full: ['朗读已用完', function (r) { return r.voice && r.voice.limit > 0 && !r.voice.remaining; }],
@@ -767,7 +797,7 @@
       wireTtsLimits(aiQuotaView);
       wireLookupLimits(aiQuotaView);
       main.querySelectorAll('[data-aqf]').forEach(function (b) { b.onclick = function () { AQ.filter = b.dataset.aqf; aiQuotaView(); }; });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 班级试用：建班级、邀请码、老师；每个班的人数、近 7 天在学和试用人次（class_service.py） ---------- */
@@ -892,8 +922,11 @@
   }
   /* ---------- 内测邀请码（beta_invites.py）：内测版凭邀请码注册。发码、作废、看谁用了哪个码；开码以前的账号可以逐个停用 ---------- */
   function invitesView() {
+    var current = painting('invites');
+    if (!current) return Promise.resolve();
     if (!isBeta()) { main.innerHTML = '<div class="card"><p>邀请码只在内测版的后台（xmc.hk/flow-beta）里发。正式版注册不用邀请码。</p></div>'; return Promise.resolve(); }
     return getJSON('/beta-invites').then(function (d) {
+      if (!current()) return;
       main.innerHTML =
         '<div class="head-row"><div><h1>内测邀请码</h1><p class="muted">' + esc(siteName()) + ' · ' +
           (d.on ? '注册要邀请码（已打开）' : '<span class="err">注册还不要邀请码：服务器上的开关没打开</span>') + '</p></div></div>' +
@@ -923,6 +956,7 @@
           var msg = '语流内测版邀请码：' + r.code + '（能用 ' + r.uses + ' 次，' + r.expires + ' 以前有效）。点这个链接直接注册，邀请码已经填好：' + siteUrl('/#/join/') + encodeURIComponent(r.code);
           invitesView().then(function () {
             var out = document.getElementById('invOut');
+            if (ST.denied || ST.tab !== 'invites' || !out) return;
             out.innerHTML = '<p class="inv-code"><code>' + esc(r.code) + '</code></p><p><input class="input acc-link" id="invMsg" readonly value="' + esc(msg) + '"> <button class="btn" type="button" id="invCopy">复制这段话</button></p>' +
               '<p class="muted small">发给要内测的人。码在下面的列表里一直看得到，用完、过期或作废以后就不能再注册。</p>';
             document.getElementById('invCopy').onclick = function () {
@@ -939,12 +973,15 @@
           busy(b, postJSON('/beta-invite/revoke', { id: +b.dataset.irevoke })).then(invitesView, function () { /* shown */ });
         };
       });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   /* ---------- 测试账号（beta_tools.py，只在内测版）：一键造各种状态的账号；重置只删这些，真正内测的人一个都不动 ---------- */
   function testsView() {
+    var current = painting('tests');
+    if (!current) return Promise.resolve();
     if (!isBeta()) { main.innerHTML = '<div class="card"><p>测试账号只在内测版的后台（xmc.hk/flow-beta）里造和删。</p></div>'; return Promise.resolve(); }
     return getJSON('/beta-tests').then(function (d) {
+      if (!current()) return;
       main.innerHTML =
         '<div class="head-row"><div><h1>测试账号</h1><p class="muted">' + esc(siteName()) + ' · 一键造各种状态的账号，用完一起删掉。真正内测的人的账号不会被动到。</p></div></div>' +
         '<section class="card"><h2>造一个</h2><div class="tk-kinds">' + d.kinds.map(function (k) {
@@ -961,6 +998,7 @@
         b.onclick = function () {
           busy(b, postJSON('/beta-test/create', { kind: b.dataset.tkind })).then(function (r) {
             testsView().then(function () {
+              if (ST.denied || ST.tab !== 'tests' || !document.getElementById('tkOut')) return;
               document.getElementById('tkOut').innerHTML = '<p><b>' + esc(r.label) + '</b> 造好了：</p><dl class="kv"><dt>用户名</dt><dd><code>' + esc(r.username) + '</code></dd>' +
                 '<dt>密码</dt><dd><code>' + esc(r.password) + '</code></dd></dl><p class="muted small">密码只显示这一次。在 ' + esc(siteUrl('/')) + ' 用这个用户名和密码登录就行。</p>';
             });
@@ -972,7 +1010,7 @@
         if (!ask('删掉全部 ' + d.items.length + ' 个测试账号？\n\n账号和它们的学习记录都删掉，不能恢复。真正内测的人的账号不受影响。')) return;
         busy(rs, postJSON('/beta-test/reset', { count: d.items.length })).then(function (r) { alert('删掉了 ' + r.deleted + ' 个测试账号。'); testsView(); }, function () { testsView(); });
       };
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   function openClass(id) {
     if (ST.denied || !isAdmin()) return;
@@ -1054,7 +1092,10 @@
 
   /* ---------- 发版对比：发版前后各几天的日均数字，和几个入口的点击次数 ---------- */
   function compareView() {
+    var current = painting('compare');
+    if (!current) return;
     getJSON('/releases').then(function (rel) {
+      if (!current()) return;
       var at = ST.at || (rel.items[0] && rel.items[0].at) || null, days = ST.days || 14;
       var pick = '<form class="toolbar" id="cmpF"><label class="muted">发版 <select id="cmpRel"><option value="">按日期</option>' + rel.items.map(function (r) {
           return '<option value="' + r.at + '"' + (Number(r.at) === Number(at) ? ' selected' : '') + '>' + esc(r.tag) + ' · ' + esc(when(r.at)) + '</option>'; }).join('') + '</select></label>' +
@@ -1063,6 +1104,7 @@
       var head = '<div class="head-row"><div><h1>发版对比</h1><p class="muted">发版前后各 ' + days + ' 天的日均数字（北京时间）。发版后不满 ' + days + ' 天的，按已经过去的天数算。</p></div>' + pick + '</div>';
       if (!at) { main.innerHTML = head + '<section class="card"><p>还没有记下发版时间。下一次发版后会自动记下；也可以先选一个日期。</p></section>'; return bindCmp(); }
       return getJSON('/compare?at=' + at + '&days=' + days).then(function (d) {
+      if (!current()) return;
         var ch = function (b, a) { if (b == null || a == null) return '—'; if (!b) return a ? '新出现' : '—'; var p = Math.round(100 * (a - b) / b); return '<span class="' + (p > 0 ? 'up' : p < 0 ? 'down' : '') + '">' + (p > 0 ? '+' : '') + p + '%</span>'; };
         main.innerHTML = head +
           '<section class="card"><h2>' + esc(when(d.at)) + ' 前后</h2><p class="muted">发版后已经过了 ' + d.after_days + ' 天。人少的时候，几个人的变化就会让比例跳得很大；「新学员一周内回来的比例」要等发版满一周才准。</p>' +
@@ -1075,7 +1117,7 @@
           '</tbody></table>' : '<p class="muted">还没有点击记录。</p>') + '</section>';
         bindCmp();
       });
-    }).catch(fail);
+    }).catch(failOn(current));
     function bindCmp() {
       var f = document.getElementById('cmpF'); if (!f) return;
       document.getElementById('cmpRel').onchange = function (e) { ST.at = e.target.value || null; compareView(); };
@@ -1094,7 +1136,10 @@
     if (g) { g.textContent = k > 99 ? '99+' : String(k || 0); g.hidden = !k; }
   }
   function feedbackView() {
+    var current = painting('feedback');
+    if (!current) return;
     getJSON('/feedback?status=' + FB.status + '&page=' + FB.page).then(function (d) {
+      if (!current()) return;
       fbBadge(d.counts.new);
       var dev = function (v) {
         var bits = [];
@@ -1136,16 +1181,19 @@
       main.querySelectorAll('[data-fb]').forEach(function (b) {
         b.onclick = function () {
           b.disabled = true;
-          postJSON('/feedback/status', { id: Number(b.dataset.fb), status: b.dataset.to }).then(feedbackView).catch(function (e) { alert(e.message); b.disabled = false; });
+          postJSON('/feedback/status', { id: Number(b.dataset.fb), status: b.dataset.to }).then(feedbackView).catch(function (e) { failed(e); b.disabled = false; });
         };
       });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 留存和漏斗：注册以后走到了哪一步；按开始学习的那周，之后几周还有多少人在学 ---------- */
   var FN = { days: 0 };
   function funnelView() {
+    var current = painting('funnel');
+    if (!current) return;
     Promise.all([getJSON('/funnel?days=' + FN.days), getJSON('/cohorts')]).then(function (res) {
+      if (!current()) return;
       var f = res[0], co = res[1], first = (f.steps[0] && f.steps[0].count) || 0;
       main.innerHTML =
         '<div class="head-row"><div><h1>留存和漏斗</h1><p class="muted">' + esc(f.note) + '</p></div>' +
@@ -1170,13 +1218,16 @@
             }).join('') + '</tr>';
           }).join('') + '</tbody></table></div></section>';
       document.getElementById('fnDays').onchange = function (e) { FN.days = Number(e.target.value); funnelView(); };
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 材料：每篇多少人学、学到哪一步、轻松读的难度评价；管理员可以下架 ---------- */
   var CT = { days: 0, level: '', q: '', only: '', limit: 60 };
   function contentView() {
+    var current = painting('content');
+    if (!current) return;
     getJSON('/content?days=' + CT.days).then(function (d) {
+      if (!current()) return;
       var items = d.items.filter(function (m) {
         return (!CT.level || m.level === CT.level) && (!CT.q || (m.title + ' ' + m.id).toLowerCase().indexOf(CT.q.toLowerCase()) >= 0) &&
           (CT.only !== 'used' || m.learners) && (CT.only !== 'unused' || !m.learners) && (CT.only !== 'hidden' || m.hidden);
@@ -1216,7 +1267,7 @@
           busy(b, postJSON('/material/hide', { pack: b.dataset.hide, hidden: hide, reason: reason })).then(contentView);
         };
       });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 词书和考试 ---------- */
@@ -1225,7 +1276,10 @@
   // hid stay hidden). Looked at once a week.
   var WX = { days: 7 };
   function extrasView() {
+    var current = painting('extras');
+    if (!current) return;
     return getJSON('/word-extras?days=' + WX.days).then(function (d) {
+      if (!current()) return;
       main.innerHTML =
         '<div class="head-row"><div><h1>单词搭配反馈</h1><p class="muted">学员在单词卡上标「这条不对」的 AI 常用搭配和近义、易混词，按标的人数排。每周看一次：确实不对的点「下架」，所有学员都看不到；下架错了可以「放回」。这里看不到是谁标的。</p></div></div>' +
         '<div class="card toolbar"><div class="chips">' + [[7, '近 7 天'], [30, '近 30 天'], [0, '全部']].map(function (x) {
@@ -1256,14 +1310,17 @@
           busy(b, postJSON('/word-extras/put-back', { id: Number(b.dataset.wxup) })).then(extrasView, function () { /* shown */ });
         };
       });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   // 单词插图反馈 (管理员 only; both sites; 单词动画 marked 动画, the same take-down): pictures learners marked 「这张图不合适」 (vocab_service.image_reports,
   // B2), most learners first, the reasons counted, the last notes, no names; 下架 hides a picture for everyone with a
   // reason (the file stays), 放回 undoes it. Looked at once a week, like 单词搭配反馈.
   var WI = { days: 7 };
   function imagesView() {
+    var current = painting('images');
+    if (!current) return;
     return getJSON('/word-images?days=' + WI.days).then(function (d) {
+      if (!current()) return;
       main.innerHTML =
         '<div class="head-row"><div><h1>单词插图反馈</h1><p class="muted">学员在单词卡上点「这张图不合适」的插图，按标的人数排。每周看一次：确实不合适的点「下架」，所有学员都看不到（图片文件不删）；下架错了可以「放回」。这里看不到是谁标的。</p></div></div>' +
         '<div class="card toolbar"><div class="chips">' + [[7, '近 7 天'], [30, '近 30 天'], [0, '全部']].map(function (x) {
@@ -1293,7 +1350,7 @@
           busy(b, postJSON('/word-images/put-back', { w: b.dataset.wiup })).then(imagesView, function () { /* shown */ });
         };
       });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   // 查词反馈 (管理员 only): the AI explanations of 查词 (word_lookup, B2 #687) a learner marked 「这条不对」: taken off at
   // once, waiting here. 放回 shows it to everyone again; 删除 drops it, and the next learner who asks gets a new one written.
@@ -1331,7 +1388,10 @@
         }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的词典释义报错。</p>') + '</section>';
   }
   function lookupsView() {
+    var current = painting('lookups');
+    if (!current) return;
     return getJSON('/lookup-flagged').then(function (d) {
+      if (!current()) return;
       lkBadge(d.waiting);
       var sense = function (x) { return esc(typeof x === 'string' ? x : (x && (x.zh || x.meaning || x.def || x.text)) || ''); };
       main.innerHTML =
@@ -1380,7 +1440,7 @@
           busy(b, postJSON('/lookup-flagged/delete', { q: b.dataset.lkdel, lang: b.dataset.lang })).then(lookupsView, function () { /* shown */ });
         };
       });
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   // 「这个词在这句里」 (B2 #700): only sentences of the site's own texts are kept and can be marked, so no learner text here.
   // The word is marked in its sentence (first whole-word match, else the phrase); 放回/删除 go by its key.
@@ -1412,7 +1472,10 @@
         }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的这类解释。</p>') + '</section>';
   }
   function booksView() {
+    var current = painting('books');
+    if (!current) return;
     getJSON('/books').then(function (d) {
+      if (!current()) return;
       var b = d.books, ex = d.exams;
       main.innerHTML =
         '<div class="head-row"><div><h1>词书和考试</h1><p class="muted">每本词书有多少人在背、平均背到哪（「已学」是复习过至少一次或标为熟知的词）；考试练习的次数、平均分和各部分的正确率。员工账号不算。</p></div></div>' +
@@ -1427,14 +1490,17 @@
             return '<tr><td>' + esc(x.title) + '</td><td class="num">' + n(x.papers) + '</td><td class="num">' + n(x.learners) + '</td><td class="num"><b>' + x.avg_pct + '%</b></td><td class="num opt">' + x.best_pct + '%</td>' +
               '<td class="num opt">' + x.avg_minutes + ' 分钟</td><td class="small">' + x.parts.map(function (pt) { return esc(pt.title) + ' ' + (pt.pct == null ? '—' : pt.pct + '%'); }).join(' · ') + '</td><td class="opt">' + esc(rel(x.last)) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted">还没有人做过考试练习。</p>') + '</section>';
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 公告：学员打开「今日」时在最上面看到的一句话 ---------- */
   var LINKS = [['', '不带链接'], ['#/guide', '操作指南'], ['#/library', '书库'], ['#/cards', '单词'], ['#/vocab/plan', '词书计划'], ['#/practice', '练习'], ['#/exam', '考试练习'], ['#/report', '这周的报告'], ['#/feedback', '问题反馈'], ['#/me', '我的']];
   function linkName(l) { var x = LINKS.filter(function (k) { return k[0] === l; })[0]; return x ? x[1] : l; }
   function announceView() {
+    var current = painting('announce');
+    if (!current) return;
     getJSON('/announcements').then(function (d) {
+      if (!current()) return;
       var cur = d.current;
       main.innerHTML =
         '<div class="head-row"><div><h1>公告</h1><p class="muted">一句话，学员（包括没登录的）打开「今日」时在最上面看到，点「知道了」就不再显示这一条。同一时间只有一条：发新的，旧的就结束。适合说维护时间、新功能、活动。</p></div></div>' +
@@ -1469,7 +1535,7 @@
         var hc = document.getElementById('hmClear');
         if (hc) hc.onclick = function () { if (ask('清空鸿蒙内测邀请码？内测版下载页的鸿蒙卡片回到「即将开放」。')) busy(hc, postJSON('/settings/harmony-link', { url: '' })).then(announceView, function () { /* shown */ }); };
       }
-    }).catch(fail);
+    }).catch(failOn(current));
   }
   // 内测版后台 only (GET /announcements carries it there): 鸿蒙内测邀请码 (the owner, 2026-11-26 evening: Huawei gives an
   // invite code, 30 days, a new one each month; 「登录后显示」). One field takes the code or, should Huawei give one, a
@@ -1579,7 +1645,10 @@
   }
 
   function aiView() {
+    var current = painting('ai');
+    if (!current) return;
     getJSON('/ai?days=' + AIV.days).then(function (d) {
+      if (!current()) return;
       var lim = d.limits, cs = d.costs || { kinds: [], models: [], by_day: [], total: {}, budget: {}, prices: {}, platforms: {}, choices: [] }, tot = cs.total || {}, bud = cs.budget || {};
       var max = Math.max.apply(null, d.by_day.map(function (x) { return x.count; }).concat([1]));
       var cmax = Math.max.apply(null, cs.by_day.map(function (x) { return x.cost; }).concat([0.0001]));
@@ -1686,7 +1755,7 @@
           body.routes[k] = sel.value;
           if (!ask('「' + task + '」改用 ' + label(sel.value) + '？马上生效。')) { aiView(); return; }
           sel.disabled = true;
-          postJSON('/settings/ai-routes', body).then(aiView, function (e) { alert(e.message); aiView(); });
+          postJSON('/settings/ai-routes', body).then(aiView, function (e) { failed(e); aiView(); });
         };
       });
       var allGo = document.getElementById('allGo');
@@ -1724,7 +1793,7 @@
       wireLookupLimits(aiView);
       main.querySelectorAll('[data-sample]').forEach(function (b) { b.onclick = function () { AIV.sample = b.dataset.sample; main.querySelectorAll('[data-sample]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); aiSamples(); }; });
       if (AIV.sample) aiSamples();
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   function sampleOut(kind, o) {
@@ -1741,7 +1810,9 @@
     var box = document.getElementById('samples');
     if (!box || !AIV.sample) return;
     box.innerHTML = '<p class="muted">正在抽…</p>';
+    var mine = AIV.box = {}, current = function () { return !ST.denied && ST.tab === 'ai' && AIV.box === mine; };
     getJSON('/ai/samples?n=5&kind=' + encodeURIComponent(AIV.sample)).then(function (d) {
+      if (!current()) return;
       box.innerHTML = (d.items.length ? d.items.map(function (x, i) {
         return '<div class="card flat" style="margin:8px 0;padding:10px 12px"><div class="small"><b>' + esc(x.title || '') + '</b>' + (x.level ? ' · ' + esc(x.level) : '') + (x.source ? '<div class="muted">原句：' + esc(x.source) + '</div>' : '') + '</div>' +
           sampleOut(d.kind, x.output) + '<div class="row between small muted" style="margin-top:6px"><span>' + esc(when(x.created)) + '</span>' +
@@ -1755,7 +1826,7 @@
           busy(b, postJSON('/ai/samples/redo', { kind: d.kind, key: x.key })).then(function () { b.textContent = '已删掉，下次重写'; b.disabled = true; });
         };
       });
-    }).catch(function (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { if (current() && !lost(e)) box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
   }
 
   /* ---------- 后台任务：例句预生成、每日热点、备份 ---------- */
@@ -1774,8 +1845,11 @@
   }
 
   function tasksView() {
+    var current = painting('tasks');
+    if (!current) return;
     clearTimeout(TK.timer);
     getJSON('/tasks').then(function (d) {
+      if (!current()) return;
       var ex = d.examples, pg = ex.progress || {}, tk = ex.task || {}, st = TASK_STATE[ex.state] || [ex.state, 'off'], dl = d.daily;
       main.innerHTML =
         '<div class="head-row"><div><h1>后台任务</h1><p class="muted">在服务器上跑的活：给词书里还没有例句的词提前写好 AI 例句、每天的热点材料、数据库备份。</p></div>' +
@@ -1819,11 +1893,14 @@
       if (again) again.onclick = function () { busy(again, postJSON('/daily/run', { again: true })).then(function (r) { again.textContent = r.message; again.disabled = true; }); };
       if (run) run.onclick = function () { busy(run, postJSON('/daily/run', {})).then(function (r) { run.textContent = r.message; run.disabled = true; }); };
       if (ex.state === 'running' || ex.state === 'waiting') TK.timer = setTimeout(function () { if (ST.tab === 'tasks' && !document.hidden) tasksView(); }, 5000);
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   function logView() {
+    var current = painting('log');
+    if (!current) return;
     getJSON('/log').then(function (d) {
+      if (!current()) return;
       main.innerHTML =
         '<div class="head-row"><div><h1>操作记录</h1><p class="muted">管理员在后台做的每一件事都记在这里：谁、什么时候、对哪一项、结果。停用和恢复账号、退出所有设备、改水平和每日新词、员工账号、下架材料、AI 额度、例句预生成、公告、热点、导出、重设密码链接（链接本身不记录）。</p></div>' +
         '<div class="toolbar"><button class="btn" id="reload">刷新</button></div></div>' +
@@ -1832,13 +1909,13 @@
           return '<tr><td>' + esc(when(r.created)) + '</td><td>' + esc(r.email) + '<div class="muted">' + esc(r.role_label) + '</div></td><td>' + esc(r.action_label) + '</td><td>' + esc(r.target) + '</td><td>' + esc(r.detail) + '</td></tr>'; }).join('') +
           '</tbody></table></div>' : '<p class="muted">还没有记录。</p>') + '</section>';
       document.getElementById('reload').onclick = logView;
-    }).catch(fail);
+    }).catch(failOn(current));
   }
 
   /* ---------- 路由：#tab 或 #tab/参数（#learners/12 打开 12 号学员；#learners/f=disabled 先筛选） ---------- */
   var VIEWS = { overview: overview, learning: learningView, funnel: funnelView, compare: compareView, speed: speedView, survey: surveyStats, responses: responses,
     learners: learnersView, classes: classesView, aiquota: aiQuotaView, invites: invitesView, feedback: feedbackView, content: contentView, books: booksView, extras: extrasView, images: imagesView, lookups: lookupsView, announce: announceView, ai: aiView, tasks: tasksView, tests: testsView, errors: errorsView, log: logView };
-  var ADMIN_TABS = ['aiquota', 'responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
+  var ADMIN_TABS = ['aiquota', 'responses', 'learners', 'classes', 'invites', 'feedback', 'extras', 'images', 'lookups', 'errors', 'log', 'tests'];
   var GROUP_HOME = { data: 'overview', people: 'learners', content: 'content', ops: 'ai' };
   function route() {
     if (ST.denied) return;

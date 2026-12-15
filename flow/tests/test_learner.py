@@ -279,7 +279,8 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual([m['sentences'][i][:8] for i in m['breaks']], ['I hope y', 'The room', 'Thanks s', 'Best wis'])
         self.assertIn('Hi Mr. Chen,\n\nI hope you are well.', json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['body'])
         own = nx.material(self.c, 1, PID)[0]
-        self.assertEqual((own['breaks'], own['paras']), ([], []))  # Flow's own texts are one paragraph
+        # Flow's own texts: the editor's paragraphs since 5.12 (blank lines between sentences), never a single line break
+        self.assertEqual(own['breaks'], own['paras'])
 
     def test_weekly_report_and_email(self):
         nx.mark(self.c, 1, PID, 'check')

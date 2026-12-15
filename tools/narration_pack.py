@@ -20,7 +20,7 @@ from pathlib import Path
 
 VOICES = ('us-f', 'us-m', 'uk-f', 'uk-m')
 ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*'
-                r'|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}')  # = next_service.NARRATION_ID
+                r'|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}|say-[0-9a-f]{8}')  # = next_service.NARRATION_ID
 
 SCRIPT = r'''#!/bin/bash
 # {name}: narration for {n} materials x {nv} voices ({files} files), listed in {index}. Made by tools/narration_pack.py.
@@ -34,7 +34,7 @@ L=/tmp/{name}.txt
 date; echo "audio dir: $A"
 cd $S && sha256sum -c --quiet SHA256SUMS && echo "sha ok" || {{ echo ABORT_SHA; exit 1; }}
 tar -tf {name}.tar > $L || {{ echo ABORT_LIST; exit 1; }}
-grep -qvE '^(us|uk)-(f|m)/((v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9-]+|tem4-dict-[0-9]{{2}}(-slow)?|tem4-pron-[0-9a-f]{{8}})\.(m4a|json)$' $L && {{ echo ABORT_NAMES; exit 1; }}
+grep -qvE '^(us|uk)-(f|m)/((v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9-]+|tem4-dict-[0-9]{{2}}(-slow)?|tem4-pron-[0-9a-f]{{8}}|say-[0-9a-f]{{8}})\.(m4a|json)$' $L && {{ echo ABORT_NAMES; exit 1; }}
 [ $(( $(wc -l < $L) )) -eq {files} ] || {{ echo ABORT_COUNT; exit 1; }}
 while read -r f; do [ -e "$A/$f" ] && {{ echo "ABORT_EXISTS $f"; exit 1; }}; done < $L
 mkdir -p $BK && {{ [ -e $A/{index} ] && cp -p $A/{index} $BK/{index} || true; }} && cp $L $BK/added.txt && echo "backup $BK"
