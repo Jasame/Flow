@@ -10,6 +10,14 @@ def saved_earlier(c, cid):
     """A card saved some time ago: due now (a word saved today waits for tomorrow, next_service.save_card)."""
     c.execute('UPDATE next_cards SET due=created WHERE id=?', (cid,)); c.commit()
 
+def every_table(c):
+    """Every row of every table, to compare before and after a request sent again."""
+    out = {}
+    for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+        out[t] = [tuple(r) for r in c.execute('SELECT * FROM "%s"' % t).fetchall()]
+    return out
+
+
 class FsrsTests(unittest.TestCase):
     def test_new_item_goes_through_steps_then_grows(self):
         now = 1_800_000_000
@@ -780,6 +788,73 @@ class ReadingLinkedTests(unittest.TestCase):
         self.assertEqual(s, 200); self.assertEqual(list(out['examples']), [word])
         self.assertEqual(vs.extra_examples(self.c, word)[0]['title'], 'AI 例句')
         self.assertEqual(vs.ai_examples(self.c, 1, {'words': [word]})[0], {'examples': {}})  # cached: no second call
+
+    def test_the_same_examples_request_sent_again_gets_its_examples_and_costs_nothing(self):
+        # Q1 2026-12-15: the second try found the examples saved, "nothing to write", and answered with none
+        word = next(w for _, w in vs.book_words()['gre'] if not vs.examples(w) and not vs.extra_examples(self.c, w))
+        reply = json.dumps({'examples': [{'word': word, 'sentence': f'She used the word {word} in her essay.', 'translation': '她在文章里用了这个词。'}]})
+        data = {'words': [word, 'decision'], 'request_id': 'next-ex-again1'}
+        with patch('chat_service.request_model', return_value=(reply, 'stop')) as m:
+            first, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual((s, list(first['examples'])), (200, [word]))
+            before = every_table(self.c)
+            again, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual(s, 200); self.assertEqual(again['examples'], first['examples'])
+            self.assertEqual(m.call_count, 1)
+            self.assertEqual(every_table(self.c), before)
+            r, s = vs.ai_examples(self.c, 1, {'words': ['decision', 'borrow'], 'request_id': 'next-ex-again1'})  # other words, same number
+            self.assertEqual((s, r.get('code')), (409, 'request_reused'))
+            self.assertEqual(every_table(self.c), before)
+
+    def test_a_partly_written_examples_batch_sent_again_costs_nothing_more(self):
+        words = [w for _, w in vs.book_words()['gre'] if not vs.examples(w) and not vs.extra_examples(self.c, w)][:3]
+        reply = json.dumps({'examples': [{'word': w, 'sentence': f'She used the word {w} in her essay.', 'translation': '好。'} for w in words[:2]]})
+        data = {'words': words, 'request_id': 'next-ex-part-01'}
+        with patch('chat_service.request_model', return_value=(reply, 'stop')) as m:
+            first, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual((s, sorted(first['examples'])), (200, sorted(words[:2])))
+            before = every_table(self.c)
+            again, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual(s, 200); self.assertEqual(again['examples'], first['examples'])
+            self.assertEqual((m.call_count, every_table(self.c)), (1, before))
+
+    def test_examples_on_an_english_page_are_saved_and_sent_again_costs_nothing(self):
+        # B2 2026-12-15: ai_lang.mark adds 'lang': 'en' to the result; it was taken for a word (TypeError after the charge)
+        word = next(w for _, w in vs.book_words()['gre'] if not vs.examples(w) and not vs.extra_examples(self.c, w))
+        reply = json.dumps({'examples': [{'word': word, 'sentence': f'She used the word {word} in her essay.', 'translation': '好。'}]})
+        data = {'words': [word], 'request_id': 'next-ex-en-0001'}
+        with patch('chat_service.request_model', return_value=(reply, 'stop')) as m, patch('ai_lang.en', return_value=True):
+            first, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual((s, list(first['examples'])), (200, [word]))
+            self.assertTrue(vs.extra_examples(self.c, word))
+            before = every_table(self.c)
+            again, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual(s, 200); self.assertEqual(again['examples'], first['examples'])
+            self.assertEqual((m.call_count, every_table(self.c)), (1, before))
+
+    def test_the_same_undo_sent_again_is_done_and_changes_nothing(self):
+        # Q1 2026-12-15: the first undo worked, the second said 「这一张已经不能撤销了」 and the page kept the card as rated
+        cid = nx.save_card(self.c, 1, {'text': 'serendipity'})[0]['card']['id']
+        rated, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'good', 'operation_id': 'rate-op-0001'})
+        first, s = vs.undo(self.c, 1, {'id': cid, 'operation_id': 'rate-op-0001'})
+        self.assertEqual(s, 200)
+        before = every_table(self.c)
+        again, s = vs.undo(self.c, 1, {'id': cid, 'operation_id': 'rate-op-0001'})
+        self.assertEqual(s, 200); self.assertEqual(again['card'], first['card'])
+        self.assertEqual(every_table(self.c), before)
+        # rated again under a new number, then the old undo sent again: the new rating stays
+        again2, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'easy', 'operation_id': 'rate-op-0003'})
+        before = every_table(self.c)
+        r, s = vs.undo(self.c, 1, {'id': cid, 'operation_id': 'rate-op-0001'})
+        self.assertEqual(s, 200); self.assertEqual(r['card']['stability'], again2['card']['stability'])
+        self.assertEqual(every_table(self.c), before)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_reviews WHERE rating='easy'").fetchone()[0], 1)
+        self.assertEqual(vs.undo(self.c, 1, {'id': cid, 'operation_id': 'rate-op-0001', 'rating': 'hard'})[1], 409)  # a rating that is not its own
+        self.assertEqual(every_table(self.c), before)
+        # another number, or another learner's card, is still refused; so is a card that was never rated under this number
+        self.assertEqual(vs.undo(self.c, 1, {'id': cid, 'operation_id': 'rate-op-0002'})[1], 409)
+        self.assertEqual(vs.undo(self.c, 2, {'id': cid, 'operation_id': 'rate-op-0001'})[1], 409)
+        self.assertEqual(every_table(self.c), before)
 
     def test_test_skips_known_bands_in_exam_books(self):
         band = {w: k for k in vs.BOOKS for _, w in vs.book_words()[k]}
