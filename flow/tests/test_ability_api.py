@@ -178,7 +178,7 @@ class PointTests(Db):
                          [('independent', 'later_day', False, False, 1), ('tried', 'later_day', True, False, 2)])
 
     def test_the_lesson_opened_that_day_makes_it_no_later_day(self):
-        for way in ('node', 'mix', 'read', 'given'):
+        for way in ('node', 'mix', 'exam', 'read', 'given'):
             with self.subTest(way):
                 for t in ('learning_events', 'item_ledger', 'item_exposures'):
                     self.c.execute(f'DELETE FROM {t}')
@@ -193,6 +193,8 @@ class PointTests(Db):
                     import graph_links as GL
                     other = next(b if a == P else a for a, b, _ in GL.CONFUSABLE if P in (a, b))
                     self.get('mix', pair=f'{P},{other}')
+                elif way == 'exam':  # the answer to another of its questions, shown on an exam's result page (Q1)
+                    ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(self.questions()[9][0])], NOW + DAY); self.c.commit()
                 elif way == 'given':  # given in a round and left there
                     ev.issue(self.c, self.uid, 'mix', [GB.keys(self.questions()[9][0])])
                 else:  # reading a text that has it is not touching the rule
