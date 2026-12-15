@@ -443,6 +443,8 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 
 ![跟读：每句的发音分和要练的音](shot:shadow)
 
+「跟读」标签页下面的「去读 →」和精听一样：在这一页听过一半以上句子的原声，「听」才打勾；只读了没听过就点，会直接去「读」，「听」先不打勾。
+
 > 注意：跟读的发音分是 AI 听录音给的估计，用来看哪里要多练、有没有进步，不是专业测评。口音本身不扣分，只看别人能不能听清。
 
 > 提示：精选材料和较早的简版材料用 Kokoro 合成朗读。没有现成录音时，语流会尝试逐句朗读。若额度不足、网络不佳或生成太慢，会尝试用浏览器或系统自带的声音。设备不支持或没有可用声音时，可以稍后重试，也可以直接去「读」。
@@ -497,6 +499,10 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 **Resume Check** — Stay signed in to the same account in the same browser on this device. Refresh or reopen the article and go to Check. With unchanged questions and locally saved progress, you’ll resume at the first unanswered question. Earlier answers show only right or wrong. Guests can’t resume. Signing out, switching accounts or clearing site data may reset the round.
 
 结果页显示本机作答结果。同一轮里多次回答同一道题，按最先同步成功的答案计分。
+
+**看过帮助的题**：做理解题之前，如果在这篇的「听」或「读」里查过词、点过句尾 ✦ 看 AI 讲解、打开过中文导读，或者开着中文辅助看到了句子的中文，答题时会一起记下「看过帮助」。对错照常算，只是学习记录里不算「独立做对」。语法题也一样：一天之内已经看过这道题的答案，再做对也不算独立做对。哪篇用过帮助，这台设备记一天，退出登录就删掉。
+
+**Help before answering** — If you looked up a word, opened an AI explanation (✦), opened the Chinese guide, or read sentences with Chinese help on in this article’s Listen or Read, your Check answers are saved as answered with help. They still count as right or wrong, but not as done on your own. Grammar questions work the same way: a question whose answer you saw in the last day doesn’t count as done on your own. This device remembers which articles you had help with for a day; signing out clears it.
 
 This page shows your local result. For each question in this round, the first answer to sync counts.
 
@@ -595,7 +601,7 @@ This page shows your local result. For each question in this round, the first an
   - 听熟：看着原文听，点「播放这一段」（AI 朗读），放完两遍「我听了两遍」才能点。
   - 跟读：一句一句来，先点 ▶ 听，再点录音键跟着说，语流听一下这一句（每句用一次 AI 次数；不到一秒的录音不算，不会交出去）；每句都说完点「这一段跟读完了」。没过的话点「再来一遍」，已经过了的句子不用再说。
   - 首字母、关键词、提纲：只看每个词的首字母、每句的关键词、这一段的小标题，把它说出来，说完点「说对了」或「卡住了」。想对一下可以点「看原文」。连着两次「说对了」升一级。
-  - 脱稿：录一遍让语流听，这一步马上开放；在这之前，推荐整篇脱稿或到了脱稿级的段，先看提纲说一遍。
+  - 脱稿：不看稿子录一遍（整篇或一段；太长的请分段），语流听一下。看着都背出来了，还要你点「这几句我都是背出来的」才算过；有漏的、卡的地方当场告诉你。每一句一个色块：绿色越深说得越好，灰色是卡了或读错，虚线空格是漏了；点一块看听到的是什么，转写错了点「我说的是对的」。每遍用一次 AI 次数，每天最多 20 遍。稿子页下面能看最近几遍的色块对比。
   - 练完只写「过了」或「还差一点」，不打分。
 - **整理提纲**：点「整理提纲」，AI 给每段起个小标题、找出每句的关键词（用一次 AI 次数）。已经有提纲时按钮是「重新整理提纲」，会先提醒一次：重新整理会换掉现在的提纲，包括你改过的地方。「改提纲」可以自己改小标题、和上一段怎么接、每句的关键词。
 - **设置**：要背到什么程度、每天练几分钟、哪天要用，在稿子页下面随时能改。那天过了稿子会归档，改一个新的日子就能接着练。
@@ -616,6 +622,8 @@ This page shows your local result. For each question in this round, the first an
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
 - 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。
 - If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
+- 还有记录没上传时，「我的」入口旁会显示一个灰色数字，「我的」页顶部会出现「还有 N 条没上传」。点开能看到是哪几类记录，联网时可以点「现在重试」；上传前，别的设备上看不到这些记录。服务器不再接受的记录（比如题目已经更新），重试后会写明有几条已失效并从列表移除，觉得不对可以点「反馈给我们」。
+- **Not synced yet** — While some of your work is still waiting to send, a grey number shows by 我的 (Me), and the top of that page says “N not synced yet”. Tap it to see what is waiting and, when online, tap “Try again now”. Your other devices see this work only after it is sent. Records the server no longer accepts (for example, the questions changed) are counted as no longer valid and removed; tap “Tell us” if that looks wrong.
 - 断网时页面会提示「现在没网：已存到本机的 N 篇还能学」；页面打不开时，下面也会列出存好的材料，点一篇就能学。
 
 ## 把学会的一句做成卡片
@@ -935,6 +943,8 @@ This page shows your local result. For each question in this round, the first an
 1. 填标题（可以不填），把英文正文粘贴进去（200–8000 个字符），选话题或让它自动判断。
 2. 点「保存并开始学」。
 3. 想要理解题和地道表达，在文章列表里点「出题和挑表达」（用 AI）。
+
+**内测版：从字幕文件导入**：粘贴框上面多一个按钮「从字幕文件导入（.srt / .vtt）」。选一个字幕文件（不超过 2 MB），语流在你的手机或电脑上把它读成文字，填进粘贴框：序号、时间轴、字体标记、[音乐] 这类声音说明、歌词和滚动字幕里重复的行都会去掉。**文件本身不上传**，保存的只有你检查过的文字，文章列表里记着它来自哪个字幕文件（只记文件名）。字幕超过 8000 个字符，会按句子分成几段，旁边选「第几段」，一次存一段。影视字幕只供自己学习，不要分享。正式版还没有这个按钮。
 
 **粘贴进来的格式会认出来**：空行隔开的是段落；邮件的称呼（Dear …,）、正文和落款（Best wishes, 下面一行署名）分开；「- 」「• 」「1. 」开头的清单每项一行；「Anna: …」这样的对话每人一行；短短一行、没有句号的标题单独一段。从网页或 PDF 复制来、每行在固定宽度处断开的文字，会重新接成整段（行尾被断开的单词，比如 infor- / mation，也会接回来），首行缩进的地方另起一段。Windows 的换行、多余的空格和看不见的字符都会清掉。
 
@@ -1871,7 +1881,7 @@ Linux 电脑版还在测试，欢迎试用和反馈。只有 64 位（x86_64）�
 
 # 隐私和数据 {#privacy}
 
-更新日期：2026-12-09 ｜ 生效日期：2026-11-25
+更新日期：2026-12-15 ｜ 生效日期：2026-11-25
 
 语流只收学英语用得上的信息。这一章说清楚：存了什么、存在哪里、哪些内容会交给哪家 AI、保存多久、谁能看到，以及你自己能做什么。
 
@@ -1961,6 +1971,7 @@ Linux 电脑版还在测试，欢迎试用和反馈。只有 64 位（x86_64）�
 - 你导入的文章合成的朗读音频，只给你自己用，60 天后删除（再听时重新合成）；删掉文章或注销账号时一起删除。
 - 背诵稿（内测版）：和你导入的文章一样，账号在就一直保留，可以随时删，删掉或注销账号时一起删除。每一遍背诵的转写和 AI 诊断保留 180 天，之后自动删除；删掉这篇稿子或注销时一起删除。背诵的录音不保存。每天脱稿诊断了几次（用来算每天的上限）7 天后删除。
 - 随身听听过的记录和回想小测每个词的对错（内测版），和练习记录一样保存 180 天，之后自动删除；可以自己删，也能导出；注销账号时一起删除。
+- 做题记录（内测版）：出题、看提示和看答案的流水保存 180 天，之后自动删除；每道题第一次出给你、第一次看答案、第一次作答的时间，账号在就保留；「删除全部记录」或注销账号时一起删除。「导出我的数据」里有。
 - 随身听当天那节课的音频（内测版），只给你自己用，3 天后删除；删掉里面用到的文章或注销账号时一起删除。
 - 查词时「让 AI 解释」和「这个词在这句里是什么意思」每天问了几次：只记次数，不记查了哪个词、哪一句，3 天后删除。AI 写好的这些解释不带账号，给所有人共用；点「这条不对」只记下有人点过、不记是谁，这条先撤下等我们复核。
 - 每天的 AI 用量和朗读字数保留 90 天，之后只留不带账号的总数；额度调整的记录在账号存在期间保留，注销账号时一起删除。
@@ -2101,6 +2112,11 @@ App 访问网站时，会在浏览器标识（User-Agent）的末尾写上「Flo
   - 用来做什么：保存进度、安排复习、算周报和能力雷达，也用来挑接下来学什么（可以关掉，见上面的[「按学习记录推荐」](#/guide/personalize)）。同一次请求重试时直接给出上次的结果，不重复收费。也会把所有人的 AI 批改结果合在一起，算成平均分、比例这类数字，用来检查 AI 批改的质量；看不到具体内容，也不按人统计。
   - 什么时候收：学习的时候。
   - 不提供会怎样：不登录也能学，进度只存在你的设备上，换了设备就没有了。
+- **做题记录（内测版）**：题目什么时候出给你、看没看提示和答案、第几次作答、用时。只记题号（单词卡记是哪个词），不记你写的字和录音。
+  - 用来做什么：判断一道题对你是不是新题。
+  - 什么时候收：做题的时候。
+  - 保存多久：出题和提示的流水保存 180 天；每道题第一次的时间账号在就保留；「删除全部记录」或注销账号时删除；「导出我的数据」里有。
+  - 不提供会怎样：不登录就不记。
 - **你写的文字和 AI 的批改**：作文、翻译、复述、仿写和练习里写的回答，以及你导入的文章。
   - 用来做什么：批改、讲解，让你回看自己写过的和导入的。
   - 什么时候收：你提交批改或导入文章的时候。
@@ -2248,6 +2264,7 @@ App 访问网站时，会在浏览器标识（User-Agent）的末尾写上「Flo
 - 2026-12-09：查词（「让 AI 解释」和「这个词在这句里是什么意思」）不再只在内测版；写明每天问了几次只记次数、3 天后删除，「这条不对」不记是谁点的。
 - 2026-12-09：单词插图（语流和内测版都有）：写明插图是事先画好的，画图不用你的信息；记下你标「这张图不合适」的哪张图、原因和留言（账号在就保留，可放回）。
 - 2026-12-09：加词典释义的「这条不对」：记哪个词、原因、留言和时间，处理完 180 天后删除；查词和单词卡每天显示几次释义、收到几次报错只记次数，不记是谁。
+- 2026-12-15：加「做题记录」（内测版）：题目什么时候出给你、看没看提示和答案、第几次作答、用时，只记题号，用来判断一道题对你是不是新题；出题和提示的流水 180 天后删除，每道题第一次的时间账号在就保留，「删除全部记录」或注销时删除，导出数据里有。
 
 # 键盘和手势：用得更快 {#keys}
 

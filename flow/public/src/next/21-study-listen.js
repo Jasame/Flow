@@ -2,6 +2,7 @@
        (m.sentence_zh: the translation written with a sentence's AI 讲解; nothing is asked of the AI when the page opens) */
     const sentZh = (s, cls) => {
       const zh = zhHelp() && (m.sentence_zh || {})[s];
+      if (zh) HELP.use('zh', id);  // shown with the text: help for its 理解 questions (20-study.js HELP)
       return zh ? `<span class="${cls}" data-zh lang="zh-CN">${esc(zh)}</span>` : '';
     };
     const zhHelpNote = ls => zhHelp() && ls.some(s => !(m.sentence_zh || {})[s])
@@ -690,7 +691,7 @@
         pane.querySelectorAll('.line.sh.cur').forEach(x => x.classList.remove('cur')); l.classList.add('cur');
       }, true));  // capture: a tap on ▶ of another sentence plays it and makes it the one
       const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.finish) REC.finish(); };
-      const orig = (i, then) => { if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
+      const orig = (i, then) => { st.heard[i] = 1; if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
       async function record(i, btn) {
         if (REC.finish) { REC.finish(); return; }
         if (document.hidden || studyOwner !== snapOwner() || !btn.isConnected || !micReady(() => record(i, btn))) return;
@@ -779,7 +780,12 @@
       pane.querySelectorAll('[data-r]').forEach(b => b.onclick = () => record(Number(b.dataset.r), b));
       pane.querySelectorAll('[data-c]').forEach(b => b.onclick = () => compare(Number(b.dataset.c)));
       pane.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => aiCheck(Number(b.dataset.ai), b));
-      pane.querySelector('#toRead').onclick = () => { stop(); markStep('listen'); go('read'); };
+      // 听 counts only when the text was played here too, as on 精听: reading along is not the same as having listened
+      pane.querySelector('#toRead').onclick = () => {
+        stop();
+        if (st.heardAll || Object.keys(st.heard).length * 2 >= ls.length) markStep('listen'); else toast('这一步还没打勾：听过一半以上才算听完');
+        go('read');
+      };
       const shf = pane.querySelector('#shFollow');  // 跟读模式 is on 精听's player: there, with it on
       if (shf) shf.onclick = () => {
         stop();

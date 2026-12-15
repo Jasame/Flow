@@ -172,8 +172,8 @@ jobs:
     # a fork's pull request runs on GitHub's machines whatever ci_runner.py printed; the MSI's job-started hook
     # (tools/msi-setup.sh) refuses one too, since a fork can also edit this file
     runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '"ubuntu-24.04"' || (matrix.share <= fromJSON(needs.changes.outputs.msi_ui || '0') && '["self-hosted","msi"]' || '"ubuntu-24.04"')) }}
-    timeout-minutes: 20  # a share took about 6 minutes (2026-11-24); by 2026-12-01 five shares took up to 14 on GitHub's
-                         # machines, so six shares (about 10 there) and 20 minutes leave room for the groups still coming
+    timeout-minutes: 30  # on the MSI the slowest share took 16.5-19 minutes of the old 20 (main, 2026-12-14); 30 leaves
+                         # room for that and for a share that falls back to GitHub's machines
     strategy:
       fail-fast: false
       matrix:
@@ -218,10 +218,14 @@ jobs:
           python tools/test_quick_layout.py
           python tools/test_join_flow.py
           python tools/test_voice_layout.py
-          python tools/test_player_continuity.py
           python tools/test_listen_notice_layout.py
           python tools/test_network_notice_layout.py
           python tools/test_mic_samples.py
+      # Moved off share 2 (2026-12-15): with it there, share 2 was the slowest of the six (up to 18 minutes).
+      - name: Player continuity regression
+        if: matrix.share == 6
+        run: |
+          python tools/test_player_continuity.py
       - name: Multi-device UI tests (this share's groups)
         run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/6 --out "$RUNNER_TEMP/ui-out"
       - name: Screenshots when something failed

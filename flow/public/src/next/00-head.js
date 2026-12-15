@@ -98,11 +98,30 @@
     if (uiLang() === 'en') opt.headers['X-Flow-Lang'] = 'en';  // the server answers in English too (ui_lang.py)
     // X-Requested-With: our own header (切换账号 needs it signed out too: another site's form cannot send it, account_switch.py)
     if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(body); }
+    // No answer at all (a weak network that keeps the connection open) must not leave a button waiting for ever (A2
+    // 2026-12-15: an import held 60 s, button still disabled, nothing said). Give up after a while and say so, as for a
+    // lost connection: 30 s, plus time to send a big body (a screenshot, a recording) at ~200 kbit/s; an AI call (it
+    // carries a request_id) and an offline download wait 130 s, just over the server's own 120 s (nginx), so a slow AI
+    // answer still arrives. The server may have done it: callers say 「未能确认」 and a retry is safe (request_id,
+    // operation_id). No AbortController (before iOS 12.1): as before.
+    const limit = (body && typeof body.request_id === 'string') || /[?&]offline=1/.test(path) ? 130000 : 30000 + Math.round((opt.body ? opt.body.length : 0) / 25);
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let late = false;
+    const timer = ctl ? setTimeout(() => { late = true; ctl.abort(); }, limit) : 0;
+    if (ctl) {
+      if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', () => ctl.abort(), { once: true }); }
+      opt.signal = ctl.signal;
+    }
+    const tooLate = () => {
+      noteIssue('api', '等不到回复', path.split('?')[0]);
+      const e = new Error(zhEn('网络太慢，等了很久没有回复，请稍后重试', 'The network is too slow: no answer came. Try again later')); e.network = true; e.timeout = true; return e;
+    };
     let r;
     const waiting = aiWait(path, body);
-    try { r = await fetch(path, opt); } catch (x) { waiting(); if (signal && signal.aborted) throw x; noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
-    const t = await r.text().catch(() => '');
-    waiting();
+    try { r = await fetch(path, opt); } catch (x) { clearTimeout(timer); waiting(); if (late) throw tooLate(); if (signal && signal.aborted) throw x; noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
+    let t = await r.text().catch(() => null);
+    clearTimeout(timer); waiting();
+    if (t === null) { if (late) throw tooLate(); t = ''; }
     aiQuotaSeen(r.headers.get('X-Flow-AI-Quota'), r.ok);
     let j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { /* not JSON: an error page */ }
     if (!r.ok) {
@@ -235,6 +254,8 @@
   // 雅思备考 (2026-12-08, ielts/split.md): its own switch, the same way (next_service.ielts); the IELTS speaking practice there
   // already does not ask it
   function ieltsOn() { return !!(S.home && S.home.session && S.home.session.ielts); }
+  // 导入文件 (B4, 2026-12-15): subtitle files (later PDFs) read in the browser into the paste box; 内测版 only
+  function importFilesOn() { return !!(S.home && S.home.session && S.home.session.import_files); }
   function hasProfile() { return S.user ? !!(S.home && S.home.profile) : !!(S.guest && S.guest.level); }
   // goal: 今日 also ranks a guest's texts by the main 学习目的 kept on the device (the server only ranks by it, stores nothing)
   function guestQuery(first, goal) {

@@ -128,13 +128,16 @@ class RuleTests(unittest.TestCase):
 class RecordingTests(unittest.TestCase):
     def test_built_in_split_is_the_recorded_one(self):
         """Every built-in material splits as its narration was recorded (sentence numbers of ✦, read-along, the
-        recording's start and end times, 听写), and none has a paragraph or 自动分段 (only imports get that)."""
+        recording's start and end times, 听写). Since 5.12 (2026-12-15) the editor's paragraphs are blank lines between
+        sentences only: no single line break, and the text without them is the recorded one sentence for sentence."""
         from content_v50 import all_materials
         ms = all_materials()
         self.assertGreater(len(ms), 500)
         for p in ms:
-            self.assertEqual(nx.sentences(p['body']), RECORDED_SPLIT(p['body']), p['id'])
-            self.assertEqual((nx.line_starts(p['body']), nx.paragraph_starts(p['body'])), ([], []), p['id'])
+            flat = ' '.join(p['body'].split('\n\n'))
+            self.assertEqual(nx.sentences(p['body']), RECORDED_SPLIT(flat), p['id'])
+            self.assertEqual(nx.line_starts(p['body']), nx.paragraph_starts(p['body']), p['id'])  # every new line begins a paragraph
+            self.assertNotIn('\n', p['body'].replace('\n\n', ''), p['id'])
 
 
 class ImportTests(unittest.TestCase):

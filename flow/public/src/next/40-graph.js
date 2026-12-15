@@ -128,7 +128,7 @@
         if (!ok) { b.classList.add('wrong'); fb.innerHTML = zhEn('提示：', 'Hint: ') + zhPart(guided.scaffold); return; }  // a hint and another go
       } else {
         const q = n.practice[+box.dataset.i];
-        try { const r = await api('/api/next/node/answer', { question: q.id, choice: o }); ok = r.correct; answer = r.answer; why = r.explanation;
+        try { const r = await api('/api/next/node/answer', { question: q.id, choice: o, assisted: false }); ok = r.correct; answer = r.answer; why = r.explanation;
           if (r.label) { const st = view.querySelector('#nodeStatus'), was = st.className; st.className = 'node-chip st st-' + r.status; st.textContent = r.label;
             if (r.status === 'solid' && !/st-solid/.test(was)) { st.classList.add('lit-up'); toast('点亮了！「' + n.title + '」做题已验证'); }
             view.querySelector('#nodeProof').textContent = proofText(r.status, r.proof); }

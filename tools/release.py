@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build/validate the allowlisted upgrade ZIP without touching deployed services."""
 import argparse
+import ast
 import hashlib
 import io
 import json
@@ -65,6 +66,7 @@ def check_requirements(files):
             if len(lists) != 2:
                 raise ValueError('Website upgrade file-list format changed; review packaging')
             required += lists[0].split() + ['public/' + x for x in lists[1].split()]
+            check_installed_imports(files, set(lists[0].split()))
         for name in required:
             if name.endswith('/') or name == 'tests/':
                 continue
@@ -79,6 +81,33 @@ def check_requirements(files):
         raise ValueError('Missing website tests')
     if 'flow-gateway/tests/test_gateway.py' not in files:
         raise ValueError('Missing gateway tests')
+
+
+def imported_modules(source):
+    """The top-level module names a Python source imports: import x, from x import y, __import__('x') and
+    importlib.import_module('x'), anywhere in the file (also inside functions)."""
+    names = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names.update(a.name.split('.')[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            names.add(node.module.split('.')[0])
+        elif (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)
+              and isinstance(node.args[0].value, str)
+              and (getattr(node.func, 'id', None) == '__import__' or getattr(node.func, 'attr', None) == 'import_module')):
+            names.add(node.args[0].value.split('.')[0])
+    return names
+
+
+def check_installed_imports(files, installed):
+    # The reverse of the operand check: a flow/ module that another shipped flow/ module imports must be in
+    # upgrade.sh's FLOW_FILES, or the server upgrades without it and fails to start (No module named ...).
+    # #899 found evidence_rules.py and history_service.py listed for release but never installed.
+    modules = {PurePosixPath(n).stem for n in files if re.fullmatch(r'flow/\w+\.py', n)}
+    for name in sorted(n for n in files if re.fullmatch(r'flow/\w+\.py', n)):
+        for module in sorted(imported_modules(files[name].decode()) & modules):
+            if module + '.py' not in installed:
+                raise ValueError(f'Imported but not installed by flow/upgrade.sh: flow/{module}.py (imported by {name})')
 
 
 def archive_bytes(root):
