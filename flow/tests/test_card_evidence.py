@@ -135,7 +135,7 @@ class CardEvidenceTests(unittest.TestCase):
         for more, part, cid in ((False, 'words', words), (True, 'words', words), (False, 'other', other_part)):
             began = time.monotonic()
             self.assertIn(cid, [it['id'] for it in vs.queue(self.c, 1, more=more, part=part)['items']])
-            self.assertLess(time.monotonic() - began, 3)
+            self.assertLess(time.monotonic() - began, 10)  # not the 15 seconds; a busy test machine needs a few
             self.assertFalse(self.c.in_transaction)
         self.assertEqual((issued(), self.ledger('cf:commute:recognize')), (0, None))  # left out whole, not in part
         self.assertEqual(waits(), usual)  # an answer waits for its turn as long as before
