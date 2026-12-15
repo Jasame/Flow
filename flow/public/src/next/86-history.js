@@ -288,7 +288,7 @@
             const reply = await orderedRedo(owner, { id, i: it.i, how: 'say' }, pending => {
               if (!here() || blob !== recording) return null;
               if (pending()) throw new Error(zhEn('这句的重练记录尚未同步。请联网后再试。', 'Your practice result needs to sync first. Reconnect and try again.'));
-              return api('/api/next/history/resay', { id, i: it.i, audio, request_id: rid('rs') });
+              return api('/api/next/history/resay', { id, i: it.i, audio, request_id: sameRid('rs', [id, it.i, audio]) });
             });
             if (!reply || !here() || blob !== recording || !redoCurrent(owner)) return;
             const x = reply.result;

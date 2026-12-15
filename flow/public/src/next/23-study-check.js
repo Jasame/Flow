@@ -7,7 +7,7 @@
         if (mk) mk.onclick = async () => {
           if (!S.user) return needLogin('登录后可以让 AI 出题。');
           mk.disabled = true; mk.innerHTML = '<span class="spin"></span> 正在出题…';
-          try { await api('/api/next/import/enrich', { id, request_id: rid('ie') }); delete MAT[id]; toast('题目出好了'); route(true); }
+          try { await api('/api/next/import/enrich', { id, request_id: sameRid('ie', id) }); delete MAT[id]; toast('题目出好了'); route(true); }
           catch (e) { toast(e.message); mk.disabled = false; mk.textContent = '✦ 让 AI 出几道理解题'; }
         };
         return;

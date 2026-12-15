@@ -86,7 +86,7 @@ class OfflineTabs(unittest.TestCase):
         rewrite = section('22-study-read', "      const mk = pane.querySelector('#mkVar')", '      reader.onclick =')
         self.a.evaluate("""() => {
           document.body.innerHTML='<button id="mkVar">rewrite</button><button data-ver="o" aria-selected="true">original</button>';
-          const pane=document.body,id='p',st={},rid=()=>'test',stopAlong=()=>{},read=()=>{};
+          const pane=document.body,id='p',st={},sameRid=()=>'test',stopAlong=()=>{},read=()=>{};
           let m=MAT.p={...pack('v1'),answers:undefined,user_level:'A2'};
         """ + toggle + rewrite + "}")
 
