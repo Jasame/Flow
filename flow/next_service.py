@@ -1229,9 +1229,14 @@ def graph(c, uid, level=None):
     order = path_order(meta)
     route = [{'band': b, 'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'due': n in due, 'focus': n in focus,
                                     'prereq': meta[n]['prereq']} for n in order if node_level(n) == b]} for b in ('A2', 'B1', 'B2', 'C1')]
+    proved, points = GB.point_states(c, uid, graph=states) if phase1() else (None, None)  # 能力页新版: beside the old status, until the page is switched
+    if proved:
+        for v in [v for t in topics for v in t['nodes']] + [v for b in route for v in b['nodes']]:
+            v['state'] = proved[v['id']]
     links = {'prereq': [[m['prereq'], n] for n, m in meta.items() if m['prereq'] in meta],
              'confusable': [[a, b] for a, b, _ in GL.CONFUSABLE if a in meta and b in meta]}
-    return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links}
+    return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links,
+            **({'points': points} if points else {})}
 
 
 _TOGETHER = {}
@@ -1319,6 +1324,8 @@ def node_answer(c, uid, data):
         c.commit()
         st = graph_states(c, uid)[q['node']]
         out.update(status=st['status'], label=STATUS_LABEL[st['status']], proof=st['proof'], review=review)
+        if phase1():
+            out['state'] = GB.point_states(c, uid)[0][q['node']]
     return out, 200
 
 
@@ -1359,7 +1366,7 @@ def node(c, uid, nid, level=None):
     __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': drill, 'review': GB.review_of(c, uid, nid),
+            'practice': drill, 'review': GB.review_of(c, uid, nid), **({'state': GB.point_states(c, uid, graph=states_all)[0][nid]} if phase1() else {}),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
@@ -2845,7 +2852,8 @@ def get(c, uid, path, q):
     if path == '/api/next/growth':
         return __import__('growth_report').month(c, uid, one('month') or None)
     if path == '/api/next/radar':
-        return __import__('ability_radar').radar(c, uid), 200
+        ar = __import__('ability_radar')  # v=2: the page that knows the new shape; an older page gets what it knows
+        return (ar.skills if phase1() and one('v') == '2' else ar.radar)(c, uid), 200
     if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
         return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
     if path == '/api/next/assess/test':

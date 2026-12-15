@@ -65,7 +65,7 @@ class SupportCases(unittest.TestCase):
         self.assertFalse(ER.ASSISTED_FROM_SUPPORT)  # G1.md §7 item 1 is the owner's call
         self.assertEqual([ER.assisted(x, 1) for x in (None, 0, 1)], [None, 0, 1])
         with patch.object(ER, 'ASSISTED_FROM_SUPPORT', True):
-            self.assertEqual([ER.assisted(0, s) for s in (None, 0, 1, 3)], [None, 0, 1, 1])
+            self.assertEqual([ER.assisted(0, s) for s in (None, 0, 1, 3)], [0, 0, 1, 1])  # help not known: the old value stays (ASS-06)
 
 
 class Db(unittest.TestCase):
