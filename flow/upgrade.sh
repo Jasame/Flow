@@ -268,6 +268,7 @@ FLOW_FILES=(
   exam_service.py
   exam_sprint.py
   exam_types.py
+  experiments.py
   feedback_digest.py
   feedback_service.py
   field_service.py

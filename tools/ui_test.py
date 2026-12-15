@@ -143,8 +143,8 @@ def typing(pg):
 
 
 def answer_all(pg, pick=0):
-    """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option, -1 = the last), then 下一题,
-    and 看结果 after the last. Returns what each screen showed after its answer."""
+    """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option on screen, -1 = the last),
+    then 下一题, and 看结果 after the last. Returns what each screen showed after its answer."""
     seen = []
     for _ in range(12):
         opts = pg.query_selector_all('#pane .q .ans:not([disabled])')
@@ -154,8 +154,11 @@ def answer_all(pg, pick=0):
         seen.append(pg.evaluate("""() => { const b = document.getElementById('chkGo').getBoundingClientRect(), tabs = document.querySelector('nav.tabs'), t = tabs ? tabs.getBoundingClientRect() : null;
           return { qs: document.querySelectorAll('#pane .q').length, left: document.querySelectorAll('#pane .chk-o:not(.gone)').length, right: document.querySelectorAll('#pane .ans.right').length,
                    mine: document.querySelectorAll('#pane .ans .me').length, wrong: document.querySelectorAll('#pane .ans.wrong').length, go: document.getElementById('chkGo').textContent,
-                   head: document.querySelector('#pane .chk-h b').textContent, dots: document.querySelectorAll('#pane .chk-dots i').length, on: document.querySelectorAll('#pane .chk-dots i.on').length,
+                   head: document.querySelector('#pane .chk-h b').textContent, rightK: (document.querySelector('#pane .ans.right .k') || {}).textContent, dots: document.querySelectorAll('#pane .chk-dots i').length, on: document.querySelectorAll('#pane .chk-dots i.on').length,
                    goBottom: Math.round(b.bottom), floor: t && getComputedStyle(tabs).position === 'fixed' && t.top > innerHeight / 2 ? Math.round(t.top) : innerHeight }; }"""))
+        h = seen[-1]['head']
+        if h[-1:] in 'ABCD' and h[-2:-1] == ' ':  # 「正确答案是 X」 names the letter shown on the right answer (5.11: options shown in their own order)
+            assert h[-1] == seen[-1]['rightK'], seen[-1]
         pg.click('#chkGo'); pg.wait_for_timeout(300)
     return seen
 

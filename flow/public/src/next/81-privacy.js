@@ -273,6 +273,23 @@
       <a class="link small" href="#/guide/personalize" data-doc="personalize">用到了哪些记录（隐私说明）</a>
       <button class="btn ghost" data-close type="button">完成</button></div>`);
   }
+  // 参加效果对比 (D2 2026-12-15; experiments.py): only where the server offers it (S.home.compare true or false)
+  function compareRow() {
+    return `<label class="grow gswitch gi" for="meCmpSw">${fiTile('gauge')}<span class="t">参加效果对比（内测版）</span><input type="checkbox" class="sw-in" id="meCmpSw" role="switch"${S.home.compare ? ' checked' : ''} aria-describedby="meCmpFoot"><span class="sw" aria-hidden="true"></span></label>`;
+  }
+  const COMPARE_FOOT = '<span id="meCmpFoot">随机分组试不同的练法，只看各组汇总，不看个人。</span><a class="link tiny" href="#/guide/experiments" data-doc="experiments">了解更多</a>';
+  function compareWire() {
+    const sw = document.getElementById('meCmpSw');
+    if (sw) sw.onchange = async () => {
+      const want = sw.checked; sw.disabled = true;
+      try {
+        const r = await api('/api/next/experiments', { on: want });
+        if (S.home) S.home.compare = r.on;
+        sw.checked = r.on;
+      } catch (e) { sw.checked = !want; toast(e.message); }
+      sw.disabled = false;
+    };
+  }
   // 我的 → 账号和隐私 → 数据存放: what was agreed, and 撤回同意 (the account is paused at once).
   function storageSheet() {
     meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">数据存放</h2>
