@@ -1,3 +1,3 @@
-099d55e78d4203c96344c79b06af97d2fc11a97f 3191f69246d91375cadf25f70e62d8c154bdd6d3aa40d2bd4c19d3a8b273f812 e2e light ref=build-e8300ad4eab7 tag=b370 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
-# b370 main: Merge pull request #955 from Jasame/card-issue-lock = build of e8300ad4eab7
+4d3b54cbe3b0bef8ba8f351a2c64956ce3f2f641 7b170732b7224e7efcc6811dc92490fe770bbb75ad901bf2bc1f6e34db7bfe24 e2e light ref=build-24ca7edcbace tag=b371 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
+# b371 main: Merge pull request #972 from Jasame/release-notes-r49 = build of 24ca7edcbace
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
