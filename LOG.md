@@ -3142,3 +3142,10 @@
   - #946 从 PDF 导入（内测版）：在设备上读，只上传选中的段落（开局和考试、内容、操作指南、发版和构建）
 - 自检：DEPLOYED，装了 13 个文件（5 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49632890499
+
+### b386 · 2026-12-16 04:18
+- main `91a3b63`，构建 `cb66ecf`
+- 新合并的 PR（自 b385 起）：
+  - #976 语法题库：33 个语法点各补 10 道题（内容、操作指南）
+- 自检：DEPLOYED，装了 9 个文件（1 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49637666451
