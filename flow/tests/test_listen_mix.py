@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, next_service as nx, vocab_service as vs, word_clip, listen_mix as lm, tts_service as tts  # noqa: E402
+import db_seed
 
 # a recording's frames: each one tells where it came from, so a cut can be checked frame by frame
 def frame(tag, k):
@@ -49,7 +50,7 @@ class Case(unittest.TestCase):
         self.story = recording(audio / 'us-f' / 'campus-a2.m4a', 2, 120)
         (audio / 'us-f' / 'campus-a2.json').write_text(json.dumps({'v': 1, 'sentences': [{'s': 0, 'e': 1.8}, {'s': 2.0, 'e': 3.0}]}))
         (audio / 'index.json').write_text(json.dumps({'campus-a2': ['us-f']}))
-        app.init()
+        db_seed.init()
         self.c = app.db()
         for n in ('lin', 'mei'):
             self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (n, 'h'))

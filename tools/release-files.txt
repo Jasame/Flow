@@ -368,6 +368,7 @@ flow/state_service.py
 flow/studio_setup.py
 flow/survey_service.py
 flow/teacher_service.py
+flow/tests/db_seed.py
 flow/tests/question_flaws_1215.txt
 flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
@@ -420,6 +421,7 @@ flow/tests/test_css_vars.py
 flow/tests/test_daily_knowledge.py
 flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
+flow/tests/test_db_seed.py
 flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
 flow/tests/test_distractor_sync.py

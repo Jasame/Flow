@@ -108,6 +108,8 @@
       window.addEventListener('hashchange', revoke);
       return release;
     }
+    // closes the count of the sentence being heard (精听 and 跟读 both stop it); see hearing() below
+    const heardStop = () => { const count = st.count; st.count = null; clearInterval(st.tick); if (count) count(true); };
     async function listen() {
       MINI.undock();  // 精听 docks it again below; 跟读 and 听写 have their own buttons
       const again = parts()[3] === 'again' && !!S.user;
@@ -117,6 +119,27 @@
         if (S.user && BF_LEVELS.includes(m.user_level) && !(m.steps || []).includes('listen') && (m.listen_qs || []).length && !m.variant) { st.bf = { k: null }; st.blind = true; }
       }
       st.heard = st.heard || {};  // the sentences played on this visit: 听完了 counts when at least half of them were
+      // A sentence is heard once more than half of it has played (2026-12-15: the tap on ▶ used to be enough). The time
+      // is counted only while something is sounding, so a pause, a stop or the next tap a moment later does not count.
+      // Counted by the clock, not by ticks: a hidden page or a locked phone runs a timer once a second or not at all while
+      // the sound goes on. When the sentence is closed (the next one, or a stop), the time since the last tick is added
+      // if it was sounding then.
+      const hearing = (i, secs, playing) => {
+        heardStop();
+        if (i < 0 || st.heard[i]) return;
+        let ms = 0, last = performance.now(), was = false;
+        const count = closing => {
+          const now = performance.now(), on = closing ? was : playing();
+          if (on) ms += now - last;
+          last = now; was = on;
+          if (ms > secs * 500) { st.heard[i] = 1; if (!closing) heardStop(); }
+        };
+        st.count = count;
+        st.tick = setInterval(() => { if (!pane.isConnected) heardStop(); else count(false); }, 100);
+      };
+      const sounding = () => !NAR.audio.paused || !CLIP.audio.paused || SV.active || (TTS.ok && speechSynthesis.speaking);
+      // how long sentence i takes: its part of the recording at the player's rate, else about three words a second
+      const saidSecs = (nm, ls, i) => (nm ? (nm.sentences[i].e - nm.sentences[i].s) / NAR.eff() : ls[i].split(' ').length * 0.33 / TTS.rate);
       if (parts()[3] === 'shadow' && !st.shadowSet) { st.shadowSet = true; st.mode = 'shadow'; }  // from a 跟读 record's 再练一次 (86-history.js)
       // from 练习 → 跟读 and 读's 「跟读」 button: 精听 with 跟读模式 on
       if (parts()[3] === 'follow' && !st.followSet) {
@@ -179,7 +202,8 @@
       const lineEl = i => pane.querySelector(`.line[data-i="${i}"]`);
       const heardEnough = () => Object.keys(st.heard).length * 2 >= ls.length;
       const setNow = i => {
-        if (i >= 0) st.heard[i] = 1;  // played on this visit (听完了, 先盲听)
+        // played on this visit (听完了, 先盲听); LONG says when it is playing (the app's own player has no <audio> here)
+        hearing(i, i >= 0 ? saidSecs(nm, ls, i) : 0, () => { const r = LONG.of(PKEY); return r ? r.state === 'playing' : sounding(); });
         pane.querySelectorAll('.line').forEach(el => { const on = Number(el.dataset.i) === i; el.classList.toggle('now', on); if (!on) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); });
       };
       const light = (el, c) => { if (!el) return; if (c == null) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); else lightWord(el, c); };
@@ -690,8 +714,8 @@
         if (l.classList.contains('cur')) return;
         pane.querySelectorAll('.line.sh.cur').forEach(x => x.classList.remove('cur')); l.classList.add('cur');
       }, true));  // capture: a tap on ▶ of another sentence plays it and makes it the one
-      const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.finish) REC.finish(); };
-      const orig = (i, then) => { st.heard[i] = 1; if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
+      const stop = () => { heardStop(); REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.finish) REC.finish(); };
+      const orig = (i, then) => { hearing(i, saidSecs(nm, ls, i), sounding); if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
       async function record(i, btn) {
         if (REC.finish) { REC.finish(); return; }
         if (document.hidden || studyOwner !== snapOwner() || !btn.isConnected || !micReady(() => record(i, btn))) return;
