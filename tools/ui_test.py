@@ -7467,9 +7467,9 @@ def round2_checks(browser, errs):
         got = pg.evaluate("""() => { const all = [...document.querySelectorAll('.wp-filt button')].map(b => { const r = document.createRange(); r.selectNodeContents(b);
             const t = r.getBoundingClientRect(), x = b.getBoundingClientRect(); return { t: b.textContent, spill: Math.round(Math.max(x.left - t.left, t.right - x.right)), h: Math.round(x.height), lines: r.getClientRects().length }; });
           const box = document.querySelector('.wp-filt').getBoundingClientRect(), last = [...document.querySelectorAll('.wp-filt button')].map(b => b.getBoundingClientRect().right);
-          return { look: document.documentElement.dataset.look, all, out: Math.max(...last) > box.right + 1, wide: document.documentElement.scrollWidth - innerWidth }; }""")
-        check(dev, f'the word filters in English, {w}×{h}{", large text" if big else ""}{", " + f if f else ""}: every word inside its own button on one line',
-              got['look'] == ('big' if big else 'std') and len(got['all']) >= 3 and all(x['spill'] <= 0 and x['lines'] == 1 for x in got['all']) and not got['out'] and got['wide'] <= 0, got)
+          return { look: document.documentElement.dataset.look, on: [...document.querySelectorAll('.wp-filt [aria-pressed="true"]')].map(b => b.dataset.f), all, out: Math.max(...last) > box.right + 1, wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, f'the word filters in English, {w}×{h}{", large text" if big else ""}{", " + f if f else ""}: every word inside its own button on one line, the one in force chosen',
+              got['look'] == ('big' if big else 'std') and got['on'] == [f] and len(got['all']) >= 3 and all(x['spill'] <= 0 and x['lines'] == 1 for x in got['all']) and not got['out'] and got['wide'] <= 0, got)
         ctx.close()
 
     # ---- 练习 in the first week: 全部练习 opened, a row of it, then back: open still, where it was left
