@@ -4073,13 +4073,15 @@ def speak_bar_check(browser):
         const enc = new TextEncoder();
         const body = new ReadableStream({ start(c) { window.__sse = { push: s => c.enqueue(enc.encode(s)), end: () => c.close(), asked: JSON.parse(o.body) }; } });
         return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })); }; }"""
-    parts = [f'Sentence {i}: of course, and here is a little more for you to read while the rest of this answer is still on its way to the page.' for i in range(1, 5)]
+    parts = [f'Sentence {i}: of course, and here is a little more for you to read while the rest of this answer is still on its way to the page.' for i in range(1, 6)]
     ev = lambda n, d: f'event: {n}\ndata: {json.dumps(d)}\n\n'
     def begin(pg):
         n = pg.evaluate("document.querySelectorAll('#chat .msg.ai').length")
         pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000)
         pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]}))
-        pg.wait_for_function("n => document.querySelectorAll('#chat .msg.ai').length > n", arg=n, timeout=8000); pg.wait_for_timeout(150)  # the page's own scroll to the new line has begun
+        pg.wait_for_function("n => document.querySelectorAll('#chat .msg.ai').length > n", arg=n, timeout=8000)
+        # the page's own scroll to the new line is over: a short flick in the middle of it is swallowed by Chrome (CI, 476 → 594)
+        pg.evaluate("() => new Promise(done => { let y = scrollY, same = 0, moved = false, n = 0; const t = setInterval(() => { if (scrollY !== y) { moved = true; same = 0; y = scrollY; } else same++; if ((moved && same >= 4) || ++n > 60) { clearInterval(t); done(); } }, 25); })")
     def finish(pg):
         asked = pg.evaluate('window.__sse.asked')
         pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('result', {'result': {'heard': asked.get('text') or '', 'reply': ' '.join(parts), 'pace': 'same', 'hint': 'Say what size you would like.', 'say': ''}, 'remaining': 9, 'request_id': asked.get('request_id')}))
@@ -4095,22 +4097,46 @@ def speak_bar_check(browser):
     y2 = pg.evaluate('scrollY'); x = pg.evaluate(READ)
     check(dev, '口语情景, an answer written out sentence by sentence: scrolled back by hand right after its first sentence, the next sentences do not pull the page down',
           abs(y2 - y1) <= 2 and x['bottom'] > x['bar'] + 60 and not errors, {'after the finger': y1, 'after two more sentences': y2, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
-    flick(-3000); pg.wait_for_timeout(500)  # back at the end by hand
-    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 3, 'text': parts[3]})); pg.wait_for_timeout(1200)
+    # back at the end by hand, and at once the next sentence, and one more while the page is on its own way to that one:
+    # the page's own scrolling, so soon after the finger, is not the learner reading back
+    flick(-3000); pg.wait_for_timeout(300)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 3, 'text': parts[3]})); pg.wait_for_timeout(120)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 4, 'text': parts[4]})); pg.wait_for_timeout(1400)
     x = pg.evaluate(READ)
-    check(dev, '口语情景, the same answer: back at the end by hand, the page follows it again (the sentence after is above the bar)', x['stuck'] and clear(x) and not errors, (x, errors[:1]))
+    check(dev, '口语情景, the same answer: back at the end by hand, the page follows it again (two more sentences, the second while the page is still moving, are above the bar)', x['stuck'] and clear(x) and not errors, (x, errors[:1]))
     finish(pg); x = pg.evaluate(READ)
     check(dev, '口语情景, the same answer: whole, it is above the bar and the next line can be sent', x['stuck'] and clear(x) and not pg.evaluate("document.getElementById('dlgSend').disabled") and not errors, (x, errors[:1]))
-    ctx.close()
+    # The order that went wrong on a slow machine (CI, 2026-12-15), made on purpose: the finger moves, the next sentence is
+    # written in before the page has heard of the scroll, and only then does the scroll event come. The finger still wins.
+    begin(pg); pg.wait_for_timeout(1800)  # the page at the end of the new answer's first sentence, at rest, the last touch long over
+    y = pg.evaluate("""async () => { const y0 = scrollY;
+      window.dispatchEvent(new Event('touchmove'));
+      const b = [...document.querySelectorAll('#chat .msg.ai .b')].pop(); b.textContent += ' One more sentence is written in just now.';
+      await new Promise(r => queueMicrotask(r));
+      scrollTo({ top: y0 - 300, behavior: 'instant' });
+      return [y0, scrollY]; }""")
+    pg.wait_for_timeout(900); y1 = pg.evaluate('scrollY')
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': parts[1]})); pg.wait_for_timeout(250)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 2, 'text': parts[2]})); pg.wait_for_timeout(1200)
+    y2 = pg.evaluate('scrollY')
+    check(dev, '口语情景, the finger moves, a sentence is written in, then the scroll event comes (in that order): the page stays where the finger took it, also with the sentences after',
+          y[0] > 300 and y[1] == y[0] - 300 and abs(y1 - y[1]) <= 2 and abs(y2 - y[1]) <= 2 and not errors, {'at the end': y[0], 'the finger took it to': y[1], 'a moment later': y1, 'after two more sentences': y2, 'errors': errors[:1]})
+    finish(pg); ctx.close()
     # the screen turned upright some seconds after the learner scrolled by hand (back, and to the end again), the browser
     # throwing the page to its top first as iOS does: that jump is not the learner reading back, the last answer is in sight
     ctx, pg, seen, errors = talk(1180, 820, True, motion='no-preference')
     cdp = ctx.new_cdp_session(pg)
     flick(260); pg.wait_for_timeout(400); flick(-3000); pg.wait_for_timeout(2200)
+    # an iPad still turning drops the scrolling the page begins then, or moves the page itself up to 0.6 s later (B8): here
+    # everything the page asks for in the first 0.7 s is dropped. So it goes in one step, not smoothly, and looks again
+    # a second after the turn.
+    pg.evaluate("""() => { const real = window.scrollBy.bind(window), t0 = Date.now(); window.__by = [];
+      window.scrollBy = function (o) { const eaten = Date.now() < t0 + 700; window.__by.push([o && o.behavior, eaten]); if (!eaten) real(o); }; }""")
     pg.evaluate('scrollTo(0, 0)'); pg.wait_for_timeout(60)
-    pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(1500)
-    x = pg.evaluate(READ)
-    check(dev, '口语情景: turned upright a while after scrolling by hand, the page thrown to its top by the browser: the last answer is above the bar again', x['stuck'] and clear(x) and not errors, (x, errors[:1]))
+    pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(2200)
+    x = pg.evaluate(READ); by = pg.evaluate('window.__by')
+    check(dev, '口语情景: turned upright a while after scrolling by hand, the page thrown to its top by the browser and its first scrolling dropped: the last answer is above the bar again, gone to in one step',
+          x['stuck'] and clear(x) and len(by) >= 1 and all(b[0] == 'auto' for b in by) and any(not b[1] for b in by) and not errors, (x, by, errors[:1]))
     ctx.close()
     # a narrow window with a mouse has the bar stuck too: 向上翻页 on the keyboard in the middle of an answer is the learner reading back as well
     ctx, pg, seen, errors = talk(768, 1024, True, lines=3, motion='no-preference', touch=False)

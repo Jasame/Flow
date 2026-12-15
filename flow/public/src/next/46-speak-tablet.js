@@ -79,15 +79,20 @@
     // its first words in sight.
     // The learner's own scrolling wins (B8 on an iPad, the same day: scrolled back while an answer was being written
     // out, the page went down to the end again with every sentence). While an answer grows, the page follows it only
-    // if the learner is at its end, and only the learner moving the page says where they are (byHand: a finger, a
-    // wheel, a key or the mouse outside the bar, so 向上翻页 and the scroll bar too), at once, also in the middle of
-    // the page's own scroll; the page's own scrolling, a keyboard coming up or a turn of the screen never does. Back
-    // at the end by hand, the page follows again. A new line in the talk is gone to as before.
-    // byHand is a time: scrolling counts as the learner's for a moment after their last move and for as long as it
-    // goes on (a flick carries on by itself), not for good. Else a learner who once scrolled by hand and later turned
-    // the screen had the browser's own jump (iOS throws the page to its top) taken for reading back, and the last
-    // answer was left out of sight (B8).
-    let tail = null, due = 0, atEnd = true, byHand = 0;
+    // if the learner is at its end. They have left the end when the page goes back (up) in the moment after a move of
+    // theirs: a finger, a wheel, a key or the mouse outside the bar, so 向上翻页 and the scroll bar too. They are back
+    // when such scrolling ends at the end. A new line in the talk is gone to as before.
+    // - byHand is a time: scrolling counts as the learner's for a moment after their last move and for as long as it
+    //   goes on (a flick carries on by itself), not for good. A turn of the screen long after (iOS throws the page to
+    //   its top) or a keyboard coming up is not them reading back.
+    // - Nothing but time ends that moment. The next sentence may be written in between the finger moving and the
+    //   page hearing of the scroll (a slow machine; any iPad now and then): the scroll that comes after is still theirs.
+    // - The page's own scrolling goes down, to the end, so it can come in that moment and not be taken for reading back.
+    // - The screen turned or a keyboard come up (sized): the page goes to its place in one step, and looks again twice
+    //   in the second after. An iPad still turning drops a smooth scroll begun then and sends nothing more, or moves
+    //   the page itself up to 0.6 s later (B8), so the last answer stayed out of sight. A learner who has scrolled
+    //   back by then is left where they are, as always.
+    let tail = null, due = 0, atEnd = true, byHand = 0, lastY = 0, jump = 0;
     const HAND = ['touchmove', 'wheel', 'keydown', 'mousedown'];
     const vv = window.visualViewport;
     const where = () => {
@@ -99,8 +104,8 @@
     };
     const gone = () => {
       if (chat.isConnected) return false;
-      removeEventListener('scroll', scrolled); removeEventListener('resize', soon); HAND.forEach(n => removeEventListener(n, hand));
-      if (vv) vv.removeEventListener('resize', soon);
+      removeEventListener('scroll', scrolled); removeEventListener('resize', sized); HAND.forEach(n => removeEventListener(n, hand));
+      if (vv) vv.removeEventListener('resize', sized);
       return true;
     };
     const clear = () => {
@@ -109,19 +114,28 @@
       const w = where();
       if (!w) { tail = chat.lastElementChild; return; }
       const fresh = w.m !== tail; tail = w.m;
-      if (fresh) { atEnd = true; byHand = 0; }
+      if (fresh) atEnd = true;
       if (!atEnd || w.under <= 1) return;  // reading back; or clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
-      if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED ? 'auto' : 'smooth' });
+      if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED || Date.now() < jump ? 'auto' : 'smooth' });
     };
-    // the talk or the room changed: at the end the page follows, and its scrolling from here on is its own until the learner moves it again
-    function soon() { if (atEnd) byHand = 0; if (!due) due = requestAnimationFrame(clear); }
+    function soon() { if (!due) due = requestAnimationFrame(clear); }
+    function sized() { jump = Date.now() + 1300; soon(); setTimeout(soon, 400); setTimeout(soon, 1000); }
     // where the learner's own scrolling has left the page
-    function scrolled() { const now = Date.now(); if (gone() || now > byHand) return; byHand = now + 400; const w = where(); if (w) atEnd = w.under <= 24 || w.over <= 24; }
+    function scrolled() {
+      const now = Date.now(), y = vv ? vv.pageTop : scrollY, back = y < lastY - 1;
+      lastY = y;
+      if (gone() || now > byHand) return;
+      byHand = now + 400;
+      const w = where();
+      if (!w) return;
+      if (w.under <= 24 || w.over <= 24) atEnd = true; else if (back) atEnd = false;
+    }
     function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) byHand = Date.now() + 1200; }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
-    addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', soon);
+    lastY = vv ? vv.pageTop : scrollY;
+    addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', sized);
     HAND.forEach(n => addEventListener(n, hand, { passive: true }));
-    if (vv) vv.addEventListener('resize', soon);
+    if (vv) vv.addEventListener('resize', sized);
   }
