@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "Soon everyone rolled up their sleeves."
       },
-      {"type": "inference", "prompt": "Why isn't Daniel sure that Marco was joking?", "options": ["Marco never makes jokes", "The evening had been fun even though it went wrong", "The pasta was perfect", "Marco had not eaten anything"], "answer": 1, "evidence": "the evening worked because nothing went to plan"},
+      {"type": "inference", "prompt": "Why isn't Daniel sure that Marco was joking?", "options": ["Marco rarely makes jokes when other people are listening", "The evening had been fun even though it went wrong", "The pasta had burnt as well, so the meal was a failure", "Marco had left before the food was put on the table"], "answer": 1, "rev": 2, "evidence": "the evening worked because nothing went to plan"},
       {"type": "detail", "prompt": "What did Aiko find in the cupboard?", "options": ["A cake", "Some pasta", "Another fish", "A tea towel"], "answer": 1, "evidence": "Aiko found some pasta in the cupboard"}
     ],
     "dictation_index": 2,
@@ -152,7 +152,7 @@
         "answer": 1,
         "evidence": "Unless you tell me otherwise, it'll arrive between eight and twelve."
       },
-      {"type": "main", "prompt": "What is the phone call mainly about?", "options": ["Changing Amara's address", "Complaining about a neighbour", "Buying a new washing machine", "Sorting out a washing machine delivery that went wrong"], "answer": 3, "evidence": "it was supposed to arrive yesterday"},
+      {"type": "main", "prompt": "What is the phone call mainly about?", "options": ["Getting the money back for a damaged washing machine", "Changing the date of a washing machine order", "Complaining about a driver who was rude to the neighbours", "Sorting out a washing machine delivery that went wrong"], "answer": 3, "rev": 2, "evidence": "it was supposed to arrive yesterday"},
       {"type": "vocab", "prompt": "What does \"mix-up\" mean in \"a mix-up with the address\"?", "options": ["a change of plan", "a new address", "a delay caused by traffic", "a mistake caused by confusion"], "answer": 3, "evidence": "there was a mix-up with the address"}
     ],
     "dictation_index": 12,
@@ -274,8 +274,8 @@
         "answer": 3,
         "evidence": "I know I won't have as many years with him as I would with a puppy"
       },
-      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["Working at an animal shelter", "Why Leila adopted an older dog and what it is like", "Taking a dog on long walks", "How to train a puppy"], "answer": 1, "evidence": "Why did you choose an older dog?"},
-      {"type": "inference", "prompt": "What does Leila mean by \"don't walk past the grey faces\"?", "options": ["Look carefully at every puppy", "Avoid dogs with white faces", "Give older dogs a chance instead of ignoring them", "Grey dogs are friendlier than others"], "answer": 2, "evidence": "because everyone walked past him"}
+      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["How Leila found a home for each dog at the shelter", "Why Leila adopted an older dog and what it is like", "How Leila taught an older dog not to chew shoes", "What a new owner needs to buy before getting a puppy"], "answer": 1, "rev": 2, "evidence": "Why did you choose an older dog?"},
+      {"type": "inference", "prompt": "What does Leila mean by \"don't walk past the grey faces\"?", "options": ["Look at the face of a dog to find out if it is ill", "Visit the shelter often so that the dogs know you", "Give older dogs a chance instead of ignoring them", "Choose a grey dog because it will be friendlier"], "answer": 2, "rev": 2, "evidence": "because everyone walked past him"}
     ],
     "dictation_index": 11,
     "vocabulary": [

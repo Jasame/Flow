@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "she could hear someone laughing inside, so she left"
       },
-      {"type": "inference", "prompt": "Why was Professor Adeyemi so pleased to see Ines?", "options": ["Very few students came to her office hours", "She was about to go home", "Ines had brought her lunch", "Ines had written the best essay"], "answer": 0, "evidence": "she was her first visitor all month"},
-      {"type": "vocab", "prompt": "What does \"genuinely\" mean in \"She looked genuinely pleased\"?", "options": ["really; honestly", "slightly", "quickly", "falsely"], "answer": 0, "evidence": "She looked genuinely pleased"}
+      {"type": "inference", "prompt": "Why was Professor Adeyemi so pleased to see Ines?", "options": ["Very few students came to her office hours", "She was hungry and wanted to take a break", "Ines had asked a very clever question", "She had just finished marking her essays"], "answer": 0, "rev": 2, "evidence": "she was her first visitor all month"},
+      {"type": "vocab", "prompt": "What does \"genuinely\" mean in \"She looked genuinely pleased\"?", "options": ["really; honestly", "slightly; a bit", "suddenly; quickly", "politely; falsely"], "answer": 0, "rev": 2, "evidence": "She looked genuinely pleased"}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -168,8 +168,8 @@
         "answer": 2,
         "evidence": "so you can see that the work is well under way"
       },
-      {"type": "vocab", "prompt": "What does \"extension\" mean in \"a short extension on my Urban Planning essay\"?", "options": ["a new topic", "a longer essay", "a lower mark", "extra time to finish something"], "answer": 3, "evidence": "a short extension on my Urban Planning essay"},
-      {"type": "detail", "prompt": "What will Arjun do if the extension is not possible?", "options": ["Leave the course", "Hand in the best version he can by Friday", "Ask another professor", "Buy a new laptop first"], "answer": 1, "evidence": "I will hand in the best version I can by Friday"}
+      {"type": "vocab", "prompt": "What does \"extension\" mean in \"a short extension on my Urban Planning essay\"?", "options": ["a meeting to talk about ideas", "a note that explains a low mark", "a report from a teacher", "extra time to finish something"], "answer": 3, "rev": 2, "evidence": "a short extension on my Urban Planning essay"},
+      {"type": "detail", "prompt": "What will Arjun do if the extension is not possible?", "options": ["Finish the rest and submit it on Monday instead", "Hand in the best version he can by Friday", "Send the essay to a different professor", "Explain the problem in person on Friday"], "answer": 1, "rev": 2, "evidence": "I will hand in the best version I can by Friday"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -429,7 +429,7 @@
         "answer": 0,
         "evidence": "Fair point. We did spend twenty minutes talking about that cooking show."
       },
-      {"type": "inference", "prompt": "Why does Ravi say he is \"not blaming anyone\"?", "options": ["He wants to leave the group", "He wants to change the group's habit without upsetting his friends", "He thinks Nadia is to blame", "He had not said a word all hour"], "answer": 1, "evidence": "I'm not blaming anyone, because I talked as much as you two did"},
+      {"type": "inference", "prompt": "Why does Ravi say he is \"not blaming anyone\"?", "options": ["He wants to leave the group before the exam next Thursday", "He wants to change the group's habit without upsetting his friends", "He thinks Nadia is to blame, but he does not want to say so", "He had not said a word during the hour, so it was not his fault"], "answer": 1, "rev": 2, "evidence": "I'm not blaming anyone, because I talked as much as you two did"},
       {"type": "detail", "prompt": "What happens if anyone picks up their phone?", "options": ["They explain an extra chapter", "They have to leave the group", "They buy the next round of coffee", "They tell everyone how the show ends"], "answer": 2, "evidence": "if anyone picks up their phone, they buy the next round of coffee"}
     ],
     "dictation_index": 12,

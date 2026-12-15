@@ -15,12 +15,12 @@
         "type": "main",
         "prompt": "According to the article, what turned out to be the group's biggest problem?",
         "options": [
-          "Learning the dance steps in time",
+          "Learning the difficult dance steps in time for the performance",
           "Getting through the official paperwork and permission process",
-          "Making the dragon out of cloth",
-          "Persuading local children to join in"
+          "Finding enough money to pay for the cloth and the drums",
+          "Persuading the people at the market to come and watch"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "The real challenge was the bureaucracy."
       },
       {
@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "since the drums were borrowed from a school and several dancers had learned the steps from videos"
       },
-      {"type": "inference", "prompt": "Why did the council probably agree so quickly?", "options": ["Wei threatened to complain to a newspaper", "The council had always loved dragon dances", "Wei offered a sensible compromise that solved the clash with the market", "The farmers' market had been cancelled"], "answer": 2, "evidence": "the group would cut the drumming short and finish before the market got busy"},
-      {"type": "vocab", "prompt": "What does \"concession\" mean in \"offered a concession\"?", "options": ["a free ticket", "a complaint", "something you give up to reach an agreement", "a type of permit"], "answer": 2, "evidence": "offered a concession"}
+      {"type": "inference", "prompt": "Why did the council probably agree so quickly?", "options": ["Wei explained that his grandfather had led the dragon for many years", "The students promised to pay the shops for the business they lost", "Wei offered a sensible compromise that solved the clash with the market", "The council had already decided to move the market to another square"], "answer": 2, "rev": 2, "evidence": "the group would cut the drumming short and finish before the market got busy"},
+      {"type": "vocab", "prompt": "What does \"concession\" mean in \"offered a concession\"?", "options": ["a place where the group could practise", "a complaint about the way he was treated", "something you give up to reach an agreement", "an explanation of how the dance would look on the day"], "answer": 2, "rev": 2, "evidence": "offered a concession"}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -162,14 +162,14 @@
         "prompt": "According to her note, why did the author learn to write?",
         "options": [
           "To keep stories that her mother had not been able to write down",
-          "To teach her granddaughter to read",
-          "To sell her stories at the market",
-          "To pass the final test of her literacy class"
+          "To practise the careful handwriting her mother had laughed at",
+          "To sell a book of folk tales once her children had left home",
+          "To join a class where she could meet people of her own age"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "I learned to write so that I could keep these"
       },
-      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Writing a new book of folk tales", "Finding a handwritten collection of stories and the woman behind it", "Buying cheap antiques at a market", "Learning to repair a broken watch"], "answer": 1, "evidence": "It was a handwritten manuscript of dozens of folk tales"},
+      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Trying to sell an old collection of folk tales at the local market", "Finding a handwritten collection of stories and the woman behind it", "Learning about family life from the objects in a cheap old box", "Joining an adult class in order to learn how to write down family stories"], "answer": 1, "rev": 2, "evidence": "It was a handwritten manuscript of dozens of folk tales"},
       {"type": "vocab", "prompt": "What does \"conceal\" mean in \"as if the writer had wanted to conceal it\"?", "options": ["sign", "hide", "copy", "decorate"], "answer": 1, "evidence": "as if the writer had wanted to conceal it"}
     ],
     "dictation_index": 6,
@@ -303,8 +303,8 @@
         "answer": 1,
         "evidence": "the guitarist even copies the bit where the original player hits a wrong note"
       },
-      {"type": "inference", "prompt": "What does Sam mean by \"the nostalgia will creep up on you\"?", "options": ["Lin will remember the eighties", "Lin will slowly start to feel nostalgic without expecting to", "The band will play very quietly", "Lin will want to leave early"], "answer": 1, "evidence": "the nostalgia will creep up on you, even for a decade you never lived through"},
-      {"type": "detail", "prompt": "What does Sam warn Lin about?", "options": ["The tickets are expensive", "The singer can be rude", "The show starts very late", "The menu is only soda and junk food, so she should eat first"], "answer": 3, "evidence": "the menu, which is soda and junk food, so eat first"}
+      {"type": "inference", "prompt": "What does Sam mean by \"the nostalgia will creep up on you\"?", "options": ["Lin will suddenly remember hearing the songs as a child", "Lin will slowly start to feel nostalgic without expecting to", "Lin will find the old songs sadder as the evening goes on", "Lin will wish that the band had played for longer"], "answer": 1, "rev": 2, "evidence": "the nostalgia will creep up on you, even for a decade you never lived through"},
+      {"type": "detail", "prompt": "What does Sam warn Lin about?", "options": ["The songs are too fast, so the whole room ends up singing the wrong verse", "The tickets sell out early, so she should book before the weekend", "The pub is hard to find, so they should travel there together", "The menu is only soda and junk food, so she should eat first"], "answer": 3, "rev": 2, "evidence": "the menu, which is soda and junk food, so eat first"}
     ],
     "dictation_index": 9,
     "vocabulary": [
@@ -437,7 +437,7 @@
         "answer": 0,
         "evidence": "A little variance between loops is normal at the beginning"
       },
-      {"type": "inference", "prompt": "What does the final sentence of the guide suggest?", "options": ["Knots should not be hung on walls", "Machine-made knots are better", "Your own imperfect first knot has a value that perfect machine-made ones lack", "Beginners should buy their knots instead"], "answer": 2, "evidence": "nobody hangs a machine's first attempt on the wall with pride"},
+      {"type": "inference", "prompt": "What does the final sentence of the guide suggest?", "options": ["Knots made by machine are better for hanging on a wall than your early attempts", "You should keep practising in private until your knots look as neat as a machine's", "Your own imperfect first knot has a value that perfect machine-made ones lack", "Shops should sell handmade knots for a higher price than the ones made by machine"], "answer": 2, "rev": 2, "evidence": "nobody hangs a machine's first attempt on the wall with pride"},
       {"type": "vocab", "prompt": "What does \"lopsided\" mean in \"Expect your first attempts to look lopsided\"?", "options": ["brightly coloured", "perfectly neat", "uneven, not balanced", "very small"], "answer": 2, "evidence": "Expect your first attempts to look lopsided."}
     ],
     "dictation_index": 5,

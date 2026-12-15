@@ -31,24 +31,24 @@
     "type": "inference",
     "prompt": "Why does the writer say the proportional idea \"explains rather little\"?",
     "options": [
-     "The maths behind it is wrong",
-     "Children cannot count years",
+     "The sums work better for people who are over thirty",
+     "People do not remember how long a year felt as a child",
      "People do not actually feel their life as a fraction",
-     "Nobody has ever tested it"
+     "It has not yet been tested on enough older people"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "nobody actually experiences their life as a fraction"
    },
    {
     "type": "vocab",
     "prompt": "What does \"in hindsight\" mean in \"feel fuller in hindsight\"?",
     "options": [
-     "at the very beginning",
-     "in a hurry",
-     "without thinking",
+     "before you have even started it",
+     "while you are living through it",
+     "if you plan each hour carefully",
      "when you look back on it later"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "feel fuller in hindsight"
    },
    {
@@ -56,11 +56,11 @@
     "prompt": "According to the text, what can make a stretch of time feel fuller?",
     "options": [
      "Learning a skill or travelling somewhere unfamiliar",
-     "Sleeping longer every night",
-     "Keeping exactly the same routine",
-     "Working more hours each week"
+     "Thinking about your childhood and looking at old photos",
+     "Keeping to a routine and getting enough sleep",
+     "Planning each day carefully and starting work early"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Learning a skill, travelling somewhere unfamiliar or simply changing a daily route"
    }
   ],

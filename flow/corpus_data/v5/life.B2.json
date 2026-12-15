@@ -35,8 +35,8 @@
         "answer": 0,
         "evidence": "long explanations sound like excuses and invite the other person to argue"
       },
-      {"type": "inference", "prompt": "What does the writer suggest about the guilt people feel the first few times they say no?", "options": ["It means the friendship is over", "It is a sign of doing something new, not of doing something wrong", "It shows they should have said yes", "It will never go away"], "answer": 1, "evidence": "It doesn't mean you have done something wrong; it means you are doing something new."},
-      {"type": "vocab", "prompt": "What does \"resentment\" mean in \"her generosity is slowly turning into resentment\"?", "options": ["tiredness", "happiness", "a bitter feeling of being treated unfairly", "confidence"], "answer": 2, "evidence": "her generosity is slowly turning into resentment"}
+      {"type": "inference", "prompt": "What does the writer suggest about the guilt people feel the first few times they say no?", "options": ["It shows that the friendship matters more than the task being refused", "It is a sign of doing something new, not of doing something wrong", "It comes from giving an explanation that is too long", "It is a warning that the answer was given too quickly to be polite"], "answer": 1, "rev": 2, "evidence": "It doesn't mean you have done something wrong; it means you are doing something new."},
+      {"type": "vocab", "prompt": "What does \"resentment\" mean in \"her generosity is slowly turning into resentment\"?", "options": ["a fear of losing the friends she has helped", "a quiet pride in being needed by other people", "a bitter feeling of being treated unfairly", "a strong wish to be even more useful"], "answer": 2, "rev": 2, "evidence": "her generosity is slowly turning into resentment"}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -168,8 +168,8 @@
         "answer": 2,
         "evidence": "The spices go in only when the kitchen starts to smell sweet."
       },
-      {"type": "inference", "prompt": "What does the grandfather mean when he says \"Now it smells right\"?", "options": ["He thinks it needs more salt", "He prefers a different recipe", "The writer has finally made the curry the way he used to", "The curry has gone bad"], "answer": 2, "evidence": "Now it smells right."},
-      {"type": "vocab", "prompt": "What does \"a polite stranger's version\" suggest about the first curry?", "options": ["It was acceptable but lacked the familiar character", "It was far too spicy", "It was the best version so far", "It had been cooked by a stranger"], "answer": 0, "evidence": "tasted like a polite stranger's version of his curry"}
+      {"type": "inference", "prompt": "What does the grandfather mean when he says \"Now it smells right\"?", "options": ["The curry needs a little more salt before they can eat it", "The new recipe is better than the one on his old card", "The writer has finally made the curry the way he used to", "The onions were cooked so long that the smell has gone"], "answer": 2, "rev": 2, "evidence": "Now it smells right."},
+      {"type": "vocab", "prompt": "What does \"a polite stranger's version\" suggest about the first curry?", "options": ["It was acceptable but lacked the familiar character", "It was so spicy that a guest would refuse to eat it", "It was the best version that the writer had made so far", "It had been cooked by a visitor who followed the card"], "answer": 0, "rev": 2, "evidence": "tasted like a polite stranger's version of his curry"}
     ],
     "dictation_index": 10,
     "vocabulary": [
@@ -297,7 +297,7 @@
         "evidence": "we could all cook it together in her kitchen like we used to"
       },
       {"type": "main", "prompt": "What is the group chat mainly about?", "options": ["Planning Dad's birthday party", "Deciding how to celebrate Nonna's birthday", "Choosing a new restaurant for Sunday", "Sharing out the washing-up"], "answer": 1, "evidence": "Nonna's birthday is in three weeks"},
-      {"type": "vocab", "prompt": "What does \"fussing\" mean in \"stop fussing and just come round\"?", "options": ["cooking", "shouting", "travelling", "worrying and arguing too much about small things"], "answer": 3, "evidence": "stop fussing and just come round on Sunday"}
+      {"type": "vocab", "prompt": "What does \"fussing\" mean in \"stop fussing and just come round\"?", "options": ["cooking far more food than the family can eat", "sending messages late at night when people are asleep", "spending too much money on a birthday dinner", "worrying and arguing too much about small things"], "answer": 3, "rev": 2, "evidence": "stop fussing and just come round on Sunday"}
     ],
     "dictation_index": 13,
     "vocabulary": [
@@ -425,7 +425,7 @@
         "evidence": "it was too small to skip"
       },
       {"type": "inference", "prompt": "Why did the nights when Jun read only two pages \"still count\"?", "options": ["He read a whole book on those nights", "Even two pages kept the habit going", "His teacher allowed it", "He made up the pages on Sundays"], "answer": 1, "evidence": "Most nights he read far more than two, and the nights he didn't still counted."},
-      {"type": "detail", "prompt": "According to the text, what can act as a trigger for a new habit?", "options": ["A big resolution made on Sunday", "Something you already do, like brushing your teeth", "A cold, dark Tuesday", "A reminder from a friend"], "answer": 1, "evidence": "Brushing your teeth, boiling the kettle or locking the front door can all act as triggers for something new."}
+      {"type": "detail", "prompt": "According to the text, what can act as a trigger for a new habit?", "options": ["The energy you feel on a quiet Sunday evening", "Something you already do, like brushing your teeth", "A reward you give yourself after a good week", "A reminder from a friend with the same goal"], "answer": 1, "rev": 2, "evidence": "Brushing your teeth, boiling the kettle or locking the front door can all act as triggers for something new."}
     ],
     "dictation_index": 3,
     "vocabulary": [

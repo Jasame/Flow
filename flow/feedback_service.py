@@ -150,6 +150,7 @@ def submit(c, data, address, user_id=None, now=None):
     page = _text(data.get('page'), 200)
     if page and not page.startswith(('#/', '/')):
         page = ''
+    page = re.sub(r'^(#/lookup)/.*', r'\1', page, flags=re.S)  # the address holds what was looked up, which is not kept
     day = _day(now)
     base = folder() if images else None
     c.execute('BEGIN IMMEDIATE')

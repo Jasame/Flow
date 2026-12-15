@@ -31,12 +31,12 @@
     "type": "inference",
     "prompt": "Why does Lena write \"To be clear\"?",
     "options": [
-     "She wants to correct a mistake in her application",
-     "She thinks Ms Patel misunderstood her portfolio",
+     "She wants to correct something in her application that may have been confusing",
+     "She feels that her portfolio was not looked at carefully and wants it checked again",
      "She wants to make sure her request is not read as a challenge to the decision",
-     "She is angry about the result and wants an explanation"
+     "She wants Ms Patel to know exactly which day she is free for a call"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "not because I want to question your decision"
    },
    {
@@ -55,12 +55,12 @@
     "type": "detail",
     "prompt": "What does Lena offer in order to make things easier for Ms Patel?",
     "options": [
-     "To send a new portfolio",
-     "To visit the studio in person",
-     "To take a written test",
+     "A new design for one of the studio's projects",
+     "A visit to the studio after work one evening",
+     "Two or three short points about her portfolio",
      "A ten-minute call at a convenient time"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "I would be happy to have a ten-minute call at a time that suits you"
    }
   ],
@@ -198,12 +198,12 @@
     "type": "vocab",
     "prompt": "What does \"exhausted\" mean in \"leave my voice exhausted\"?",
     "options": [
-     "louder than usual",
+     "deeper and more pleasant to listen to",
      "very tired and unable to work well",
-     "completely silent for ever",
-     "excited and full of energy"
+     "too loud for the studio's microphone",
+     "different from the original actor's"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "can leave my voice exhausted"
    },
    {
@@ -342,35 +342,35 @@
     "prompt": "Why does the writer mention people checking their phones?",
     "options": [
      "To show that long meetings lose attention rather than improve decisions",
-     "To complain about rude colleagues",
-     "To suggest that phones help people take notes",
-     "To explain why meetings start late"
+     "To show that people today cannot work without looking at their phones",
+     "To suggest that phones should be left outside the room before a meeting",
+     "To explain why people often arrive at their next meeting later than planned"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "What improves is only the number of people quietly checking their phones."
    },
    {
     "type": "vocab",
     "prompt": "What does \"take over\" mean in \"the loudest voices tend to take over\"?",
     "options": [
-     "leave the room",
+     "leave before the meeting is over",
      "take control of the discussion",
-     "agree with everyone",
-     "speak more quietly"
+     "agree with the first speaker",
+     "become quiet after a while"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "the loudest voices tend to take over"
    },
    {
     "type": "detail",
     "prompt": "What does the writer suggest when a problem is too complex for one meeting?",
     "options": [
-     "Keep talking until it is solved",
-     "Let the manager decide alone",
+     "Keep talking until the whole group has agreed",
+     "Let the most experienced person decide alone",
      "Stop on time and arrange a second, shorter session",
-     "Send everyone a long email"
+     "Read the documents in advance and come with clear proposals"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "arrange a second, shorter session once people have had time to think"
    }
   ],
@@ -484,12 +484,12 @@
     "type": "main",
     "prompt": "What is the text mainly about?",
     "options": [
-     "How actors learn their lines",
+     "How actors learn to walk like different characters",
      "How foley artists create everyday sounds for films",
-     "Why microphones are expensive",
-     "How to record music for a film"
+     "Why old films had fewer sounds than modern ones",
+     "How film music is mixed with the voices of the actors"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "That is where foley artists come in."
    },
    {
@@ -497,23 +497,23 @@
     "prompt": "Why are many small sounds added after filming?",
     "options": [
      "Because microphones on set focus on voices, so quiet sounds are weak or lost",
-     "Because actors refuse to make noise",
-     "Because directors forget about them",
-     "Because sound is cheaper than pictures"
+     "Because actors move too quickly on set, so their footsteps do not fit the story",
+     "Because directors prefer music, so real sounds are taken out after filming",
+     "Because microphones are expensive, so film sets cannot have enough of them"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "The microphones on a film set are aimed at the actors' voices"
    },
    {
     "type": "vocab",
     "prompt": "What does \"convincing\" mean in \"a convincing crunch of footsteps in snow\"?",
     "options": [
-     "very loud",
+     "loud; very easy to hear",
      "believable; seeming real",
-     "cold",
-     "too quiet to hear"
+     "surprising; sudden",
+     "soft; hard to notice"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "makes a convincing crunch of footsteps in snow"
    },
    {

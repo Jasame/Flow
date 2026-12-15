@@ -1229,9 +1229,14 @@ def graph(c, uid, level=None):
     order = path_order(meta)
     route = [{'band': b, 'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'due': n in due, 'focus': n in focus,
                                     'prereq': meta[n]['prereq']} for n in order if node_level(n) == b]} for b in ('A2', 'B1', 'B2', 'C1')]
+    proved, points = GB.point_states(c, uid, graph=states) if phase1() else (None, None)  # 能力页新版: beside the old status, until the page is switched
+    if proved:
+        for v in [v for t in topics for v in t['nodes']] + [v for b in route for v in b['nodes']]:
+            v['state'] = proved[v['id']]
     links = {'prereq': [[m['prereq'], n] for n, m in meta.items() if m['prereq'] in meta],
              'confusable': [[a, b] for a, b, _ in GL.CONFUSABLE if a in meta and b in meta]}
-    return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links}
+    return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links,
+            **({'points': points} if points else {})}
 
 
 _TOGETHER = {}
@@ -1307,11 +1312,12 @@ def node_answer(c, uid, data):
         if kinds:
             details['support'] = kinds
         # the help it had goes by where the server gave the question out, not by what the page says (G1, 2026-12-15)
-        given = __import__('event_service').surface_of(c, uid, GB.keys(q['id'])[0], surface) if phase1() else surface
+        ev, (item, family) = __import__('event_service'), GB.keys(q['id'])
+        given = ev.surface_of(c, uid, item, surface) if phase1() else surface
         level = ER.support_level(given, ER.client_level(data))
-        __import__('event_service').record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
-                                           int(correct), ER.assisted(assisted, level), 'rule', details, now,
-                                           **GB.answered(c, uid, q['id'], given, level, now))
+        ev.record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
+                  int(correct), ev.assisted(c, uid, family, assisted, level, now), 'rule', details, now,
+                  **GB.answered(c, uid, q['id'], given, level, now))
         if not correct and surface == 'node-page':  # the rounds (review, mix, exam) already reschedule the point
             __import__('skills_service').add_mistake(c, uid, 'question', q['prompt'], f"gq:{q['id']}", '', '', 'grammar', node=q['node'],
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
@@ -1319,6 +1325,8 @@ def node_answer(c, uid, data):
         c.commit()
         st = graph_states(c, uid)[q['node']]
         out.update(status=st['status'], label=STATUS_LABEL[st['status']], proof=st['proof'], review=review)
+        if phase1():
+            out['state'] = GB.point_states(c, uid)[0][q['node']]
     return out, 200
 
 
@@ -1359,7 +1367,7 @@ def node(c, uid, nid, level=None):
     __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': drill, 'review': GB.review_of(c, uid, nid),
+            'practice': drill, 'review': GB.review_of(c, uid, nid), **({'state': GB.point_states(c, uid, graph=states_all)[0][nid]} if phase1() else {}),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
@@ -1377,7 +1385,7 @@ def _card_norms(c, uid):
         return []
     today = datetime.datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     return [(r['text'], r['norm'], r['source']) for r in c.execute(
-        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)"
+        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND kind!='unit' AND (source='saved' OR COALESCE(rank, 99999)>3000)"
         " AND NOT (COALESCE(source,'')='book' AND created>=?)", (uid, today))]
 
 
@@ -1622,6 +1630,7 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
         if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
             out['route'] = __import__('ability_radar').route_brief(c, uid, states)
             out['class_week'] = __import__('class_service').week_item(c, uid)  # 班级本周练: the teacher's pick, not part of the plan
+            out['phrases'] = __import__('say_service').today(c, uid)  # 存的说法 with a question today, not part of the plan either
         out['suggest'] = sk.suggest_level(c, uid)
     return out
 
@@ -1647,7 +1656,8 @@ def stats(c, uid):
         'other_due': oc['due'], 'other_minutes': oc['minutes'],
         # 底栏「能力」's dot (2026-11-26): the skills measured before and due again (ability_radar.retest_due)
         'radar_due': __import__('ability_radar').retest_due(c, uid, now),
-        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=?', (uid,)).fetchone()[0],  # every card, mistakes and patterns too
+        # every card, mistakes and patterns too: what 「导出我的数据」 writes (account_data.word_book)
+        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.ONE_A_LINE, (uid,)).fetchone()[0],
         # words and phrases only: the 单词 page's 「共 N 个」 (B9's audit 第 7 条: 我的 said all cards beside it)
         'word_cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.WORDS, (uid,)).fetchone()[0],
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
@@ -1892,6 +1902,8 @@ def material(c, uid, pid, level=None, offline=False):
         st = states.get(n, {}).get('status', 'untouched')
         notes.append({'node': n, 'title': meta[n]['title'], 'quote': _found(p)[n][0], 'explanation': GM.BY_ID[n]['note'], 'status': st, 'label': STATUS_LABEL[st]})
     title, title_en = _titles(p)
+    # its questions are given here (G1 batch 2); a copy for the phone counts only as sent (event_service.expose)
+    __import__('event_service').issue(c, uid, 'offline' if offline else 'check', __import__('practice_service').items(p))
     return {'id': p['id'], 'title': title, 'sentence_zh': sentence_zh(c, p['id'], level, sentences(text) + (sentences(body) if variant else [])), 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
@@ -1958,9 +1970,10 @@ def listen_check(c, uid, data):
         return {'error': '这个操作号已经用过'}, 409
     if uid:
         # a repeat of one operation is one answer: the same source, so attempt() keeps the first
+        ps = __import__('practice_service')
         _evidence(c, uid, 'listen:' + p['id'], 'listen:' + (key[0] or repr(time.time())), 'gist', f"lq:{p['id']}:{i}",
-                  f'rf:{_material(p)}:{i}', 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
-                  support=ER.support_level('listen', ER.client_level(data)))
+                  ps.asked(p, i), 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
+                  support=ER.support_level('listen', ER.client_level(data)), details=ps.wording(c, uid, p, i, time.time()) if phase1() else None)
         c.commit()
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
 
@@ -1980,6 +1993,20 @@ def sentence_zh(c, pid, level, ss):
             if isinstance(zh, str) and zh.strip():
                 out[r['sentence']] = zh.strip()
     return out
+
+
+def _answered_at(data):
+    """(when, late): when an answer was given. The page says when it was tapped (at) and when it was sent (sent), both by
+    the device's clock, which may be wrong: only the time between them is used (G1-events §4). One from before sent goes
+    by at itself. Taken within the same window as a review's (vocab_service._apply_rating); beyond it, or ahead of the
+    clock, it counts as given now, late."""
+    from relisten_service import AHEAD, LATE_DAYS
+    now, at, sent = time.time(), data.get('at'), data.get('sent')
+    time_of = lambda x: type(x) in (int, float) and 0 < x < 1e11
+    if not time_of(at):
+        return now, False
+    at += now - sent if time_of(sent) else 0
+    return (float(min(at, now)), False) if now - LATE_DAYS * 86400 <= at <= now + AHEAD else (now, True)
 
 
 def check(c, uid, data):
@@ -2023,20 +2050,24 @@ def check(c, uid, data):
             return result, 200  # old clients may still ask for feedback on a different choice
         assisted, kinds = _support(data)
         level = ER.support_level('check', ER.client_level(data))
-        __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), ER.assisted(assisted, level), 'rule', dict({'choice': choice, 'rev': q.get('rev', 1)},  # rev: which wording was answered
-                                                                                                    **({'support': kinds} if kinds else {})),
-                                           support=level if phase1() else None)
+        details = {'choice': choice, 'rev': q.get('rev', 1), **({'support': kinds} if kinds else {})}  # rev: which wording was answered
+        ps, ev = __import__('practice_service'), __import__('event_service')
+        when, late = _answered_at(data) if phase1() else (None, False)  # None: now, as ever
+        assisted = ev.assisted(c, uid, ps.asked(p, i), assisted, level, when)  # before answered() puts this reply's answer on record
+        more = ps.answered(c, uid, p, i, 'check', level, when)
+        if more:  # the 内测版: the wording they were given
+            details.update(ps.wording(c, uid, p, i, when), **({'late': 1} if late else {}))
+        ev.record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'], int(correct), assisted, 'rule', details, when, **more)
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
         score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]
         if score:
-            sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False)
+            sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False, at=when)  # one answer, one study day
         if score and not correct:
             sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
                            extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'rev': q.get('rev', 1)}, commit=False)
         if c.execute('SELECT COUNT(*) FROM next_check_answers WHERE ' + where, key).fetchone()[0] == len(qs):
-            mark(c, uid, p['id'], 'check', commit=False)
+            mark(c, uid, p['id'], 'check', commit=False, at=when)
     return result, 200
 
 
@@ -2107,7 +2138,7 @@ def card(c, uid, cid):
 
 
 def cards(c, uid, q='', page=1, per=30, f=''):
-    rows = c.execute('SELECT * FROM next_cards WHERE user_id=? ORDER BY created DESC', (uid,)).fetchall()
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND kind!='unit' ORDER BY created DESC", (uid,)).fetchall()  # units: say_service.kept
     if f == 'mistake':  # 错题本 (练习 → 复习)
         rows = [r for r in rows if r['source'] == 'mistake']
     elif not f:  # the word page's list: what was saved and learned; mistakes have 错题本 (review-split-plan.md)
@@ -2157,6 +2188,9 @@ def card_index(c, uid, have=''):
 
 
 def delete_card(c, uid, data):
+    unit = c.execute("SELECT norm FROM next_cards WHERE id=? AND user_id=? AND kind='unit'", (int(data['id']), uid)).fetchone()
+    if unit:  # a kept line: all its cards and what was recorded on it
+        return __import__('say_service').remove(c, uid, {'unit': unit['norm'].split(':', 2)[2]})
     n = c.execute('DELETE FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).rowcount
     if n:
         c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (int(data['id']), uid))
@@ -2823,6 +2857,8 @@ def get(c, uid, path, q):
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None
+    if path in ('/api/next/phrases', '/api/next/phrases/round'):  # 「这句话用英语怎么说」 (say_service; the 内测版 only)
+        return __import__('say_service').get(c, uid, path)
     if path == '/api/next/cards/index':
         return card_index(c, uid, one('v')[:40]), 200
     if path == '/api/next/cards':
@@ -2834,7 +2870,8 @@ def get(c, uid, path, q):
     if path == '/api/next/growth':
         return __import__('growth_report').month(c, uid, one('month') or None)
     if path == '/api/next/radar':
-        return __import__('ability_radar').radar(c, uid), 200
+        ar = __import__('ability_radar')  # v=2: the page that knows the new shape; an older page gets what it knows
+        return (ar.skills if phase1() and one('v') == '2' else ar.radar)(c, uid), 200
     if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
         return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
     if path == '/api/next/assess/test':
@@ -2873,6 +2910,8 @@ def post_public(c, uid, path, data):
         return __import__('vocab_service').score_test(c, uid, data)
     if path in ('/api/next/lookup/find', '/api/next/lookup/suggest'):  # 查词 (word_lookup.py): the dictionary, guests too
         return __import__('word_lookup').post(c, uid, path, data)
+    if path == '/api/next/phrases/line':  # 「这句话用英语怎么说」: the line for the meaning chosen, guests too
+        return __import__('say_service').post(c, uid, path, data)
     if path == '/api/next/node/answer':
         return node_answer(c, uid, data)
     if path == '/api/next/placement':
@@ -2953,6 +2992,9 @@ def post(c, uid, path, data):
         return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)
+    if path in ('/api/next/phrases/keep', '/api/next/phrases/remove', '/api/next/phrases/hint', '/api/next/phrases/answer',
+                '/api/next/phrases/self'):  # 「这句话用英语怎么说」 (say_service; the 内测版 only). No AI.
+        return __import__('say_service').post(c, uid, path, data)
     if path == '/api/next/two/ask':
         return two_ask(c, uid, data)
     if path == '/api/next/two/check':

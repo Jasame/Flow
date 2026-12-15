@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "Your ticket is still good, because the delay wasn't your fault."
       },
-      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["Finding a coffee shop", "Booking a hotel in Lakeside", "Getting help at a station after missing a train", "Buying a new ticket online"], "answer": 2, "evidence": "My first train was late, and I missed my connection to Lakeside."},
-      {"type": "vocab", "prompt": "What does \"direct\" mean in \"a direct train\"?", "options": ["leaving now", "very fast", "going straight there without changing", "very cheap"], "answer": 2, "evidence": "It's direct, so it goes straight there."}
+      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["Finding a coffee shop near the station to meet a friend", "Booking a hotel because there are no more trains", "Getting help at a station after missing a train", "Buying a new ticket because the old one has been lost"], "answer": 2, "rev": 2, "evidence": "My first train was late, and I missed my connection to Lakeside."},
+      {"type": "vocab", "prompt": "What does \"direct\" mean in \"a direct train\"?", "options": ["leaving from the nearest platform", "travelling faster than other trains", "going straight there without changing", "running on time with no delays"], "answer": 2, "rev": 2, "evidence": "It's direct, so it goes straight there."}
     ],
     "dictation_index": 1,
     "vocabulary": [
@@ -163,7 +163,7 @@
         "answer": 2,
         "evidence": "You'll hear the market before you see it, because the sellers shout a lot!"
       },
-      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["Taking the bus to the river", "Two friends shopping at the market", "Buying a phone battery", "A visitor asking a local person the way to the market"], "answer": 3, "evidence": "I'm trying to find the old market."},
+      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["A visitor asking a seller about the price of fresh bread", "Two friends planning a walk along the river", "A visitor looking for a shop that sells phone batteries", "A visitor asking a local person the way to the market"], "answer": 3, "rev": 2, "evidence": "I'm trying to find the old market."},
       {"type": "vocab", "prompt": "What does \"on foot\" mean in \"about ten minutes on foot\"?", "options": ["by car", "by bus", "by bike", "walking"], "answer": 3, "evidence": "It's about ten minutes on foot."}
     ],
     "dictation_index": 8,
@@ -291,8 +291,8 @@
         "answer": 2,
         "evidence": "She showed me how to eat it: first the fish, then the rice, then a little of the green sauce."
       },
-      {"type": "inference", "prompt": "Why did the writer point at the old couple's plates?", "options": ["The waiter asked the writer to", "The couple invited the writer to share", "It was the cheapest dish", "The writer could not read the menu, and the food smelled good"], "answer": 3, "evidence": "an old couple were eating something that smelled amazing"},
-      {"type": "vocab", "prompt": "What does \"spicy\" mean in \"hot and spicy\"?", "options": ["not cooked", "very sweet", "with a strong, hot taste", "very cold"], "answer": 2, "evidence": "it was hot and spicy"}
+      {"type": "inference", "prompt": "Why did the writer point at the old couple's plates?", "options": ["The waiter said that this was the best dish in the town", "The couple invited the writer to sit down and share a meal", "The writer wanted to know how much their meal had cost", "The writer could not read the menu, and the food smelled good"], "answer": 3, "rev": 2, "evidence": "an old couple were eating something that smelled amazing"},
+      {"type": "vocab", "prompt": "What does \"spicy\" mean in \"hot and spicy\"?", "options": ["full of small bones", "with a lot of sugar in it", "with a strong, hot taste", "served on a large plate"], "answer": 2, "rev": 2, "evidence": "it was hot and spicy"}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -414,7 +414,7 @@
         "answer": 1,
         "evidence": "Wear your biggest shoes and your warmest jacket on the journey to save space."
       },
-      {"type": "inference", "prompt": "Why will you \"still have room for a little gift\" at the end?", "options": ["You can buy a second bag", "The hotel keeps your things", "Your bag is not full because you packed less", "Gifts are always very small"], "answer": 2, "evidence": "you'll still have room for a little gift for someone at home"},
+      {"type": "inference", "prompt": "Why will you \"still have room for a little gift\" at the end?", "options": ["You have saved money to buy a second, larger bag", "You can leave your old clothes behind at the end", "Your bag is not full because you packed less", "You can carry the gift in your warmest jacket"], "answer": 2, "rev": 2, "evidence": "you'll still have room for a little gift for someone at home"},
       {"type": "vocab", "prompt": "What does \"goes with\" mean in \"everything goes with everything\"?", "options": ["looks good together", "is the same size", "costs the same", "fits in one bag"], "answer": 0, "evidence": "so everything goes with everything"}
     ],
     "dictation_index": 6,

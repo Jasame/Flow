@@ -126,7 +126,7 @@
     if (signal) opt.signal = signal;
     if (uiLang() === 'en') opt.headers['X-Flow-Lang'] = 'en';  // the server answers in English too (ui_lang.py)
     // X-Requested-With: our own header (切换账号 needs it signed out too: another site's form cannot send it, account_switch.py)
-    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(body); }
+    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(path === '/api/next/check' ? Object.assign({}, body, { sent: Date.now() / 1000 }) : body); }
     // No answer at all (a weak network that keeps the connection open) must not leave a button waiting for ever (A2
     // 2026-12-15: an import held 60 s, button still disabled, nothing said). Give up after a while and say so, as for a
     // lost connection: 30 s, plus time to send a big body (a screenshot, a recording) at ~200 kbit/s; an AI call (it
@@ -147,10 +147,14 @@
     };
     let r;
     const waiting = aiWait(path, body);
-    try { r = await fetch(path, opt); } catch (x) { clearTimeout(timer); waiting(); if (late) throw tooLate(); if (signal && signal.aborted) throw x; noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
+    const cut = () => { noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; return e; };
+    try { r = await fetch(path, opt); } catch (x) { clearTimeout(timer); waiting(); if (late) throw tooLate(); if (signal && signal.aborted) throw x; throw cut(); }
     let t = await r.text().catch(() => null);
     clearTimeout(timer); waiting();
-    if (t === null) { if (late) throw tooLate(); t = ''; }
+    // The connection broke half way through the answer. Something read is then not there: an empty answer taken for the real
+    // one was kept on the phone as the text, and opening it again said 「Cannot read properties of undefined」 (2026-12-15).
+    // Something sent was received: as before.
+    if (t === null) { if (late) throw tooLate(); if (r.ok && body === undefined) throw cut(); t = ''; }
     aiQuotaSeen(r.headers.get('X-Flow-AI-Quota'), r.ok);
     let j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { /* not JSON: an error page */ }
     if (!r.ok) {

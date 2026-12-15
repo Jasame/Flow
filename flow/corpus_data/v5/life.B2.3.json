@@ -35,7 +35,7 @@
     "answer": 2,
     "evidence": "the sharp vinegar cuts through the richness of the crab"
    },
-   {"type": "main", "prompt": "What is the story mainly about?", "options": ["Sharing a dish from home that wins over doubtful new friends", "Learning to fish on a boat", "A cooking competition at a running club", "Moving into a new flat by the sea"], "answer": 0, "evidence": "everyone agreed it was the most delicious meal they'd had in months"},
+   {"type": "main", "prompt": "What is the story mainly about?", "options": ["Sharing a dish from home that wins over doubtful new friends", "Learning how to choose and cook crabs from an old fisherman", "Organising a dinner to raise money for a local running club", "Discovering that people from different places rarely enjoy the same food"], "answer": 0, "rev": 2, "evidence": "everyone agreed it was the most delicious meal they'd had in months"},
    {"type": "vocab", "prompt": "What does \"bizarre\" mean in \"dipping seafood in vinegar was bizarre\"?", "options": ["expensive", "traditional", "very strange", "delicious"], "answer": 2, "evidence": "dipping seafood in vinegar was bizarre"}
   ],
   "dictation_index": 3,
@@ -170,7 +170,7 @@
     "evidence": "most of the damage is just neglect, like someone left it in a damp garage for twenty years"
    },
    {"type": "main", "prompt": "What are Omar and Jess mainly discussing?", "options": ["Which museum might buy the chest", "Where to sell their old furniture", "Whether to take on restoring an old chest", "How to repair the bike on the balcony"], "answer": 2, "evidence": "think of it as a restoration project"},
-   {"type": "inference", "prompt": "What does Jess's last line, \"Don't push your luck\", suggest?", "options": ["She has changed her mind and will not help", "She has agreed, but does not want Omar to tease her about it", "She thinks the chest is worth a lot of money", "She wants Omar to sell the chest"], "answer": 1, "evidence": "for the record, you sound almost hopeful"}
+   {"type": "inference", "prompt": "What does Jess's last line, \"Don't push your luck\", suggest?", "options": ["She likes the chest and hopes it will bring luck", "She has agreed, but does not want Omar to tease her about it", "She thinks Omar was lucky to find the chest so cheaply", "She doubts that Omar will be able to finish the sanding"], "answer": 1, "rev": 2, "evidence": "for the record, you sound almost hopeful"}
   ],
   "dictation_index": 17,
   "vocabulary": [
@@ -297,8 +297,8 @@
     "answer": 1,
     "evidence": "because you will forget everything the moment the doorbell starts ringing"
    },
-   {"type": "inference", "prompt": "Why will nobody mind small accidents \"unless you make a fuss about it\"?", "options": ["Burnt rolls usually taste better", "Hosts should hide every mistake", "Guests care more about a relaxed host than about perfect food", "Guests never eat the bread"], "answer": 2, "evidence": "Your guests have come to see you, not to judge your cooking."},
-   {"type": "vocab", "prompt": "What does \"overwhelming\" mean in \"the idea can feel overwhelming\"?", "options": ["boring", "too much to deal with", "exciting", "easy"], "answer": 1, "evidence": "the idea can feel overwhelming"}
+   {"type": "inference", "prompt": "Why will nobody mind small accidents \"unless you make a fuss about it\"?", "options": ["Guests will copy the host and try to make a joke of the problem", "Guests tend to arrive too late to see what has gone wrong", "Guests care more about a relaxed host than about perfect food", "Guests are too polite to tell the host that the food is bad"], "answer": 2, "rev": 2, "evidence": "Your guests have come to see you, not to judge your cooking."},
+   {"type": "vocab", "prompt": "What does \"overwhelming\" mean in \"the idea can feel overwhelming\"?", "options": ["boring after a while", "too much to deal with", "perfectly natural", "rude to neighbours"], "answer": 1, "rev": 2, "evidence": "the idea can feel overwhelming"}
   ],
   "dictation_index": 4,
   "vocabulary": [
@@ -424,14 +424,14 @@
     "prompt": "What was wrong with Maya's first sketches?",
     "options": [
      "They showed animals from different periods living together",
-     "They were drawn too small for a picture book",
-     "The coastline did not match any real beach",
-     "The shells were drawn in the wrong colours"
+     "The rocks in them did not match the coastline in the book",
+     "They were too simple for the editor to accept",
+     "They looked too much like pictures in a textbook"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "half the animals I'd drawn had never lived at the same time"
    },
-   {"type": "main", "prompt": "What is the interview mainly about?", "options": ["Why children are not interested in facts", "How a composer writes music from city sounds", "How to find fossils on a beach", "How an illustrator researched and made a picture book about fossils"], "answer": 3, "evidence": "The illustrations are incredibly detailed, so how much research did you do?"},
+   {"type": "main", "prompt": "What is the interview mainly about?", "options": ["How a family holiday gave an illustrator the idea for her career", "Why an illustrator decided to study biology and geography again", "How a team of editors helped a new writer to win a prize", "How an illustrator researched and made a picture book about fossils"], "answer": 3, "rev": 2, "evidence": "The illustrations are incredibly detailed, so how much research did you do?"},
    {"type": "vocab", "prompt": "What does \"inadequate\" mean in \"my first sketches turned out to be completely inadequate\"?", "options": ["finished early", "too colourful", "not good enough", "very expensive"], "answer": 2, "evidence": "my first sketches turned out to be completely inadequate"}
   ],
   "dictation_index": 3,

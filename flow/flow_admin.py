@@ -400,6 +400,7 @@ TAP_LABEL = {
     'home-week': '今日 · 这周进步', 'me-weekly-mail': '我的 · 每周进度邮件',
     'finish-expr': '学完一篇 · 小结：表达', 'finish-words': '学完一篇 · 小结：新词', 'finish-grammar': '学完一篇 · 小结：语法点',
     'home-more-one': '今日 · 计划完成后再学一篇', 'home-more-grammar': '今日 · 计划完成后做 4 道语法题',
+    'home-phrases': '今日 · 存下来的说法', 'phrases-go': '我的说法 · 开始今天的题',
     'home-extra': '今日 · 还有时间的话', 'home-week-task': '今日 · 本周任务',
     'line-say': '今日好句 · 听一遍', 'line-shadow': '今日好句 · 跟读', 'line-keep': '今日好句 · 收藏', 'line-read': '今日好句 · 读原文',
     'shadow-sound': '跟读 · 去练要练的音', 'speak-ielts': '口语路线 · 雅思口语', 'practice-ielts': '练习 · 雅思备考', 'ielts-home-skill': '雅思备考 · 打开一项练习',
@@ -510,10 +511,10 @@ def learning(c):
     funnel = {s: q('SELECT COUNT(*) FROM next_progress WHERE step=? AND created>?', s, week_ago) for s in nx.STEPS}
     ratings = dict(c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY rating',
                              (week_ago,)).fetchall())
-    mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy')",
-                       (week_ago,)).fetchone()
+    mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy') AND "
+                       + __import__('vocab_service').NOT_UNIT, (week_ago,)).fetchone()
     books = dict(c.execute('SELECT book, COUNT(*) FROM next_vocab_plans GROUP BY book').fetchall())
-    added = dict(c.execute('SELECT source, COUNT(*) FROM next_cards WHERE created>? GROUP BY source', (week_ago,)).fetchall())
+    added = dict(c.execute("SELECT source, COUNT(*) FROM next_cards WHERE created>? AND kind!='unit' GROUP BY source", (week_ago,)).fetchall())
     ai = dict(c.execute("SELECT kind, COUNT(*) FROM lab_jobs WHERE status='complete' AND updated>? AND kind LIKE 'next-%' GROUP BY kind", (week_ago,)).fetchall())
     top = [{'id': pid, 'learners': n} for pid, n in c.execute(
         'SELECT pack, COUNT(DISTINCT user_id) n FROM next_progress WHERE created>? GROUP BY pack ORDER BY n DESC LIMIT 8', (week_ago,))]
@@ -527,7 +528,7 @@ def learning(c):
         'reviews_7d': sum(v for k, v in ratings.items() if k in ('again', 'hard', 'good', 'easy')), 'ratings_7d': ratings,
         'true_retention': round(mature[1] / mature[0], 3) if mature and mature[0] else None, 'mature_reviews_7d': mature[0] if mature else 0,
         'vocab_plans': books, 'words_added_7d': added, 'reminders_on': q('SELECT COUNT(*) FROM next_reminders WHERE enabled=1'),
-        'cards_total': q('SELECT COUNT(*) FROM next_cards'), 'ai_7d': ai, 'top_materials_7d': top, 'generated_at': now,
+        'cards_total': q("SELECT COUNT(*) FROM next_cards WHERE kind!='unit'"), 'ai_7d': ai, 'top_materials_7d': top, 'generated_at': now,
     }
 
 

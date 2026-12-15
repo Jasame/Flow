@@ -37,7 +37,7 @@
 
   async function feedbackView() {
     const owner = snapOwner(), at = location.hash, turn = routeTurn;
-    const from = S.prevRoute && !/^feedback/.test(S.prevRoute) ? '#/' + S.prevRoute : '';
+    const from = S.prevRoute && !/^feedback/.test(S.prevRoute) ? '#/' + S.prevRoute.replace(/^lookup\/.*/, 'lookup') : '';  // not what was looked up
     let kind = 'display';
     const shots = [];
     view.innerHTML = `<div class="stack"><div><h1 class="h1">问题反馈</h1><span class="muted small">页面显示不对、功能用不了、内容有错，或者有建议，都可以告诉我们。</span></div>

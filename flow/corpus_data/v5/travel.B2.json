@@ -35,8 +35,8 @@
         "answer": 1,
         "evidence": "I could see several sea-view rooms still being offered for the same dates"
       },
-      {"type": "inference", "prompt": "Why does Nadia praise the staff and the breakfast?", "options": ["To change the subject", "To ask for a job at the hotel", "To get a free breakfast next time", "To show that her complaint is fair and about how the problem was handled"], "answer": 3, "evidence": "My concern is not with any individual, but with how the problem was handled."},
-      {"type": "vocab", "prompt": "What does \"compensation\" mean in \"by way of compensation\"?", "options": ["an extra charge", "something given to make up for a problem", "an apology letter", "a new booking"], "answer": 1, "evidence": "by way of compensation"}
+      {"type": "inference", "prompt": "Why does Nadia praise the staff and the breakfast?", "options": ["To make the hotel forget that she wants some of her money back", "To explain why she would like to work at the hotel next summer", "To suggest that the breakfast was worth the price of the room", "To show that her complaint is fair and about how the problem was handled"], "answer": 3, "rev": 2, "evidence": "My concern is not with any individual, but with how the problem was handled."},
+      {"type": "vocab", "prompt": "What does \"compensation\" mean in \"by way of compensation\"?", "options": ["an extra charge for a better room", "something given to make up for a problem", "a reason for refusing a request", "proof that a guest has really made a booking"], "answer": 1, "rev": 2, "evidence": "by way of compensation"}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -168,7 +168,7 @@
         "answer": 1,
         "evidence": "travelling east asks it to fall asleep before it feels ready"
       },
-      {"type": "inference", "prompt": "Why do many travellers try to get outside in daylight after they land?", "options": ["They want to find restaurants", "Light helps to reset the body clock to local time", "They need to stay warm", "They want to take photos"], "answer": 1, "evidence": "This clock is set mainly by light."},
+      {"type": "inference", "prompt": "Why do many travellers try to get outside in daylight after they land?", "options": ["Light makes people hungry at the local mealtimes", "Light helps to reset the body clock to local time", "Fresh air clears the head after hours on a plane", "Walking helps the body to recover from sitting"], "answer": 1, "rev": 2, "evidence": "This clock is set mainly by light."},
       {"type": "vocab", "prompt": "What does \"out of step with\" mean in \"the local sun is suddenly out of step with your internal schedule\"?", "options": ["not matching", "brighter than", "moving faster than", "hidden by"], "answer": 0, "evidence": "the local sun is suddenly out of step with your internal schedule"}
     ],
     "dictation_index": 4,
@@ -302,7 +302,7 @@
         "evidence": "The gallery we were heading to was closed for repairs"
       },
       {"type": "inference", "prompt": "What does the new row labelled \"wander\" suggest?", "options": ["Leila has started to value unplanned time", "Leila forgot to finish her plans", "Leila wants more exercise", "The narrator secretly edited the schedule"], "answer": 0, "evidence": "her schedule for the next day had a new row in it, labelled simply: wander"},
-      {"type": "vocab", "prompt": "What does \"fell apart\" mean in \"the plan fell apart\"?", "options": ["stopped working completely", "was copied", "was written down", "became more detailed"], "answer": 0, "evidence": "the plan fell apart"}
+      {"type": "vocab", "prompt": "What does \"fell apart\" mean in \"the plan fell apart\"?", "options": ["stopped working completely", "was checked with the gallery", "turned out to be too expensive", "seemed better than the others"], "answer": 0, "rev": 2, "evidence": "the plan fell apart"}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -429,7 +429,7 @@
         "answer": 2,
         "evidence": "Unless you are short of time, travelling at night or somewhere that feels unsafe"
       },
-      {"type": "inference", "prompt": "What does the writer mean by \"the street you stumbled onto by accident belongs only to you\"?", "options": ["Some streets are private property", "Travellers can buy small streets", "Maps do not show small streets", "An unplanned discovery becomes a personal memory nobody else shares"], "answer": 3, "evidence": "you come home with a story nobody else has"},
+      {"type": "inference", "prompt": "What does the writer mean by \"the street you stumbled onto by accident belongs only to you\"?", "options": ["A quiet street feels safer than the places in a guidebook", "A traveller should keep the best places secret from other visitors", "A street without a name on the map is usually the most beautiful in town", "An unplanned discovery becomes a personal memory nobody else shares"], "answer": 3, "rev": 2, "evidence": "you come home with a story nobody else has"},
       {"type": "vocab", "prompt": "What does \"stumbled onto\" mean?", "options": ["found by chance", "searched for carefully", "avoided", "fell over"], "answer": 0, "evidence": "the street you stumbled onto by accident"}
     ],
     "dictation_index": 5,

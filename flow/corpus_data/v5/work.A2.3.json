@@ -19,12 +19,12 @@
     "type": "main",
     "prompt": "What is the interview mainly about?",
     "options": [
-     "How to open a café",
+     "Tom's plan to open a café and sell his own bread in the town centre",
      "Tom's working day as a baker and what he thinks of the job",
-     "Why bread is expensive",
-     "Tom's evenings with friends"
+     "Tom's advice on how to make good bread quickly in your own oven",
+     "Tom's reasons for leaving his job as a baker and what he will do next"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Tom, you're a baker. What time do you start work?"
    },
    {
@@ -32,23 +32,23 @@
     "prompt": "Why does Tom go to bed at nine?",
     "options": [
      "He has to get up very early for work",
-     "He is often ill",
-     "His friends go to bed early",
-     "He does not like TV"
+     "He feels ill if he stays up late",
+     "He can't meet his friends in the evening",
+     "He likes to read in bed before he sleeps"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "At four in the morning, five days a week."
    },
    {
     "type": "vocab",
     "prompt": "What is \"dough\" in \"make the bread dough\"?",
     "options": [
-     "a type of oven",
-     "a bread knife",
+     "a soft cake with dried fruit inside",
+     "a loaf that has just come out of the oven",
      "a mix of flour and water before it is baked",
-     "a small cake shop"
+     "a hot sandwich for the first customers"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "I turn on the ovens and make the bread dough."
    },
    {

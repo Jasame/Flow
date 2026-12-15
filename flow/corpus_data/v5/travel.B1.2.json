@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "watching dark villages flash past the window"
       },
-      {"type": "main", "prompt": "What is the story mainly about?", "options": ["A student who loves music", "A flight to Morrow", "A night journey on a sleeper train that turned out better than expected", "A couple's holiday by a lake"], "answer": 2, "evidence": "I had expected to hate it, but the gentle rocking was strangely relaxing."},
+      {"type": "main", "prompt": "What is the story mainly about?", "options": ["A student whose loud music keeps the cabin awake at night", "A flight to Morrow that was quicker but less comfortable", "A night journey on a sleeper train that turned out better than expected", "An older couple's holiday by a lake that they had visited before"], "answer": 2, "rev": 2, "evidence": "I had expected to hate it, but the gentle rocking was strangely relaxing."},
       {"type": "detail", "prompt": "What was Pia doing when the writer woke up?", "options": ["Sleeping with her headphones on", "Reading a book", "Eating a biscuit", "Making tea with hot water from a flask"], "answer": 3, "evidence": "Pia was already making tea with hot water from a flask she had brought"}
     ],
     "dictation_index": 6,
@@ -158,8 +158,8 @@
         "answer": 0,
         "evidence": "If you chose the morning flight, we could book you a hotel near the airport as well."
       },
-      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["Choosing a window seat", "Booking a hotel near the airport", "A passenger agreeing to take a later flight because the first one is overbooked", "A passenger complaining about lost luggage"], "answer": 2, "evidence": "It's overbooked today, and we're looking for two passengers to take a later flight."},
-      {"type": "vocab", "prompt": "What does \"overbooked\" mean in \"It's overbooked today\"?", "options": ["delayed", "more seats have been sold than there are on the plane", "very cheap", "cancelled"], "answer": 1, "evidence": "It's overbooked today"}
+      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A passenger asking for a window seat so that he can finish his book in peace", "A passenger booking a hotel near the airport because the evening flight is cancelled", "A passenger agreeing to take a later flight because the first one is overbooked", "A passenger complaining that his sister cannot pick him up"], "answer": 2, "rev": 2, "evidence": "It's overbooked today, and we're looking for two passengers to take a later flight."},
+      {"type": "vocab", "prompt": "What does \"overbooked\" mean in \"It's overbooked today\"?", "options": ["the plane is leaving much later than people expected", "more seats have been sold than there are on the plane", "more bags have been checked in than the plane can carry", "the flight has been cancelled because of bad weather"], "answer": 1, "rev": 2, "evidence": "It's overbooked today"}
     ],
     "dictation_index": 1,
     "vocabulary": [
@@ -286,8 +286,8 @@
         "answer": 1,
         "evidence": "the food is probably fresh, because it doesn't sit around for long"
       },
-      {"type": "inference", "prompt": "Why is watching the cook \"half the fun\"?", "options": ["The cooks perform tricks for money", "It is enjoyable and also shows you the food is cooked fresh and hot", "It is free entertainment", "It teaches you how to cook"], "answer": 1, "evidence": "you can see that everything is served hot"},
-      {"type": "vocab", "prompt": "What does \"tongs\" mean in \"a cook using tongs or gloves\"?", "options": ["a kind of sauce", "a tool for picking up food", "a kind of hat", "a cooking pot"], "answer": 1, "evidence": "a cook using tongs or gloves"}
+      {"type": "inference", "prompt": "Why is watching the cook \"half the fun\"?", "options": ["It lets you ask the cook to use less oil before the food is finished", "It is enjoyable and also shows you the food is cooked fresh and hot", "It gives you time to talk to other customers while you are waiting", "It is the best way to learn the names of dishes you have not tried"], "answer": 1, "rev": 2, "evidence": "you can see that everything is served hot"},
+      {"type": "vocab", "prompt": "What does \"tongs\" mean in \"a cook using tongs or gloves\"?", "options": ["a pan for frying noodles", "a tool for picking up food", "a hat that covers all the hair", "a cloth for cleaning plates"], "answer": 1, "rev": 2, "evidence": "a cook using tongs or gloves"}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -414,7 +414,7 @@
         "answer": 1,
         "evidence": "her hotel turned out to be on the same street as mine, so it made sense"
       },
-      {"type": "inference", "prompt": "What does Ella mean by \"I wish I had half her confidence\"?", "options": ["She wants a backpack like Noor's", "She is more confident than Noor", "She is annoyed with Noor", "She admires how easily Noor talks to people"], "answer": 3, "evidence": "She chatted with the driver in his own language"},
+      {"type": "inference", "prompt": "What does Ella mean by \"I wish I had half her confidence\"?", "options": ["She thinks Noor is too trusting with strangers", "She is surprised that Noor travels with so little", "She feels that Noor was rude to the taxi driver", "She admires how easily Noor talks to people"], "answer": 3, "rev": 2, "evidence": "She chatted with the driver in his own language"},
       {"type": "vocab", "prompt": "What does \"split the fare\" mean in \"we split the fare\"?", "options": ["paid twice as much", "argued about the price", "shared the cost of the ride", "left without paying"], "answer": 2, "evidence": "we split the fare"}
     ],
     "dictation_index": 3,

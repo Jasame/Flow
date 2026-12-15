@@ -85,8 +85,105 @@ def client_level(data):
     return None
 
 
-def assisted(old, support):
-    """The value for learning_events.assisted: the old one until the owner decides, then from support."""
-    if not ASSISTED_FROM_SUPPORT:
+def assisted(old, support, seen_24h=False):
+    """The value for learning_events.assisted: the old one until the owner decides, then from support (G1-events §1.1,
+    ASS-01 to 09). old is what the page said, "its answer was seen within 24 hours" in it; seen_24h is that, worked out
+    by the server: the family's latest reveal (not seen_answer, which has no time limit). support None: not known (the
+    正式版, an older page), so the old value stays."""
+    if not ASSISTED_FROM_SUPPORT or support is None:
         return old
-    return None if support is None else int(support >= 1)
+    return int(support >= 1 or old == 1 or bool(seen_24h))
+
+
+# ---------------------------------------------------------------- the ladder (G1-rules.md §3)
+# What a grammar point's answers prove, as levels: 0 nothing yet, 1 met, 2 right at least once, 3 right on its own (more
+# than guessing gives), 4 right again on a later day with another question. Grammar questions are all multiple choice, so
+# 5 (another form) and 6 (a new situation) have names only: their rules come with the first unit that can reach them.
+
+STATE = ('untouched', 'met', 'tried', 'independent', 'later_day', 'other_form', 'new_scene')
+MASTERED_FROM = 4   # 已掌握 counts from here
+TOP = 4             # as far as multiple choice goes
+
+
+def later_day(a, b):
+    """b is a later day than a: another study day in China, and at least 12 hours on."""
+    day = lambda t: int((t + 8 * HOUR) // DAY)
+    return day(b) > day(a) and b - a >= DELAY
+
+
+def independent(r):
+    """Does this answer count, right or wrong, as one given on one's own: marked by rule, no help, and a new question
+    (never answered before, its answer never shown) that cannot be picked by its length alone (flawed). first and
+    seen_answer are None before the contract began and on the 正式版: not known, so it does not count (LAD-20)."""
+    return (r['evaluator'] == 'rule' and r['correct'] is not None and r['support'] == 0 and r['first'] == 1
+            and r['seen_answer'] == 0 and not r.get('flawed'))
+
+
+def beyond_chance(rows):
+    """Are the latest 5 of these answers more than guessing gives: the chance of at least so many right, each guessed
+    with 1 in its number of options, is 0.05 or less?"""
+    last = sorted(rows, key=lambda r: r['created'])[-RECENT:]
+    right = sum(1 for r in last if r['correct'])
+    if not right:
+        return False
+    dist = [1.0]  # dist[k]: the chance of k right so far
+    for r in last:
+        p = 1 / (r.get('options') or 4)
+        dist = [(dist[k] if k < len(dist) else 0) * (1 - p) + (dist[k - 1] * p if k else 0) for k in range(len(dist) + 1)]
+    return sum(dist[right:]) <= ALPHA
+
+
+def ladder(rows, now, met=False, reveals=(), contrast=False):
+    """A point's level. rows: its answers, as learning_events has them, with options (how many), late, flawed and
+    contrast where they are so; reveals: the times its answers were shown; met: given out, read or heard.
+    level is the highest ever proved; shown is that less the latest misses, and is what the page says.
+    contrast: some of its questions have the form it is confused with as the answer. Then level 4 takes a right answer
+    of each kind, or choosing the same form every time would get there (CON-01 to 04)."""
+    rows = sorted(rows, key=lambda r: r['created'])
+    ruled = [r for r in rows if r['evaluator'] == 'rule' and r['correct'] is not None]
+    own = [r for r in rows if independent(r)]
+    right = [r for r in own if r['correct']]
+    level = 2 if any(r['correct'] for r in rows) else 1 if rows or reveals or met else 0
+    if any(beyond_chance(own[:i + 1]) for i in range(len(own))):  # at any time: a later miss only moves shown
+        level = 3
+        touched = [r['created'] for r in rows] + list(reveals)
+
+        def next_day(r):
+            before = [t for t in touched if t < r['created']]
+            return bool(before) and not r.get('late') and later_day(max(before), r['created'])  # late: when it was sent, not when it was answered
+        if (not contrast or {bool(r.get('contrast')) for r in right} == {True, False}) and any(next_day(r) for r in right):
+            level = 4
+    shown, unaided = level, [r for r in ruled if r['support'] == 0]  # old questions too: how it goes now
+    if level >= 3 and unaided and not unaided[-1]['correct']:
+        shown = 2 if len(unaided) > 1 and not unaided[-2]['correct'] else level - 1
+    last = [int(bool(r['correct'])) for r in ruled[-3:]]
+    return {'level': level, 'shown': shown, 'own': own, 'last': last, 'needs_work': last.count(0) >= 2,
+            'stale': bool(right) and now - right[-1]['created'] > STALE}
+
+
+def state(lad, flags=0, clean=0, old_solid=False, left=None):
+    """What the page is told about a point (G1-rules §6.2, §6.4): codes only, the page has the words in both languages.
+    flags / clean: how often the learner marked it 不会 / 会了. old_solid: 做题已验证 by the old rule, from the answers
+    before the switch. left: questions never answered whose answer was never shown (None: not known)."""
+    level, shown = lad['level'], lad['shown']
+    watch = lad['needs_work'] or level >= 3 and shown == 2 or flags > clean
+    old = bool(old_solid) and level < MASTERED_FROM
+    return {'key': STATE[shown], 'level': level, 'highest': STATE[level] if shown < level else None,
+            'notes': ['old_solid'] * old + ['stale'] * lad['stale'], 'watch': watch,
+            'mastered': shown >= MASTERED_FROM and not watch, 'recheck': old and left != 0}  # no new question left: nothing to check it with
+
+
+def proof(lad, left, ready=True, options=4):
+    """What is still missing for the next level (G1-rules §6.4), or None at the top. ready: an answer now would be a later day."""
+    level, last = lad['level'], lad['last']
+    if level >= 3 and (lad['shown'] < level or lad['needs_work']):  # so many right in a row, old questions too, and it is back
+        return {'to': STATE[level], 'kind': 'recover', 'need': next(k for k in range(1, 4) if (last + [1] * k)[-3:].count(0) < 2)}
+    if level >= TOP:
+        return None
+    if level == 3:
+        return {'to': STATE[4], 'kind': 'new_next_day', 'need': 1, 'ready': bool(ready)} if left else {'to': STATE[4], 'kind': 'no_new', 'need': 1}
+    own = lad['own']
+    after = max([r['created'] for r in own], default=0)
+    need = next(k for k in range(1, RECENT + 1)
+                if beyond_chance(own + [{'created': after + i + 1, 'correct': 1, 'options': options} for i in range(k)]))
+    return {'to': STATE[3], 'kind': 'beat_chance' if left >= need else 'no_new', 'need': need}

@@ -45,23 +45,23 @@
     "prompt": "What does \"traffic\" mean in \"less traffic outside the school gate\"?",
     "options": [
      "cars and other vehicles on the road",
-     "a kind of shop",
-     "a school rule",
-     "a path for walking"
+     "food sold from small shops",
+     "noise from children who are playing",
+     "dirt and paper on the ground"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "there is less traffic outside the school gate"
    },
    {
     "type": "detail",
     "prompt": "What can help parents who worry about busy roads?",
     "options": [
-     "Faster buses",
-     "New traffic lights",
-     "Staying at home",
+     "Maps that show parents the quickest way",
+     "A fifteen-minute walk in the morning before lessons",
+     "Lessons that start later in the day",
      "Children walking in small groups with one adult"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "Small groups can help, because children can walk together with one adult."
    }
   ],
@@ -186,24 +186,24 @@
     "type": "inference",
     "prompt": "Why should you put your things in one place the night before?",
     "options": [
-     "Your room will look bigger",
+     "So your room looks tidy when you open the curtains",
      "So you do not waste time looking for them in the morning",
-     "Your family asked you to",
-     "So you can sleep later at the weekend"
+     "So you can choose better clothes for the next day",
+     "So you have time to check your phone before you sleep"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "so you don't have to look for them"
    },
    {
     "type": "vocab",
     "prompt": "What does \"rushed\" mean in \"feel rushed in the morning\"?",
     "options": [
-     "sleepy",
-     "hungry",
+     "still tired after a bad night",
+     "hungry and a little cold",
      "in too much of a hurry",
-     "cold"
+     "bored with the same routine"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "Do you always feel rushed in the morning?"
    },
    {

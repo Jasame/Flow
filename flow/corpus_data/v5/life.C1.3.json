@@ -169,7 +169,7 @@
     "answer": 1,
     "evidence": "My upstairs neighbor is a fine illustration."
    },
-   {"type": "vocab", "prompt": "What does \"photogenic\" mean in \"That kind of consistency is less photogenic\"?", "options": ["old-fashioned", "attractive or impressive in pictures", "easy to remember", "expensive"], "answer": 1, "evidence": "That kind of consistency is less photogenic than a grand gesture"},
+   {"type": "vocab", "prompt": "What does \"photogenic\" mean in \"That kind of consistency is less photogenic\"?", "options": ["likely to be copied by other people", "attractive or impressive in pictures", "useful to people who live alone", "difficult to keep going for many years"], "answer": 1, "rev": 2, "evidence": "That kind of consistency is less photogenic than a grand gesture"},
    {"type": "detail", "prompt": "What irritated the writer about the newsletter's editorial?", "options": ["Its call for kindness itself", "The word \"random\"", "Its mention of philosophers", "Its unusual length"], "answer": 1, "evidence": "what bothered me was the word 'random' itself"}
   ],
   "dictation_index": 3,
@@ -298,8 +298,8 @@
     "answer": 1,
     "evidence": "The committee had printed thirty programmes for the opening evening, so the crowd that squeezed through the doors was enough to stun them."
    },
-   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A composer's career in a big city", "A competition for a heritage award", "A village working together to restore a neglected piano", "A child learning to play the piano"], "answer": 2, "evidence": "What followed was the most intensive piece of village cooperation anyone could recall."},
-   {"type": "vocab", "prompt": "What does \"neglect\" mean in \"decades of neglect\"?", "options": ["bad weather", "a lack of care and attention", "careful repair", "heavy daily use"], "answer": 1, "evidence": "decades of neglect"}
+   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A composer who leaves the city to write music in a village", "A village hall that wins an award for its medieval building", "A village working together to restore a neglected piano", "A child who learns to play the piano and then gives a concert"], "answer": 2, "rev": 2, "evidence": "What followed was the most intensive piece of village cooperation anyone could recall."},
+   {"type": "vocab", "prompt": "What does \"neglect\" mean in \"decades of neglect\"?", "options": ["cold and rainy weather", "a lack of care and attention", "repair by skilled workers", "heavy use by noisy children"], "answer": 1, "rev": 2, "evidence": "decades of neglect"}
   ],
   "dictation_index": 1,
   "vocabulary": [
@@ -427,8 +427,8 @@
     "answer": 1,
     "evidence": "declaring that philosophical questions are banned before ten in the morning"
    },
-   {"type": "main", "prompt": "What is the main purpose of Ella's email?", "options": ["To describe a ferry crossing in detail", "To ask Sam for help with a philosophy course", "To tell Sam about their father's new passion and invite Sam to visit", "To complain about their mother's rules"], "answer": 2, "evidence": "Anyway, please come and visit soon."},
-   {"type": "vocab", "prompt": "What does \"animated\" mean in \"I hadn't seen him so animated\"?", "options": ["angry", "confused", "tired", "lively and full of energy"], "answer": 3, "evidence": "I hadn't seen him so animated"}
+   {"type": "main", "prompt": "What is the main purpose of Ella's email?", "options": ["To ask Sam to talk their father out of his philosophy course", "To explain to Sam why Sunday lunch at home has been cancelled from now on", "To tell Sam about their father's new passion and invite Sam to visit", "To let Sam know that their father has found retirement very hard"], "answer": 2, "rev": 2, "evidence": "Anyway, please come and visit soon."},
+   {"type": "vocab", "prompt": "What does \"animated\" mean in \"I hadn't seen him so animated\"?", "options": ["strict and hard to please", "puzzled and unsure of himself", "relaxed and ready to sleep", "lively and full of energy"], "answer": 3, "rev": 2, "evidence": "I hadn't seen him so animated"}
   ],
   "dictation_index": 2,
   "vocabulary": [

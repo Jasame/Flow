@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "because too much oil just collects dirt"
       },
-      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A bike mechanic's simple advice on looking after a bike", "Why old bikes should be thrown away", "How to become a music teacher", "The history of a railway bridge"], "answer": 0, "evidence": "So what's the one thing everyone should do?"},
-      {"type": "vocab", "prompt": "What does \"puncture\" mean in \"you're far more likely to get a puncture\"?", "options": ["a parking fine", "a steep road", "a small hole in a tyre", "a broken chain"], "answer": 2, "evidence": "you're far more likely to get a puncture"}
+      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["A bike mechanic's simple advice on looking after a bike", "A bike mechanic's reasons for giving up her job as a teacher", "A bike mechanic's problems with running a small repair shop", "A bike mechanic's opinion of customers who ride in bad weather"], "answer": 0, "rev": 2, "evidence": "So what's the one thing everyone should do?"},
+      {"type": "vocab", "prompt": "What does \"puncture\" mean in \"you're far more likely to get a puncture\"?", "options": ["a chain full of dirt", "an injury to your leg", "a small hole in a tyre", "a repair bill you can't pay"], "answer": 2, "rev": 2, "evidence": "you're far more likely to get a puncture"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -102,8 +102,8 @@
         "answer": 2,
         "evidence": "Splitting everything equally is simple, but simple is not always the same as fair."
       },
-      {"type": "inference", "prompt": "Why does the writer compare talking about money with talking about taking the bins out?", "options": ["Money should become an ordinary, calm topic in the flat", "Money and rubbish both cause mess", "Bills should be kept near the bins", "Flatmates argue most about the bins"], "answer": 0, "evidence": "the subject loses most of its power to spoil a home"},
-      {"type": "vocab", "prompt": "What does \"taken advantage of\" mean in \"nobody quietly feels taken advantage of\"?", "options": ["given a reward", "treated unfairly so that others benefit", "left alone", "asked for advice"], "answer": 1, "evidence": "nobody quietly feels taken advantage of"}
+      {"type": "inference", "prompt": "Why does the writer compare talking about money with talking about taking the bins out?", "options": ["Money should become an ordinary, calm topic in the flat", "Money and rubbish both cause a mess if they are left too long", "Bills should be kept near the bins where people can see them", "Flatmates argue more about the bins than about the bills"], "answer": 0, "rev": 2, "evidence": "the subject loses most of its power to spoil a home"},
+      {"type": "vocab", "prompt": "What does \"taken advantage of\" mean in \"nobody quietly feels taken advantage of\"?", "options": ["given a reward for doing extra work", "treated unfairly so that others benefit", "left alone when the others go out", "asked for advice about other people's money"], "answer": 1, "rev": 2, "evidence": "nobody quietly feels taken advantage of"}
     ],
     "dictation_index": 9,
     "vocabulary": [
@@ -169,7 +169,7 @@
         "answer": 1,
         "evidence": "Because a window in the kitchen was slightly open, I convinced myself that she had escaped."
       },
-      {"type": "inference", "prompt": "Why has Helen asked the narrator to look after Mango again?", "options": ["She found the mix-up funny and still trusts the narrator", "The narrator offered to pay her", "Mango now prefers the narrator", "Nobody else in the building will do it"], "answer": 0, "evidence": "Helen laughed for a full minute when she got home, but she has already asked me to look after Mango again next month."},
+      {"type": "inference", "prompt": "Why has Helen asked the narrator to look after Mango again?", "options": ["She found the mix-up funny and still trusts the narrator", "She thinks the cat enjoyed being searched for by so many people", "She feels guilty about leaving instructions that were hard to read", "She cannot find another neighbour who is willing to feed the cat"], "answer": 0, "rev": 2, "evidence": "Helen laughed for a full minute when she got home, but she has already asked me to look after Mango again next month."},
       {"type": "vocab", "prompt": "What does \"convinced myself\" mean in \"I convinced myself that she had escaped\"?", "options": ["made myself believe something", "proved something with evidence", "forgot completely", "told a neighbour"], "answer": 0, "evidence": "I convinced myself that she had escaped"}
     ],
     "dictation_index": 6,
@@ -236,8 +236,8 @@
         "answer": 2,
         "evidence": "they are an argument for a careful ban rather than no ban at all"
       },
-      {"type": "inference", "prompt": "What does the writer mean by \"a return to what those streets were built for\"?", "options": ["Cars should be allowed back into the centre", "Old centres were designed for people on foot, before cars existed", "Cities should rebuild their old walls", "Streets were first built for buses"], "answer": 1, "evidence": "many old city centres were laid out long before the car existed"},
-      {"type": "vocab", "prompt": "What does \"limited mobility\" mean in \"those with limited mobility\"?", "options": ["a small budget", "poor eyesight", "a short holiday", "difficulty in moving around easily"], "answer": 3, "evidence": "those with limited mobility"}
+      {"type": "inference", "prompt": "What does the writer mean by \"a return to what those streets were built for\"?", "options": ["Central streets were once closed to cars, and it worked very well", "Old centres were designed for people on foot, before cars existed", "City squares were first built as markets for local shops", "Planners should rebuild old streets exactly as they looked in the past"], "answer": 1, "rev": 2, "evidence": "many old city centres were laid out long before the car existed"},
+      {"type": "vocab", "prompt": "What does \"limited mobility\" mean in \"those with limited mobility\"?", "options": ["little money to spend in shops", "no way of getting a parking space", "few friends or relatives nearby", "difficulty in moving around easily"], "answer": 3, "rev": 2, "evidence": "those with limited mobility"}
     ],
     "dictation_index": 4,
     "vocabulary": [

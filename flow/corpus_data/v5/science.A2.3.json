@@ -19,12 +19,12 @@
     "type": "main",
     "prompt": "What does the text explain?",
     "options": [
-     "How lightning starts",
+     "How far lightning can travel in a second",
      "Why we hear thunder after we see lightning",
-     "How to take photos of storms",
-     "Why storms happen in summer"
+     "Why some storms have thunder but no lightning",
+     "How to stay safe when a storm is very close"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "So why don't we see and hear them together?"
    },
    {
@@ -44,11 +44,11 @@
     "prompt": "What is a \"flash\" in \"a flash of lightning\"?",
     "options": [
      "a sudden, short bright light",
-     "a loud noise",
-     "heavy rain",
-     "a strong wind"
+     "a wide, coloured ring of light",
+     "a heavy fall of rain and ice",
+     "a long, dark line of cloud"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "you often see a flash of lightning first"
    },
    {
