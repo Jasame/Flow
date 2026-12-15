@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, next_service as nx, lab_service as lab
+import db_seed
 
 REWRITE = {'verdict': 'minor', 'summary': '意思清楚，时态需要统一。', 'corrected': 'If I had left earlier, I would have caught the bus.',
            'changes': [{'from': 'would catch', 'to': 'would have caught', 'why': '与过去事实相反要用 would have done'}],
@@ -19,7 +20,7 @@ class NextServiceTests(unittest.TestCase):
         self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'next.db'); self.p.start()
         self.env = patch.dict(os.environ, {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
                                            'FLOW_AI_DAILY_LIMIT': '0', 'FLOW_AI_USER_DAILY_LIMIT': '0'}); self.env.start()
-        app.init(); self.c = app.db()
+        db_seed.init(); self.c = app.db()
         for n in ('learner', 'other'): self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (n, 'h'))
         self.c.commit()
 
@@ -376,7 +377,7 @@ class NextHttpTests(unittest.TestCase):
         self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'h.db'); self.p.start()
         self.env = patch.dict(os.environ, {'FLOW_COOKIE_SECURE': '0'}); self.env.start()
         app.SECURE = False
-        app.init()
+        db_seed.init()
         with app.db() as c:
             c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('learner', app.password('correct horse battery'), __import__('privacy_service').CONSENT_VERSION))  # agreed to 数据存放在香港
         self.srv = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler); threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -486,7 +487,7 @@ class NextGraphTests(unittest.TestCase):
         self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'g.db'); self.p.start()
         self.env = patch.dict(os.environ, {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
                                            'FLOW_AI_DAILY_LIMIT': '0', 'FLOW_AI_USER_DAILY_LIMIT': '0'}); self.env.start()
-        app.init(); self.c = app.db()
+        db_seed.init(); self.c = app.db()
         for n in ('learner', 'other'): self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (n, 'h'))
         self.c.commit()
 
@@ -690,7 +691,7 @@ class NextAudioTests(unittest.TestCase):
         self.audio = Path(self.tmp.name) / 'audio'
         self.a = patch.object(nx, 'AUDIO_DIR', self.audio); self.a.start()
         nx._AUDIO.update(mtime=None, index={})
-        app.init()
+        db_seed.init()
         with app.db() as c:
             c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('learner', app.password('correct horse battery'), __import__('privacy_service').CONSENT_VERSION))  # agreed to 数据存放在香港
         self.pid = 'v5-science-b2-noise-cancelling'
