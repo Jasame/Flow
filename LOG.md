@@ -3082,3 +3082,10 @@
   - #979 理解长题答案块不盖选项；材料断在半路不再报程序错误；三条偶发红查明并修好（单词、开局和考试）
 - 自检：DEPLOYED，装了 98 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49565692014
+
+### b378 · 2026-12-15 23:12
+- main `0f5e9c7`，构建 `1302e51`
+- 新合并的 PR（自 b377 起）：
+  - #981 怎么说：提示和按钮的两处字改准（内测版）（开局和考试）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49570301114
