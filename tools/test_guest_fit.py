@@ -114,6 +114,10 @@ class GuestFit(unittest.TestCase):
                 self.assertTrue(p.evaluate('s=>document.activeElement.matches(s)', selector),
                                 (selector, p.evaluate('document.activeElement.id')))
 
+            # 5.13: while a dialog is open the page behind it is out of reach (no focus, not read out), the toast is not
+            behind = "() => ['view', 'bar', 'sheet', 'toast'].map(id => { const e = document.getElementById(id); return [id, e.hasAttribute('inert'), e.getAttribute('aria-hidden')]; })"
+            self.assertEqual(p.evaluate(behind), [['view', True, 'true'], ['bar', True, 'true'], ['sheet', False, None], ['toast', False, None]])
+
             for chapter in ('terms', 'privacy'):
                 source = f'#authForm a[data-doc={chapter}]'
                 link = p.locator(source)
@@ -124,6 +128,10 @@ class GuestFit(unittest.TestCase):
                         link.focus()
                         p.keyboard.press('Enter')
                 top, bottom = '.doc-bar button', '.doc-foot button'
+                focused(top)
+                # the form under the layer is out of reach too, and focus put behind (a script, an older screen reader) comes back
+                self.assertEqual(p.evaluate(behind)[:3], [['view', True, 'true'], ['bar', True, 'true'], ['sheet', True, None]])
+                p.evaluate("document.querySelector('#authForm a[data-doc]').focus(); document.getElementById('view').focus()")
                 focused(top)
                 p.keyboard.press('Shift+Tab')
                 focused(bottom)
@@ -152,6 +160,10 @@ class GuestFit(unittest.TestCase):
                 focused(source)
                 self.assertFalse(p.locator('#authForm [name=consent]').is_checked())
                 self.assertEqual(p.evaluate('window.submits'), 0)
+                self.assertEqual(p.evaluate(behind), [['view', True, 'true'], ['bar', True, 'true'], ['sheet', False, None], ['toast', False, None]])
+            p.keyboard.press('Escape')  # the sheet closed: the page as it was
+            p.wait_for_function("document.getElementById('sheet').hidden")
+            self.assertEqual(p.evaluate(behind), [['view', False, None], ['bar', False, None], ['sheet', False, None], ['toast', False, None]])
 
     def test_positions(self):
         audio = io.BytesIO()
