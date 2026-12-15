@@ -2934,3 +2934,10 @@
   - #926 修 main：test_ex_zh_marks 的测试环境补上 sameRid（测试）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49459436139
+
+### b361 · 2026-12-15 12:27
+- main `fb16829`，构建 `d10a038`
+- 新合并的 PR（自 b360 起）：
+  - #924 AI 次数和 ¥10 停用线改到北京时间 00:00 重置（听和说、今日和计划、开局和考试、后台和班级、AI、操作指南）
+- 自检：DEPLOYED，装了 19 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49462994602
