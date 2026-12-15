@@ -16,6 +16,8 @@ def family(p):return 'family:'+p['family'] if p.get('family') else p['id']
 # by listening (先盲听), is one family, so an answer shown in one makes it an old question in the others. By its prompt, not
 # its number: in none of the site's 36 families do all three versions ask the same under one number (12-15). Its version is
 # the question's rev (content_v50: reworded wrong options count up; the prompt and so the family stay: still an old question).
+# A prompt reworded on the site names the family it had in the question's "fam", or a question already done would be new again.
+# A text of no family (a learner's own import) goes by the number: nothing is made out of what the learner brought.
 _FLAWS=None
 def flaws():
  """{pack: {i: [rev, …]}}: versions whose right answer can be picked by its length alone (corpus_data/question-flaws.json, B4)."""
@@ -26,8 +28,9 @@ def flaws():
   _FLAWS=json.loads(f.read_text(encoding='utf-8'))['flaws'] if f.is_file() else {}
  return _FLAWS
 def asked(p,i):
- prompt=' '.join(str(p['questions'][i].get('prompt') or '').split()).lower()
- return f"rf:{family(p)}:{hashlib.sha1(prompt.encode()).hexdigest()[:8]}"
+ if not p.get('family'):return f"rf:{p['id']}:{i}"
+ q=p['questions'][i];prompt=' '.join(re.findall(r'\w+',str(q.get('prompt') or '').lower()))
+ return q.get('fam') or f"rf:{family(p)}:{hashlib.sha1(prompt.encode()).hexdigest()[:8]}"
 def rev(q):return q['rev'] if type(q.get('rev')) is int else 1
 def flawed(pid,i,version):return version in flaws().get(pid,{}).get(str(i),())
 def rev_given(c,uid,p,i,now):

@@ -532,6 +532,27 @@ class ReadingWrites(Db):
             for t in ('learning_events', 'next_check_answers', 'item_ledger', 'item_exposures'):
                 self.c.execute('DELETE FROM ' + t)
 
+    def test_a_reworded_prompt_and_an_imported_text(self):
+        import practice_service as pr
+        ask = lambda q, **p: pr.asked({'id': 'x', 'family': 'f', 'questions': [q], **p}, 0)
+        was = ask({'prompt': 'What\'s  the "main" idea?'})
+        self.assertEqual(was, ask({'prompt': 'what’s the main idea'}))  # case, spaces and punctuation are one
+        self.assertNotEqual(was, ask({'prompt': 'What is the main point?'}))
+        self.assertEqual(was, ask({'prompt': 'What is the main point?', 'fam': was}))  # reworded: the family it had
+        self.assertEqual(ask({'prompt': 'Why?'}, family=None), 'rf:x:0')  # the learner's own text: by its number
+
+    def test_the_prompts_on_the_site_tell_the_questions_apart(self):
+        import practice_service as pr
+        right, many = {}, 0
+        for r in self.c.execute('SELECT id, content FROM lab_packs WHERE owner IS NULL').fetchall():
+            p = json.loads(r['content'])
+            keys = [pr.asked(p, i) for i in range(len(p.get('questions') or []))]
+            self.assertEqual(len(set(keys)), len(keys), r['id'])  # no text asks one thing twice
+            for k, q in zip(keys, p.get('questions') or []):
+                many += k in right
+                self.assertEqual(right.setdefault(k, q['options'][q['answer']]), q['options'][q['answer']], (r['id'], k))
+        self.assertGreater(many, 100)  # versions that do ask the same
+
     def test_a_wording_whose_length_gives_the_answer_away(self):
         import practice_service as pr
         pid = 'graded-average-journey-a2'

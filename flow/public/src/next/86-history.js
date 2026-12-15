@@ -47,6 +47,7 @@
       <p>${one ? '删掉以后，这一次的反馈和你的回答就看不到了，不能恢复；分数会留着，用来算进步。' : only ? '出题、看提示和看答案的时间，还有听和说每次作答的记录，会删掉，不能恢复。单词、语法和阅读每道题的对错、用没用提示、是不是第一次答会留着，用来算进步。'
         : '删掉以后，以前每一次的反馈和你的回答就都看不到了，不能恢复；分数会留着，用来算进步。测评和考试的成绩不在这里面。'}</p>
       ${!one && marks && !only ? '<p>做题记录也会删掉：出题、看提示和看答案的时间，还有听和说每次作答的记录。单词、语法和阅读每道题的对错、用没用提示、是不是第一次答会留着，用来算进步。</p>' : ''}
+      ${one ? '' : '<p>没说完就离开的对话、没看反馈就走开的回答也会一起删掉。</p>'}
       ${(!one && !only) || n ? `<p class="q">${one ? `这次练习留下的 ${n} 条错题也一起删掉吗？` : '这些练习留下的错题也一起删掉吗？'}</p>
         <div class="hist-two"><button class="btn" type="button" data-m="1">一起删</button><button class="btn" type="button" data-m="0">${one ? '只删这条记录' : '只删记录'}</button></div>`
         : '<button class="btn block" type="button" data-m="0">删除</button>'}
@@ -320,7 +321,7 @@
         <div id="histList">${list()}</div>
         ${more ? `<button class="hist-more" id="histMore" type="button">更早的 ${HIST_DOWN}</button>` : ''}
         ${total ? `<p class="hist-foot">${HIST_KEEP}只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>`
-          : marks && !type ? '<p class="hist-foot">做题记录只记题号、时间和看没看提示，只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>' : ''}`;
+          : marks && !type ? '<p class="hist-foot">做题记录记的是哪道题或哪个词、时间、看没看提示和答案，只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>' : ''}`;
       view.querySelectorAll('.hist-chip').forEach(b => b.onclick = async () => { type = historyView.type = b.dataset.type; try { await load(); } catch (e) { toast(e.message); return; } draw(); });
       const m = document.getElementById('histMore');
       if (m) m.onclick = async () => { m.disabled = true; try { await load(items[items.length - 1].at); } catch (e) { m.disabled = false; toast(e.message); return; } draw(); };
