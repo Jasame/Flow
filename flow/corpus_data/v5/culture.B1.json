@@ -292,8 +292,8 @@
         "answer": 0,
         "evidence": "it can look a bit greedy, as if the gift matters more than the person"
       },
-      {"type": "inference", "prompt": "What does Hannah mean by \"Just in completely different ways!\"?", "options": ["They both wanted to leave early", "They both forgot about the present", "They both disliked the present", "Both were being polite according to their own family habits"], "answer": 3, "evidence": "So we were both trying to be polite."},
-      {"type": "vocab", "prompt": "What does \"make a big fuss about it\" mean?", "options": ["complain loudly", "hide it away", "forget about it", "show a lot of excitement and attention"], "answer": 3, "evidence": "make a big fuss about it"}
+      {"type": "inference", "prompt": "What does Hannah mean by \"Just in completely different ways!\"?", "options": ["Both were worried, but neither wanted to spoil the party", "Both had forgotten what the other person had said about presents", "Both were pretending to like a present that they did not want", "Both were being polite according to their own family habits"], "answer": 3, "rev": 2, "evidence": "So we were both trying to be polite."},
+      {"type": "vocab", "prompt": "What does \"make a big fuss about it\" mean?", "options": ["complain loudly about how much it cost", "put it away quickly without a word", "ask all the guests to guess what is inside", "show a lot of excitement and attention"], "answer": 3, "rev": 2, "evidence": "make a big fuss about it"}
     ],
     "dictation_index": 11,
     "vocabulary": [

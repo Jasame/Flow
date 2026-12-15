@@ -293,16 +293,16 @@
         "type": "detail",
         "prompt": "What caused the liquid to turn the wrong colour?",
         "options": [
-          "Nadia added the solution too quickly",
-          "The worksheet had a mistake in it",
-          "Joel used the wrong flask",
+          "Nadia added the solution much more quickly than she should have",
+          "The worksheet gave the wrong colour for the finished liquid",
+          "One solution had been on the bench for two hours",
           "Two bottles had been swapped and nobody checked the labels"
         ],
-        "answer": 3,
+        "answer": 3, "rev": 2,
         "evidence": "two bottles on their bench had been swapped, and neither of them had checked the labels against the worksheet"
       },
-      {"type": "inference", "prompt": "What does it suggest that Nadia's lab group now trusts her with the notebook?", "options": ["Nobody else wanted the job", "Her careful recording earned her classmates' respect", "She never makes mistakes any more", "She is the oldest in the group"], "answer": 1, "evidence": "she wouldn't be the person her lab group now trusts with the notebook"},
-      {"type": "vocab", "prompt": "What does \"instinct\" mean in \"Nadia's first instinct was to start again quietly\"?", "options": ["a careful plan", "a natural, immediate reaction", "a written rule", "a feeling of pride"], "answer": 1, "evidence": "Nadia's first instinct was to start again quietly"}
+      {"type": "inference", "prompt": "What does it suggest that Nadia's lab group now trusts her with the notebook?", "options": ["The others have stopped writing their own notes", "Her careful recording earned her classmates' respect", "The demonstrator told the group to give it to her", "Her group wants to make sure that she checks the labels"], "answer": 1, "rev": 2, "evidence": "she wouldn't be the person her lab group now trusts with the notebook"},
+      {"type": "vocab", "prompt": "What does \"instinct\" mean in \"Nadia's first instinct was to start again quietly\"?", "options": ["a plan made after careful thought", "a natural, immediate reaction", "a rule written in the instructions", "a piece of advice from a friend"], "answer": 1, "rev": 2, "evidence": "Nadia's first instinct was to start again quietly"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -422,15 +422,15 @@
         "prompt": "Why does Arjun choose to do the slides?",
         "options": [
           "He finds it hard to answer questions without preparation",
-          "He has already finished the research",
-          "He does not want to speak on the day",
-          "He made the slides for last term's talk"
+          "He did the research last term and has finished with it",
+          "He does not want to speak in front of people on the day",
+          "He wants to make sure every claim has a source"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "because I'm hopeless at answering questions on the spot"
       },
-      {"type": "inference", "prompt": "Why does Sofia want to write the links between the sections first?", "options": ["So that Arjun can finish the slides early", "Because the tutor asked for them", "So that the presentation feels like one talk instead of three", "Because the links are the easiest part"], "answer": 2, "evidence": "How do we stop it turning into three talks again, though?"},
-      {"type": "vocab", "prompt": "What does \"on the spot\" mean in \"answering questions on the spot\"?", "options": ["in a quiet place", "immediately, without time to prepare", "after a long break", "in writing"], "answer": 1, "evidence": "I'm hopeless at answering questions on the spot"}
+      {"type": "inference", "prompt": "Why does Sofia want to write the links between the sections first?", "options": ["So that Arjun can finish the slides before the others start writing", "So that Lena has enough time to find a source for each claim she makes", "So that the presentation feels like one talk instead of three", "So that the group can decide who will speak first and who will speak last"], "answer": 2, "rev": 2, "evidence": "How do we stop it turning into three talks again, though?"},
+      {"type": "vocab", "prompt": "What does \"on the spot\" mean in \"answering questions on the spot\"?", "options": ["in front of a large audience", "immediately, without time to prepare", "in writing, after the talk is over", "politely, without hurting anyone's feelings"], "answer": 1, "rev": 2, "evidence": "I'm hopeless at answering questions on the spot"}
     ],
     "dictation_index": 3,
     "vocabulary": [

@@ -161,16 +161,16 @@
         "type": "inference",
         "prompt": "Why does the reviewer compare reading some chapters to hearing a recording of your own voice?",
         "options": [
-          "The chapters are written in a very personal, spoken style",
+          "The chapters are written in such a personal style that they sound like a conversation",
           "The chapters show readers habits they recognise in themselves but would rather not see",
-          "The chapters were first published as an audio programme",
-          "The chapters repeat the same point too many times"
+          "The chapters describe a way of working that sounds strange until readers have tried it",
+          "The chapters repeat the same point so often that readers no longer want to hear it"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "Holloway is at her best when describing the small evasions we all recognise"
       },
-      {"type": "vocab", "prompt": "What does \"evasions\" mean in \"the small evasions we all recognise\"?", "options": ["small mistakes in writing", "ways of saving money", "short breaks for coffee", "ways of avoiding something we should do"], "answer": 3, "evidence": "the small evasions we all recognise"},
-      {"type": "detail", "prompt": "What is the central idea of the book?", "options": ["Wake up an hour earlier", "Answer every email before lunch", "Choose the one task that would make today worthwhile and do it before opening your inbox", "Plan every hour of the week in advance"], "answer": 2, "evidence": "choose the single task that would make today feel worthwhile, and do it before you open your inbox"}
+      {"type": "vocab", "prompt": "What does \"evasions\" mean in \"the small evasions we all recognise\"?", "options": ["mistakes that people make when they write", "rules that an office gives to new workers", "breaks that help us to work better", "ways of avoiding something we should do"], "answer": 3, "rev": 2, "evidence": "the small evasions we all recognise"},
+      {"type": "detail", "prompt": "What is the central idea of the book?", "options": ["Wake up an hour earlier than your family and plan each hour of the day on a sticky note", "Answer the easy messages before lunch and tidy your desk so that you feel in control", "Choose the one task that would make today worthwhile and do it before opening your inbox", "Schedule the most difficult meeting of the day before lunch and finish it in one hour"], "answer": 2, "rev": 2, "evidence": "choose the single task that would make today feel worthwhile, and do it before you open your inbox"}
     ],
     "dictation_index": 5,
     "vocabulary": [

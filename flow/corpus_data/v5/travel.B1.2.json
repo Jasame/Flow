@@ -286,8 +286,8 @@
         "answer": 1,
         "evidence": "the food is probably fresh, because it doesn't sit around for long"
       },
-      {"type": "inference", "prompt": "Why is watching the cook \"half the fun\"?", "options": ["The cooks perform tricks for money", "It is enjoyable and also shows you the food is cooked fresh and hot", "It is free entertainment", "It teaches you how to cook"], "answer": 1, "evidence": "you can see that everything is served hot"},
-      {"type": "vocab", "prompt": "What does \"tongs\" mean in \"a cook using tongs or gloves\"?", "options": ["a kind of sauce", "a tool for picking up food", "a kind of hat", "a cooking pot"], "answer": 1, "evidence": "a cook using tongs or gloves"}
+      {"type": "inference", "prompt": "Why is watching the cook \"half the fun\"?", "options": ["It lets you ask the cook to use less oil before the food is finished", "It is enjoyable and also shows you the food is cooked fresh and hot", "It gives you time to talk to other customers while you are waiting", "It is the best way to learn the names of dishes you have not tried"], "answer": 1, "rev": 2, "evidence": "you can see that everything is served hot"},
+      {"type": "vocab", "prompt": "What does \"tongs\" mean in \"a cook using tongs or gloves\"?", "options": ["a pan for frying noodles", "a tool for picking up food", "a hat that covers all the hair", "a cloth for cleaning plates"], "answer": 1, "rev": 2, "evidence": "a cook using tongs or gloves"}
     ],
     "dictation_index": 11,
     "vocabulary": [

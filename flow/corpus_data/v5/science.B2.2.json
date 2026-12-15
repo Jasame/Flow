@@ -15,12 +15,12 @@
         "type": "main",
         "prompt": "What is the main reason the sea is salty?",
         "options": [
-          "Salt falls into the sea together with the rain",
+          "Rain carries salt from the clouds, and the sea keeps it for a very long time",
           "Rivers bring dissolved minerals, and evaporation leaves them behind in the sea",
-          "Sea animals produce salt as they grow",
-          "The sea floor is made of a thick layer of salt"
+          "Rivers take fresh water out of the sea, and the salt stays on the coast",
+          "Volcanoes heat the water, and the salt in the sea floor slowly rises"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "When the sun warms the surface, water evaporates and rises to form clouds, but the salt is left behind."
       },
       {
@@ -35,8 +35,8 @@
         "answer": 3,
         "evidence": "the amount is so small that river water still tastes fresh"
       },
-      {"type": "inference", "prompt": "What is the dish of seawater on a sunny windowsill meant to show?", "options": ["Why rain is slightly acidic", "How evaporation leaves salt behind, on a small scale", "How rivers carry minerals", "How clouds are formed"], "answer": 1, "evidence": "you can watch the same process on a small scale"},
-      {"type": "vocab", "prompt": "What does \"dissolves\" mean in \"it slowly dissolves tiny amounts of minerals\"?", "options": ["mixes something into a liquid so it becomes part of it", "breaks something into large pieces", "freezes", "heats up"], "answer": 0, "evidence": "it slowly dissolves tiny amounts of minerals"}
+      {"type": "inference", "prompt": "What is the dish of seawater on a sunny windowsill meant to show?", "options": ["Why seawater tastes unpleasant when it gets warm", "How evaporation leaves salt behind, on a small scale", "How rain picks up minerals as it runs over rocks", "How quickly the level of the sea falls in hot weather"], "answer": 1, "rev": 2, "evidence": "you can watch the same process on a small scale"},
+      {"type": "vocab", "prompt": "What does \"dissolves\" mean in \"it slowly dissolves tiny amounts of minerals\"?", "options": ["mixes something into a liquid so it becomes part of it", "breaks something into pieces that sink to the bottom", "covers something with water so that it is hard to see", "heats something until it changes from a solid into a gas"], "answer": 0, "rev": 2, "evidence": "it slowly dissolves tiny amounts of minerals"}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -281,12 +281,12 @@
         "type": "main",
         "prompt": "Which statement best sums up the passage?",
         "options": [
-          "Echoes can only be heard in mountains and valleys",
+          "An echo is a second sound made by hills, cliffs and the walls of large buildings",
           "An echo is reflected sound, and what we hear depends on distance and surfaces",
-          "Soft materials make echoes louder and clearer",
-          "Only animals and ships can make use of echoes"
+          "An echo is sound that soft materials send back more clearly than hard ones do",
+          "An echo is useful to animals and ships, but people can seldom hear one clearly"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "An echo is simply sound that has bounced off a hard surface and found its way back to your ears."
       },
       {
@@ -301,8 +301,8 @@
         "answer": 0,
         "evidence": "Curtains, carpets, sofas and even crowds of people soak up sound instead of returning it"
       },
-      {"type": "inference", "prompt": "What does \"after a short trip to the hills and back\" refer to?", "options": ["A bus trip to the valley", "The journey of the sound wave to the hills and back to you", "A walking holiday in the hills", "A recording of your own voice"], "answer": 1, "evidence": "you are hearing your own voice, slightly late"},
-      {"type": "vocab", "prompt": "What does \"absorbed\" mean in \"reflected rather than absorbed\"?", "options": ["made louder", "repeated", "taken in and not sent back", "measured"], "answer": 2, "evidence": "much of its energy is reflected rather than absorbed"}
+      {"type": "inference", "prompt": "What does \"after a short trip to the hills and back\" refer to?", "options": ["The time that a walker needs to cross the valley and come home", "The journey of the sound wave to the hills and back to you", "The path of a bat that is hunting for insects above the valley", "The way that a recording of your voice is played back to you"], "answer": 1, "rev": 2, "evidence": "you are hearing your own voice, slightly late"},
+      {"type": "vocab", "prompt": "What does \"absorbed\" mean in \"reflected rather than absorbed\"?", "options": ["made louder and clearer", "divided into two equal parts", "taken in and not sent back", "measured by a machine"], "answer": 2, "rev": 2, "evidence": "much of its energy is reflected rather than absorbed"}
     ],
     "dictation_index": 4,
     "vocabulary": [

@@ -168,8 +168,8 @@
         "answer": 2,
         "evidence": "so you can see that the work is well under way"
       },
-      {"type": "vocab", "prompt": "What does \"extension\" mean in \"a short extension on my Urban Planning essay\"?", "options": ["a new topic", "a longer essay", "a lower mark", "extra time to finish something"], "answer": 3, "evidence": "a short extension on my Urban Planning essay"},
-      {"type": "detail", "prompt": "What will Arjun do if the extension is not possible?", "options": ["Leave the course", "Hand in the best version he can by Friday", "Ask another professor", "Buy a new laptop first"], "answer": 1, "evidence": "I will hand in the best version I can by Friday"}
+      {"type": "vocab", "prompt": "What does \"extension\" mean in \"a short extension on my Urban Planning essay\"?", "options": ["a meeting to talk about ideas", "a note that explains a low mark", "a report from a teacher", "extra time to finish something"], "answer": 3, "rev": 2, "evidence": "a short extension on my Urban Planning essay"},
+      {"type": "detail", "prompt": "What will Arjun do if the extension is not possible?", "options": ["Finish the rest and submit it on Monday instead", "Hand in the best version he can by Friday", "Send the essay to a different professor", "Explain the problem in person on Friday"], "answer": 1, "rev": 2, "evidence": "I will hand in the best version I can by Friday"}
     ],
     "dictation_index": 5,
     "vocabulary": [

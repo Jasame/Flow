@@ -291,8 +291,8 @@
         "answer": 2,
         "evidence": "She showed me how to eat it: first the fish, then the rice, then a little of the green sauce."
       },
-      {"type": "inference", "prompt": "Why did the writer point at the old couple's plates?", "options": ["The waiter asked the writer to", "The couple invited the writer to share", "It was the cheapest dish", "The writer could not read the menu, and the food smelled good"], "answer": 3, "evidence": "an old couple were eating something that smelled amazing"},
-      {"type": "vocab", "prompt": "What does \"spicy\" mean in \"hot and spicy\"?", "options": ["not cooked", "very sweet", "with a strong, hot taste", "very cold"], "answer": 2, "evidence": "it was hot and spicy"}
+      {"type": "inference", "prompt": "Why did the writer point at the old couple's plates?", "options": ["The waiter said that this was the best dish in the town", "The couple invited the writer to sit down and share a meal", "The writer wanted to know how much their meal had cost", "The writer could not read the menu, and the food smelled good"], "answer": 3, "rev": 2, "evidence": "an old couple were eating something that smelled amazing"},
+      {"type": "vocab", "prompt": "What does \"spicy\" mean in \"hot and spicy\"?", "options": ["full of small bones", "with a lot of sugar in it", "with a strong, hot taste", "served on a large plate"], "answer": 2, "rev": 2, "evidence": "it was hot and spicy"}
     ],
     "dictation_index": 4,
     "vocabulary": [

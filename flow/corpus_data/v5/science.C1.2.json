@@ -148,27 +148,27 @@
         "type": "main",
         "prompt": "What is the writer's main argument?",
         "options": [
-          "Memory is so unreliable that we should never trust it",
+          "Because memories feel vivid, we can trust our own version more than another person's version",
           "Because memories are rebuilt, we should hold our version of the details less firmly when we disagree",
-          "Writing everything down is the only way to avoid arguments",
-          "Vivid memories are usually more accurate than ordinary ones"
+          "Because memories are rebuilt, we should write down important events before we begin to argue",
+          "Because memories change, we should avoid talking about the past with people who disagree"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "Treating memory as a reconstruction is not a reason to distrust ourselves; it is a reason to argue a little more gently."
       },
       {
         "type": "detail",
         "prompt": "Which point does the writer accept from critics?",
         "options": [
-          "Confident memories are usually correct",
-          "People who doubt their memories argue less",
+          "Memory is hopeless for the broad outline of our lives",
+          "People who doubt their memories tend to argue less than others",
           "Errors tend to affect details rather than whether events happened",
-          "Recalling a memory never changes it"
+          "Recalling an event does not change the way it is stored in the brain"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "errors tend to cluster in the details rather than in whether events happened at all"
       },
-      {"type": "inference", "prompt": "Why does the writer say insisting on our own version is \"less a matter of evidence than of pride\"?", "options": ["Written notes are usually wrong", "Most arguments are really about money", "Neither person's memory is a reliable record of the details", "Proud people tend to have better memories"], "answer": 2, "evidence": "both versions are reconstructions"},
+      {"type": "inference", "prompt": "Why does the writer say insisting on our own version is \"less a matter of evidence than of pride\"?", "options": ["Proud people are less likely to write things down at the time", "The person with the stronger evidence usually loses the argument", "Neither person's memory is a reliable record of the details", "Both people know the truth but do not want to say it out loud"], "answer": 2, "rev": 2, "evidence": "both versions are reconstructions"},
       {"type": "vocab", "prompt": "What does \"seamless\" mean in \"The result feels seamless\"?", "options": ["weak and faded, with several parts missing", "sharp and colourful, like a film scene", "smooth and complete, with no visible joins", "strange and confusing, like a dream"], "answer": 2, "rev": 2, "evidence": "The result feels seamless"}
     ],
     "dictation_index": 6,
@@ -414,12 +414,12 @@
         "type": "main",
         "prompt": "According to the passage, why can't you tickle yourself?",
         "options": [
-          "Your fingers are not sensitive enough",
+          "The touch of your own fingers is too light for the nerves in your feet to notice",
           "The brain predicts the touch of your own movements and turns it down",
-          "Your skin slowly gets used to your own touch",
-          "You cannot move your hands quickly enough"
+          "The skin on your feet gets used to your own fingers after a few seconds",
+          "The brain sends its orders too slowly for your fingers to surprise your skin"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "their touch is predicted in almost perfect detail, and the brain has little reason to pay it much attention"
       },
       {
@@ -434,8 +434,8 @@
         "answer": 2,
         "evidence": "the less the touch matches the prediction, the more ticklish it feels"
       },
-      {"type": "inference", "prompt": "Why does the writer say being able to dampen self-produced sensations is \"far from a party trick\"?", "options": ["Only a few people have this skill", "It was first noticed at a party", "It helps the brain notice genuinely new information", "It makes being tickled more fun"], "answer": 2, "evidence": "Unless the predictable is filtered out, the unpredictable has little chance of standing out."},
-      {"type": "vocab", "prompt": "What does \"squirming\" mean in \"would have you squirming\"?", "options": ["running away", "twisting your body because of discomfort", "shouting angrily", "sleeping deeply"], "answer": 1, "evidence": "would have you squirming"}
+      {"type": "inference", "prompt": "Why does the writer say being able to dampen self-produced sensations is \"far from a party trick\"?", "options": ["It helps people to hide how ticklish they are", "It protects the skin from scratches and burns", "It helps the brain notice genuinely new information", "It makes us laugh when others touch our feet"], "answer": 2, "rev": 2, "evidence": "Unless the predictable is filtered out, the unpredictable has little chance of standing out."},
+      {"type": "vocab", "prompt": "What does \"squirming\" mean in \"would have you squirming\"?", "options": ["running away as fast as you can", "twisting your body because of discomfort", "shouting angrily at the other person", "falling asleep in a few minutes"], "answer": 1, "rev": 2, "evidence": "would have you squirming"}
     ],
     "dictation_index": 0,
     "vocabulary": [

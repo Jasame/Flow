@@ -27,16 +27,16 @@
         "type": "detail",
         "prompt": "Which students does the writer worry about most?",
         "options": [
-          "Those who hesitate for a long time before choosing",
-          "Those who attend lectures outside their own timetable",
+          "Those who hesitate and read an introductory textbook over a weekend",
+          "Those who pick a serious subject because their parents want them to",
           "Those who chose confidently and are too embarrassed to admit a mistake",
-          "Those who change their major more than once"
+          "Those who change their major because they find it difficult"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "the ones who chose with total confidence and are now too embarrassed to admit they were wrong"
       },
-      {"type": "inference", "prompt": "Why does the writer say passion is \"often the result of competence rather than its cause\"?", "options": ["To claim that talent cannot be learned", "To suggest that people often come to love what they become good at", "To show that economics is a boring subject", "To argue that passion is useless"], "answer": 1, "evidence": "passion is often the result of competence rather than its cause"},
-      {"type": "vocab", "prompt": "What does \"outgrown\" mean in \"A major can be changed, or simply outgrown\"?", "options": ["finished early", "made larger", "failed", "left behind as a person develops"], "answer": 3, "evidence": "A major can be changed, or simply outgrown."}
+      {"type": "inference", "prompt": "Why does the writer say passion is \"often the result of competence rather than its cause\"?", "options": ["To explain why students with a strong passion get better results", "To suggest that people often come to love what they become good at", "To warn that people who are good at a subject soon get bored with it", "To suggest that people should choose the subject they already love"], "answer": 1, "rev": 2, "evidence": "passion is often the result of competence rather than its cause"},
+      {"type": "vocab", "prompt": "What does \"outgrown\" mean in \"A major can be changed, or simply outgrown\"?", "options": ["finished in less time than planned", "given a longer and clearer name", "studied together with another subject", "left behind as a person develops"], "answer": 3, "rev": 2, "evidence": "A major can be changed, or simply outgrown."}
     ],
     "dictation_index": 7,
     "vocabulary": [

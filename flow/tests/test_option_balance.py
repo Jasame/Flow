@@ -81,8 +81,8 @@ class PagesTests(unittest.TestCase):
 
 
 class LengthTests(unittest.TestCase):
-    # how many answers are 30%+ longer than every other option (569 v5 on 12-15, less batch 1's 50 and batch 2's 104); lower these as batches land
-    LONG_NOW = {'v5': 415, 'graded': 36, 'revised': 39}
+    # how many answers are 30%+ longer than every other option (569 v5 on 12-15, less batch 1's 50, batch 2's 104 and batch 3's 106); lower these as batches land
+    LONG_NOW = {'v5': 309, 'graded': 36, 'revised': 39}
 
     def test_long_answers_only_go_down(self):
         got = collections.Counter(g for g, _, _, q in questions() if long_answer(q))
@@ -100,7 +100,7 @@ class GuesserTests(unittest.TestCase):
 
     def test_rewritten_questions_cannot_be_guessed_by_length(self):
         rows = [r for r in self.g.bank() if r[2].get('rev', 1) > 1]
-        self.assertGreaterEqual(len(rows), 154)
+        self.assertGreaterEqual(len(rows), 260)
         for kind, part in {'all': rows, **self.g.by_type(rows)}.items():  # each type too: main-idea answers must not all be the longest
             if kind != 'all' and len(part) < self.g.MIN_TYPE:
                 continue

@@ -329,12 +329,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How to become a film writer",
+     "How writers can make their heroes more witty and surprising",
      "Why well-written villains matter to stories and audiences",
-     "Why heroes are boring",
-     "Why audiences approve of bad behaviour"
+     "Why the hero's success matters less than it did in older films",
+     "Why audiences secretly approve of the villain's behaviour"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "a well-written villain does several jobs that a story cannot do without"
    },
    {
@@ -354,23 +354,23 @@
     "prompt": "What does \"motive\" mean in \"good villains usually have a clear motive\"?",
     "options": [
      "a reason for doing something",
-     "a way of moving",
-     "a kind of costume",
-     "a famous line"
+     "a plan to escape at the end",
+     "a weakness that heroes can use",
+     "a line that people remember"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "good villains usually have a clear motive"
    },
    {
     "type": "detail",
     "prompt": "Why can writers give villains witty and surprising lines?",
     "options": [
-     "Villains appear less often",
+     "Heroes want something that the audience can understand",
      "Villains are free from the rules that heroes have to follow",
-     "Audiences ask for it",
-     "Villains are played by better actors"
+     "Audiences complain when the villain in a film is too serious",
+     "Villains are usually played by older and better actors"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Because they are free from the rules that heroes have to follow"
    }
   ],

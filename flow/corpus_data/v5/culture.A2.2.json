@@ -80,12 +80,12 @@
         "type": "main",
         "prompt": "What is the main thing Dev wants Ruby to understand?",
         "options": [
-          "She should watch tonight and dance next week",
-          "She must learn all the steps at home first",
+          "She should watch the class tonight and start to dance with the group next week",
+          "The steps are easy to learn, so the music needs to get faster and faster",
           "Mistakes are normal, and the group matters more than being perfect",
-          "The teacher gets angry when people make mistakes"
+          "The teacher wants the dancers to practise at home before each class"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "the dance is about the group, not about being perfect"
       },
       {
@@ -101,7 +101,7 @@
         "evidence": "Then we clap twice and turn."
       },
       {"type": "inference", "prompt": "Why does Dev tell Ruby that he has stepped on the teacher's foot?", "options": ["To say the teacher is angry", "To ask her to leave the class", "To complain about the teacher", "To show her that mistakes are fine"], "answer": 3, "evidence": "I've stepped on the teacher's foot three times."},
-      {"type": "vocab", "prompt": "What does \"clap\" mean in \"we clap twice\"?", "options": ["hold hands", "jump up", "turn around", "hit your hands together"], "answer": 3, "evidence": "Then we clap twice and turn."}
+      {"type": "vocab", "prompt": "What does \"clap\" mean in \"we clap twice\"?", "options": ["shake your partner's hand", "jump into the air", "move one step to the left", "hit your hands together"], "answer": 3, "rev": 2, "evidence": "Then we clap twice and turn."}
     ],
     "dictation_index": 6,
     "vocabulary": [

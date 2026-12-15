@@ -168,8 +168,8 @@
         "answer": 1,
         "evidence": "Ingrid laughed, because the cliffs could wait."
       },
-      {"type": "vocab", "prompt": "What does \"barely\" mean in \"she could barely see the street\"?", "options": ["often", "almost not", "clearly", "easily"], "answer": 1, "evidence": "she could barely see the street"},
-      {"type": "detail", "prompt": "Who owned the tiny bookshop?", "options": ["A young student", "The hotel owner", "Ingrid's dad", "An old fisherman with a loud laugh"], "answer": 3, "evidence": "The owner was an old fisherman with a loud laugh."}
+      {"type": "vocab", "prompt": "What does \"barely\" mean in \"she could barely see the street\"?", "options": ["quite often", "almost not", "once again", "very easily"], "answer": 1, "rev": 2, "evidence": "she could barely see the street"},
+      {"type": "detail", "prompt": "Who owned the tiny bookshop?", "options": ["A young student who loved old stories", "The owner of a busy little restaurant", "A woman who sold hot chocolate and cakes", "An old fisherman with a loud laugh"], "answer": 3, "rev": 2, "evidence": "The owner was an old fisherman with a loud laugh."}
     ],
     "dictation_index": 6,
     "vocabulary": [

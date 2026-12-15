@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "I'll use full sentences for anything important"
       },
-      {"type": "inference", "prompt": "Why did Leo feel a bit hurt?", "options": ["Hana had missed a meeting", "He read the thumbs-up as a cold, uninterested reply", "Priya had criticised his design", "Hana had not read his plan"], "answer": 1, "evidence": "you had read it as \"fine, whatever\""},
-      {"type": "vocab", "prompt": "What does \"tone of voice\" mean in \"a button that showed my tone of voice\"?", "options": ["your accent", "how fast you speak", "the feeling shown by the way you say something", "how loudly you speak"], "answer": 2, "evidence": "I wish I had a button that showed my tone of voice!"}
+      {"type": "inference", "prompt": "Why did Leo feel a bit hurt?", "options": ["He was told that Hana had shared his plan with others", "He read the thumbs-up as a cold, uninterested reply", "He heard that Priya did not like his new design", "He wanted Hana to choose different colours"], "answer": 1, "rev": 2, "evidence": "you had read it as \"fine, whatever\""},
+      {"type": "vocab", "prompt": "What does \"tone of voice\" mean in \"a button that showed my tone of voice\"?", "options": ["the place you come from, heard in your voice", "the speed at which you read a message", "the feeling shown by the way you say something", "the choice of words in a formal message"], "answer": 2, "rev": 2, "evidence": "I wish I had a button that showed my tone of voice!"}
     ],
     "dictation_index": 5,
     "vocabulary": [

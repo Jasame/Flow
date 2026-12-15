@@ -342,35 +342,35 @@
     "prompt": "Why does the writer mention people checking their phones?",
     "options": [
      "To show that long meetings lose attention rather than improve decisions",
-     "To complain about rude colleagues",
-     "To suggest that phones help people take notes",
-     "To explain why meetings start late"
+     "To show that people today cannot work without looking at their phones",
+     "To suggest that phones should be left outside the room before a meeting",
+     "To explain why people often arrive at their next meeting later than planned"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "What improves is only the number of people quietly checking their phones."
    },
    {
     "type": "vocab",
     "prompt": "What does \"take over\" mean in \"the loudest voices tend to take over\"?",
     "options": [
-     "leave the room",
+     "leave before the meeting is over",
      "take control of the discussion",
-     "agree with everyone",
-     "speak more quietly"
+     "agree with the first speaker",
+     "become quiet after a while"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "the loudest voices tend to take over"
    },
    {
     "type": "detail",
     "prompt": "What does the writer suggest when a problem is too complex for one meeting?",
     "options": [
-     "Keep talking until it is solved",
-     "Let the manager decide alone",
+     "Keep talking until the whole group has agreed",
+     "Let the most experienced person decide alone",
      "Stop on time and arrange a second, shorter session",
-     "Send everyone a long email"
+     "Read the documents in advance and come with clear proposals"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "arrange a second, shorter session once people have had time to think"
    }
   ],

@@ -45,23 +45,23 @@
     "prompt": "What does \"traffic\" mean in \"less traffic outside the school gate\"?",
     "options": [
      "cars and other vehicles on the road",
-     "a kind of shop",
-     "a school rule",
-     "a path for walking"
+     "food sold from small shops",
+     "noise from children who are playing",
+     "dirt and paper on the ground"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "there is less traffic outside the school gate"
    },
    {
     "type": "detail",
     "prompt": "What can help parents who worry about busy roads?",
     "options": [
-     "Faster buses",
-     "New traffic lights",
-     "Staying at home",
+     "Maps that show parents the quickest way",
+     "A fifteen-minute walk in the morning before lessons",
+     "Lessons that start later in the day",
      "Children walking in small groups with one adult"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "Small groups can help, because children can walk together with one adult."
    }
   ],

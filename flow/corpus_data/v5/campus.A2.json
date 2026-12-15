@@ -284,8 +284,8 @@
         "answer": 1,
         "evidence": "Yesterday we went to the market to buy fruit"
       },
-      {"type": "main", "prompt": "What is the email mainly about?", "options": ["Aiko's family", "A day trip to the sea", "How to cook rice", "Mateo's first week in a new city"], "answer": 3, "evidence": "I have been here for one week now, and I want to tell you everything."},
-      {"type": "vocab", "prompt": "What does \"ended up\" mean in \"ended up by the sea\"?", "options": ["went swimming", "stayed for a long time", "arrived somewhere he did not plan to go", "started a long trip"], "answer": 2, "evidence": "I took the wrong bus and ended up by the sea"}
+      {"type": "main", "prompt": "What is the email mainly about?", "options": ["Mateo's trip to the sea with a friend called Aiko", "How Mateo learned to cook rice as well as Grandma", "Why Mateo wants to move back home", "Mateo's first week in a new city"], "answer": 3, "rev": 2, "evidence": "I have been here for one week now, and I want to tell you everything."},
+      {"type": "vocab", "prompt": "What does \"ended up\" mean in \"ended up by the sea\"?", "options": ["spent the whole morning swimming", "met a group of friends for a picnic", "arrived somewhere he did not plan to go", "started a long walk back to the city centre"], "answer": 2, "rev": 2, "evidence": "I took the wrong bus and ended up by the sea"}
     ],
     "dictation_index": 2,
     "vocabulary": [

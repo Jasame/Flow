@@ -15,12 +15,12 @@
         "type": "main",
         "prompt": "What is Ana's problem?",
         "options": [
-          "Her flight landed very late",
+          "Her flight from Port Calder landed an hour late",
           "Her suitcase did not come out with the other bags",
-          "She lost the tag for her bag",
-          "She cannot find her hotel"
+          "She has lost the tag that was on her green suitcase",
+          "She cannot remember the name of her hotel"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "My suitcase hasn't come out, and the belt has stopped."
       },
       {
@@ -36,7 +36,7 @@
         "evidence": "When yours arrives, we'll bring it to your hotel."
       },
       {"type": "inference", "prompt": "Why does the staff member give Ana a small bag with a toothbrush and a T-shirt?", "options": ["It is a free gift for every passenger", "Her clothes are in the missing suitcase", "She asked to buy them", "Her hotel has no shop"], "answer": 1, "evidence": "Great, but all my clothes are in it!"},
-      {"type": "vocab", "prompt": "What is the \"belt\" in \"the belt has stopped\"?", "options": ["a line of people", "a strap for trousers", "the moving road that brings bags to passengers", "a seat belt on a plane"], "answer": 2, "evidence": "My suitcase hasn't come out, and the belt has stopped."}
+      {"type": "vocab", "prompt": "What is the \"belt\" in \"the belt has stopped\"?", "options": ["the clock that shows when a flight has landed", "the lift that takes passengers to the next floor", "the moving road that brings bags to passengers", "the bus that drives from the plane to the airport"], "answer": 2, "rev": 2, "evidence": "My suitcase hasn't come out, and the belt has stopped."}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -158,8 +158,8 @@
         "answer": 1,
         "evidence": "One old man who sold fruit at the market taught me two more words."
       },
-      {"type": "inference", "prompt": "Why does Jo say \"You don't need to be perfect\"?", "options": ["Ten words are enough to speak well", "People are happy when you try, even with mistakes", "The local language is very easy", "Most people there speak English"], "answer": 1, "evidence": "You don't need to be perfect, because people really like it when you try."},
-      {"type": "vocab", "prompt": "What does \"accent\" mean in \"my accent was terrible\"?", "options": ["a kind of fruit", "a map of the town", "the way you sound when you speak", "a small card"], "answer": 2, "evidence": "even when my accent was terrible"}
+      {"type": "inference", "prompt": "Why does Jo say \"You don't need to be perfect\"?", "options": ["Ten words are enough for a long conversation", "People are happy when you try, even with mistakes", "The local language is easier than it looks on a card", "Most people in Velora can answer you in English"], "answer": 1, "rev": 2, "evidence": "You don't need to be perfect, because people really like it when you try."},
+      {"type": "vocab", "prompt": "What does \"accent\" mean in \"my accent was terrible\"?", "options": ["the number of words you know", "the map you carry to find your way", "the way you sound when you speak", "the way you write by hand"], "answer": 2, "rev": 2, "evidence": "even when my accent was terrible"}
     ],
     "dictation_index": 1,
     "vocabulary": [
@@ -281,8 +281,8 @@
         "answer": 0,
         "evidence": "That is part of the fun, because everyone reads them again at dinner."
       },
-      {"type": "inference", "prompt": "What does Teo mean by \"Postcards travel to you\"?", "options": ["A postcard comes to your home, but a photo stays on your phone", "Postcards can go on holiday", "Postcards are faster than photos", "Teo wants to travel more"], "answer": 0, "evidence": "Postcards travel to you."},
-      {"type": "vocab", "prompt": "What does \"old-fashioned\" mean in \"It sounds old-fashioned\"?", "options": ["difficult", "very expensive", "broken", "from an earlier time, not modern"], "answer": 3, "evidence": "It sounds old-fashioned, and it is."}
+      {"type": "inference", "prompt": "What does Teo mean by \"Postcards travel to you\"?", "options": ["A postcard comes to your home, but a photo stays on your phone", "A postcard makes people at home want to go on the same trip", "A postcard reaches the family sooner than a photo sent by phone", "A postcard shows a place better than a photo on a small screen"], "answer": 0, "rev": 2, "evidence": "Postcards travel to you."},
+      {"type": "vocab", "prompt": "What does \"old-fashioned\" mean in \"It sounds old-fashioned\"?", "options": ["difficult to do without any help", "expensive for a big family", "unkind to people who cannot travel", "from an earlier time, not modern"], "answer": 3, "rev": 2, "evidence": "It sounds old-fashioned, and it is."}
     ],
     "dictation_index": 5,
     "vocabulary": [

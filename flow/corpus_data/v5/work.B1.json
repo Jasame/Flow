@@ -408,8 +408,8 @@
         "answer": 0,
         "evidence": "For anything small, just use your own judgement."
       },
-      {"type": "inference", "prompt": "What does Elif mean by \"I trust you completely\"?", "options": ["She wants him to call her often", "She is sure Daniel can make good decisions on his own", "She thinks the workshop will go badly", "She is worried about Joanna"], "answer": 1, "evidence": "For anything small, just use your own judgement."},
-      {"type": "detail", "prompt": "What does the catering company need by next Thursday?", "options": ["The final number of guests", "The name cards", "Tom's slides", "The room booking"], "answer": 0, "evidence": "the catering company needs the final number of guests by next Thursday"}
+      {"type": "inference", "prompt": "What does Elif mean by \"I trust you completely\"?", "options": ["She wants Daniel to call her before he decides anything", "She is sure Daniel can make good decisions on his own", "She believes that Daniel has already done the work", "She hopes that Daniel will not tell the client she is away"], "answer": 1, "rev": 2, "evidence": "For anything small, just use your own judgement."},
+      {"type": "detail", "prompt": "What does the catering company need by next Thursday?", "options": ["The final number of guests", "The slides from the client side", "The date of the workshop", "The name of a new manager"], "answer": 0, "rev": 2, "evidence": "the catering company needs the final number of guests by next Thursday"}
     ],
     "dictation_index": 4,
     "vocabulary": [

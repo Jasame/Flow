@@ -293,16 +293,16 @@
     "type": "detail",
     "prompt": "Why are extra buses not a simple solution?",
     "options": [
-     "The town's roads are too narrow for large vehicles",
+     "Road repairs are scheduled for the busiest weeks of the year",
      "There may be no drivers, and drivers struggle to find affordable places to live",
-     "Residents object to buses running late at night",
-     "Most visitors prefer to arrive by car"
+     "Residents complain about the noise, and the council has to stop buses at night",
+     "Visitors prefer to come by car, and the car parks are cheaper than the buses"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Extra buses are useless without drivers, and drivers need somewhere affordable to sleep"
    },
-   {"type": "inference", "prompt": "What does the writer mean by \"A good summer... is mostly built in the rain of the winter before\"?", "options": ["Building work should only happen in summer", "Success in the busy season depends on work done in the quiet months", "Summers in lakeside towns are usually wet", "Rainy winters bring more tourists"], "answer": 1, "evidence": "they do not neglect the quiet months"},
-   {"type": "vocab", "prompt": "What does \"inadequate\" mean in \"can be inadequate when every holiday flat is full\"?", "options": ["very modern", "easy to repair", "too expensive", "not good enough for what is needed"], "answer": 3, "evidence": "can be inadequate when every holiday flat is full"}
+   {"type": "inference", "prompt": "What does the writer mean by \"A good summer... is mostly built in the rain of the winter before\"?", "options": ["Old buildings should be repaired while visitors are there to see them", "Success in the busy season depends on work done in the quiet months", "Visitors enjoy the summer more if they have seen the town in winter", "Heavy rain in winter gives the town enough water for the busy season"], "answer": 1, "rev": 2, "evidence": "they do not neglect the quiet months"},
+   {"type": "vocab", "prompt": "What does \"inadequate\" mean in \"can be inadequate when every holiday flat is full\"?", "options": ["too modern for the people who live there", "easy to repair without a long delay", "more expensive than the council planned", "not good enough for what is needed"], "answer": 3, "rev": 2, "evidence": "can be inadequate when every holiday flat is full"}
   ],
   "dictation_index": 13,
   "vocabulary": [

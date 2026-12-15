@@ -386,8 +386,8 @@
         "answer": 2,
         "evidence": "He was standing on a chair to pick apples from his tree."
       },
-      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Buying a new ladder", "Picking apples in autumn", "Forgetting to return a borrowed ladder for months", "Painting a kitchen ceiling"], "answer": 2, "evidence": "I've had his ladder for six months!"},
-      {"type": "vocab", "prompt": "What does \"lent\" mean in \"Mr Novak lent me his ladder\"?", "options": ["sold it to me", "let me use it for a short time", "broke it", "painted it"], "answer": 1, "evidence": "my neighbour Mr Novak lent me his ladder"}
+      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Buying a new ladder because the old one was not safe", "Helping a neighbour to pick the apples from his tree", "Forgetting to return a borrowed ladder for months", "Painting a kitchen ceiling without enough help or time"], "answer": 2, "rev": 2, "evidence": "I've had his ladder for six months!"},
+      {"type": "vocab", "prompt": "What does \"lent\" mean in \"Mr Novak lent me his ladder\"?", "options": ["sold it to me for a very good price", "let me use it for a short time", "asked me to clean and repair it", "showed me how I could use it safely"], "answer": 1, "rev": 2, "evidence": "my neighbour Mr Novak lent me his ladder"}
     ],
     "dictation_index": 4,
     "vocabulary": [

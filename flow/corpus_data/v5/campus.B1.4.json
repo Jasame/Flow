@@ -21,23 +21,23 @@
     "prompt": "What is the writer's main opinion?",
     "options": [
      "Lectures should be recorded, but going to class still matters",
-     "Students should only watch lectures online",
-     "Lecturers should stop recording classes",
-     "Recordings are only useful for lecturers"
+     "Lectures should be recorded instead of taught in class",
+     "Students should stop using recordings to revise for exams",
+     "Recordings help students who work more than other students"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "So universities should record lectures, but they should also make the classroom a place worth coming to."
    },
    {
     "type": "inference",
     "prompt": "What does the writer mean by calling a recording \"a safety net\"?",
     "options": [
-     "It is a way to check attendance",
+     "It is a way for the university to check which students have come to class",
      "It is something to help you when you cannot be there or missed something",
-     "It is the most important part of the course",
-     "It stops students from failing exams"
+     "It is the main part of the course, and the class is there for extra practice",
+     "It is a rule that stops lecturers from saying things that are not correct"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Then the recording becomes a safety net, not the main event."
    },
    {
@@ -56,12 +56,12 @@
     "type": "detail",
     "prompt": "What does the writer say you cannot do through a screen?",
     "options": [
-     "Take notes",
-     "Listen again",
-     "Watch the slides",
+     "Take notes while the lecturer is speaking",
+     "Go back and check a difficult part of a lecture",
+     "Study the subject in a second language",
      "Ask a question or join a discussion"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "You cannot ask a question, join a discussion or meet other students through a screen."
    }
   ],

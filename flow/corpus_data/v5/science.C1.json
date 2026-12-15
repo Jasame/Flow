@@ -15,27 +15,27 @@
         "type": "main",
         "prompt": "Which statement best summarises the writer's explanation of annoying sounds?",
         "options": [
-          "Sounds annoy us mainly because they are too loud",
+          "Annoyance depends mainly on how loud a sound is and on how long we have to listen to it",
           "Annoyance depends both on a sound's physical features and on our sense of control over it",
-          "Only sounds made by machines are truly annoying",
-          "Annoying sounds are a purely modern problem with no link to our past"
+          "Annoyance begins when we hear low sounds that remind us of dangerous animals from the past",
+          "Annoyance is a modern problem, since our ears were not built for machines and phones"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "Yet physics explains only part of the story."
       },
       {
         "type": "vocab",
         "prompt": "What does the writer mean by \"roughness\"?",
         "options": [
-          "A sound that is very low and deep",
-          "A sound that has been recorded badly",
+          "A very low and deep sound that we feel in our bodies more than we hear it with our ears",
+          "A sudden change in pitch that happens when a sound has been recorded badly or played back",
           "A fast flickering in loudness that falls between separate beats and a smooth tone",
-          "A sound that slowly grows louder over time"
+          "A slow increase in loudness that continues until the sound becomes painful to listen to"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "a rapid flickering in loudness, too fast to hear as separate beats but too slow to blur into a smooth tone"
       },
-      {"type": "inference", "prompt": "Why does the writer say it is \"hardly a coincidence\" that alarms resemble screams?", "options": ["Sounds designed to grab attention end up using the same features that make screams hard to ignore", "Alarms are made from recordings of screams", "Alarm makers want to frighten people", "Screams developed to imitate alarms"], "answer": 0, "evidence": "sounds meant to be impossible to ignore end up sharing the features of a scream"},
+      {"type": "inference", "prompt": "Why does the writer say it is \"hardly a coincidence\" that alarms resemble screams?", "options": ["Sounds designed to grab attention end up using the same features that make screams hard to ignore", "Engineers recorded human screams and copied them exactly when they built the first alarms", "Alarms and screams are both so loud that other features of the sound hardly matter", "People who hear alarms often begin to scream, so the two sounds have become linked"], "answer": 0, "rev": 2, "evidence": "sounds meant to be impossible to ignore end up sharing the features of a scream"},
       {"type": "detail", "prompt": "Why does a passing lorry show that loudness alone is not the explanation?", "options": ["It is far louder but rarely makes anyone shudder", "It is quieter than fingernails on a blackboard", "It is usually too far away to hear", "It has no pitch at all"], "answer": 0, "evidence": "a passing lorry is far louder and rarely makes anyone shudder"}
     ],
     "dictation_index": 2,

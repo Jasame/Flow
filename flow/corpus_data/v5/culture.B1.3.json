@@ -330,24 +330,24 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How cartoons are drawn",
+     "How voices in animated films are recorded in different languages",
      "Why animated films can be enjoyed by adults as well as children",
-     "Why children should watch fewer cartoons",
-     "How to choose a film for a child"
+     "Why children should watch fewer cartoons on Saturday mornings",
+     "Why animated films cost less to make than films with real actors"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "you will find plenty of adults watching animated films"
    },
    {
     "type": "inference",
     "prompt": "Why does animation \"travel well\"?",
     "options": [
-     "The films are always short",
+     "The films are made for two audiences, so more cinemas around the world can show them",
      "The voices can be recorded again in any language, so the film can feel local",
-     "Cartoons do not need any words",
-     "Cinema tickets for cartoons are cheaper"
+     "The films use pictures instead of words, so people abroad can follow them without help",
+     "The stories are set in many countries, so people abroad want to see the places"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "the characters' voices can be recorded again in any language"
    },
    {
@@ -366,12 +366,12 @@
     "type": "detail",
     "prompt": "What do adults notice that children may not?",
     "options": [
-     "The bright colours",
-     "The silly chases",
+     "The bright colours and the silly chases",
+     "The voices of famous actors in the film",
      "The clever jokes and the more serious ideas",
-     "The length of the film"
+     "The mistakes in the way the film was drawn"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "adults notice the clever jokes and the more serious ideas underneath"
    }
   ],

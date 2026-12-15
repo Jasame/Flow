@@ -101,8 +101,8 @@
         "answer": 2,
         "evidence": "It is also lighter than water of the same size, so it floats."
       },
-      {"type": "inference", "prompt": "Why did Leo think the freezer was broken?", "options": ["The bottle looked strange and pushed out in the morning", "Mum told him it was broken", "The freezer was making a noise", "The ice cubes were melting"], "answer": 0, "evidence": "The next morning, the bottle looked fat and strange."},
-      {"type": "vocab", "prompt": "What does \"floats\" mean in \"so it floats\"?", "options": ["melts", "gets bigger", "stays on top of a liquid", "goes to the bottom"], "answer": 2, "evidence": "It is also lighter than water of the same size, so it floats."}
+      {"type": "inference", "prompt": "Why did Leo think the freezer was broken?", "options": ["The bottle looked strange and pushed out in the morning", "Mum told him that the freezer was too old to use", "The water in the bottle was still warm in the morning", "The ice cubes in the freezer had started to melt"], "answer": 0, "rev": 2, "evidence": "The next morning, the bottle looked fat and strange."},
+      {"type": "vocab", "prompt": "What does \"floats\" mean in \"so it floats\"?", "options": ["breaks into small pieces", "gets bigger in the cold", "stays on top of a liquid", "goes slowly to the bottom"], "answer": 2, "rev": 2, "evidence": "It is also lighter than water of the same size, so it floats."}
     ],
     "dictation_index": 1,
     "vocabulary": [

@@ -421,16 +421,16 @@
         "type": "detail",
         "prompt": "What does the reviewer recommend if the series is run again?",
         "options": [
-          "Moving it to weekend mornings",
-          "Cutting the session on zips",
+          "Moving the sessions to a time at the weekend",
+          "Following a single object in each session",
           "Recording the sessions so more people can see them",
-          "Allowing questions only at the end"
+          "Choosing objects that are less familiar to students"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "recording the sessions will allow far more people to discover them"
       },
-      {"type": "inference", "prompt": "What does the reviewer suggest about the speaker who \"simply repeated his slides more slowly\"?", "options": ["He had prepared far too many slides", "He was the most popular speaker in the series", "He did not really respond to what the audience found confusing", "He had spoken too quickly the first time"], "answer": 2, "evidence": "one simply repeated his slides more slowly when asked to clarify"},
-      {"type": "vocab", "prompt": "What does \"gimmicky\" mean in \"The format sounds gimmicky\"?", "options": ["very traditional and serious", "relying on a clever trick to attract attention", "hard to follow", "expensive to produce"], "answer": 1, "evidence": "The format sounds gimmicky"}
+      {"type": "inference", "prompt": "What does the reviewer suggest about the speaker who \"simply repeated his slides more slowly\"?", "options": ["He had too many slides to finish in one evening", "He helped the audience more than the other speakers did", "He did not really respond to what the audience found confusing", "He was annoyed that the audience had not listened the first time"], "answer": 2, "rev": 2, "evidence": "one simply repeated his slides more slowly when asked to clarify"},
+      {"type": "vocab", "prompt": "What does \"gimmicky\" mean in \"The format sounds gimmicky\"?", "options": ["very serious and a little old-fashioned", "relying on a clever trick to attract attention", "similar to what the audience already knows", "expensive and difficult for a university to organise"], "answer": 1, "rev": 2, "evidence": "The format sounds gimmicky"}
     ],
     "dictation_index": 7,
     "vocabulary": [

@@ -419,8 +419,8 @@
         "answer": 3,
         "evidence": "Never stop asking simple questions."
       },
-      {"type": "inference", "prompt": "Why does a bubble from a square wand still come out round?", "options": ["Its skin still pulls into the shape that holds the most air", "The students blow too hard", "Soap only works when it is cold", "Square wands are too small"], "answer": 0, "evidence": "A ball is the shape that holds the most air with the smallest skin."},
-      {"type": "vocab", "prompt": "What is a \"wand\" in \"a square wand\"?", "options": ["a small box", "a stick with a shape at the end for blowing bubbles", "a glass of soapy water", "a kind of soap"], "answer": 1, "evidence": "What if you use a square wand?"}
+      {"type": "inference", "prompt": "Why does a bubble from a square wand still come out round?", "options": ["Its skin still pulls into the shape that holds the most air", "The students turn the wand round while they are blowing the bubble", "The air in the classroom pushes on it from above and from below", "The square wand is too small to make a bubble with four sides"], "answer": 0, "rev": 2, "evidence": "A ball is the shape that holds the most air with the smallest skin."},
+      {"type": "vocab", "prompt": "What is a \"wand\" in \"a square wand\"?", "options": ["a box that keeps soap dry in a classroom", "a stick with a shape at the end for blowing bubbles", "a deep glass that is filled with soapy water and a little sugar", "a piece of cloth for cleaning a table"], "answer": 1, "rev": 2, "evidence": "What if you use a square wand?"}
     ],
     "dictation_index": 8,
     "vocabulary": [

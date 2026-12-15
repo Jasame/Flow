@@ -291,8 +291,8 @@
         "answer": 1,
         "evidence": "Jake says the silence makes him nervous"
       },
-      {"type": "inference", "prompt": "Why can Ming finish her work \"in half the time\"?", "options": ["She uses a faster computer", "She studies with a big group", "Nothing takes her attention away from her work", "The library opens very early"], "answer": 2, "evidence": "My phone stays in my bag, and I finish my work in half the time"},
-      {"type": "vocab", "prompt": "What does \"focus\" mean in \"They want to focus\"?", "options": ["give all their attention to one thing", "take a short break", "print their work", "meet new people"], "answer": 0, "evidence": "They want to focus."}
+      {"type": "inference", "prompt": "Why can Ming finish her work \"in half the time\"?", "options": ["Her friends help her with the hard parts", "The computers upstairs are much faster", "Nothing takes her attention away from her work", "She gets there before the library is busy"], "answer": 2, "rev": 2, "evidence": "My phone stays in my bag, and I finish my work in half the time"},
+      {"type": "vocab", "prompt": "What does \"focus\" mean in \"They want to focus\"?", "options": ["give all their attention to one thing", "take a short break from their work", "talk quietly with other students", "print their work and hand it in"], "answer": 0, "rev": 2, "evidence": "They want to focus."}
     ],
     "dictation_index": 7,
     "vocabulary": [

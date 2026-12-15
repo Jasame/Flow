@@ -281,12 +281,12 @@
         "type": "main",
         "prompt": "What was the real cause of the problem at dinner?",
         "options": [
-          "Astrid believed Olu disliked her cooking",
+          "Astrid believed that students should eat more than they want to",
           "Olu and Astrid followed different unspoken rules about empty plates",
-          "Olu was too shy to speak any English at the table",
-          "Nils played a joke on Olu during dinner"
+          "Olu did not like stew but was too polite to tell his host mother",
+          "Nils had given Olu the wrong advice about how to behave at dinner"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "Each of them was following a rule so familiar that it no longer felt like a rule at all."
       },
       {
@@ -301,8 +301,8 @@
         "answer": 2,
         "evidence": "he began skipping lunch to make room"
       },
-      {"type": "inference", "prompt": "Why did the whole family laugh \"without knowing why\"?", "options": ["They were laughing at Olu's accent", "Astrid had dropped the potatoes", "Nils had told a joke in English", "Olu's laughter spread before anyone understood the joke"], "answer": 3, "evidence": "burst out laughing so hard that the whole family joined in without knowing why"},
-      {"type": "vocab", "prompt": "What does \"instructive\" mean in \"both comic and oddly instructive\"?", "options": ["confusing", "teaching something useful", "embarrassing", "boring"], "answer": 1, "evidence": "both comic and oddly instructive"}
+      {"type": "inference", "prompt": "Why did the whole family laugh \"without knowing why\"?", "options": ["The family wanted to be polite although Olu had spoken badly", "Astrid was hiding the fact that she had cooked too many potatoes", "Nils had whispered the same joke to the others before dinner", "Olu's laughter spread before anyone understood the joke"], "answer": 3, "rev": 2, "evidence": "burst out laughing so hard that the whole family joined in without knowing why"},
+      {"type": "vocab", "prompt": "What does \"instructive\" mean in \"both comic and oddly instructive\"?", "options": ["lasting longer than expected", "teaching something useful", "making a person feel proud", "causing a lot of worry"], "answer": 1, "rev": 2, "evidence": "both comic and oddly instructive"}
     ],
     "dictation_index": 5,
     "vocabulary": [

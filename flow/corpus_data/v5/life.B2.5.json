@@ -179,12 +179,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How to lift heavier weights",
-     "Why gyms are too expensive",
+     "The best way to use gym equipment without getting hurt",
+     "The reasons why new members feel nervous and stop going",
      "The polite behaviour people expect in a gym without being told",
-     "How to choose a personal trainer"
+     "The rules that gyms should write on the wall for newcomers"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "you will notice a set of rules that nobody has written on the wall"
    },
    {
@@ -203,24 +203,24 @@
     "type": "vocab",
     "prompt": "What does \"work in\" mean in \"let them work in\"?",
     "options": [
-     "arrive at work",
-     "join a class",
+     "finish their work before they train",
+     "do their exercises in another room",
      "take turns using the equipment",
-     "repair the machine"
+     "show you how to use the machine"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "it is polite to let them work in, taking turns"
    },
    {
     "type": "detail",
     "prompt": "According to the writer, what annoys people most?",
     "options": [
-     "Loud music",
+     "Waiting for a person who is using a phone on a machine",
      "Searching the whole room for a missing pair of weights",
-     "Crowded changing rooms",
-     "Slow machines"
+     "Standing in front of the mirror while others check their form",
+     "Getting advice that they did not ask for from other members"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "nothing annoys people more than searching the whole room for a missing pair"
    }
   ],

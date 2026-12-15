@@ -283,12 +283,12 @@
         "type": "main",
         "prompt": "What does Mira see as the key to comedy in a second language?",
         "options": [
-          "Using difficult words to impress the audience",
-          "Telling most jokes in your first language",
+          "Using unusual words so that the audience stays interested",
+          "Telling most of the jokes in your first language and then translating",
           "Giving listeners time to understand before expecting a laugh",
-          "Speaking faster so that people stay interested"
+          "Moving on quickly so that the audience has no time to get bored"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "it has to be understood first, and only then can it be funny"
       },
       {
@@ -303,8 +303,8 @@
         "answer": 1,
         "evidence": "because I was afraid of forgetting it"
       },
-      {"type": "inference", "prompt": "What does Mira suggest about how moving abroad helped her comedy?", "options": ["People abroad speak too quickly", "She became a professional translator", "Living in a new language trained the listening skills comedy needs", "She stopped using her first language"], "answer": 2, "evidence": "that's basically what comedy is"},
-      {"type": "vocab", "prompt": "What does \"punchline\" mean in \"I would rush the punchline\"?", "options": ["the opening of a speech", "an angry remark", "the last part of a joke that makes it funny", "a line of people waiting"], "answer": 2, "evidence": "I would rush the punchline"}
+      {"type": "inference", "prompt": "What does Mira suggest about how moving abroad helped her comedy?", "options": ["People abroad laughed more easily than the customers at home did", "Working in her uncle's shop taught her how to talk to strangers", "Living in a new language trained the listening skills comedy needs", "Being far from home gave her more unusual stories that she could tell on stage"], "answer": 2, "rev": 2, "evidence": "that's basically what comedy is"},
+      {"type": "vocab", "prompt": "What does \"punchline\" mean in \"I would rush the punchline\"?", "options": ["the first words that a comedian says", "the time when the audience laughs", "the last part of a joke that makes it funny", "the walk from the door to the stage"], "answer": 2, "rev": 2, "evidence": "I would rush the punchline"}
     ],
     "dictation_index": 9,
     "vocabulary": [
