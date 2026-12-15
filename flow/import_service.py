@@ -189,7 +189,10 @@ def delete(c, uid, data):
     n = c.execute("DELETE FROM lab_packs WHERE id=? AND owner=? AND origin='import'", (str(data.get('id', '')), uid)).rowcount
     if n and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_recite'").fetchone():
         # 背稿 made from this article: its outline, paragraphs' places and tries go with the text (recite.py)
-        for rid, in c.execute('SELECT id FROM next_recite WHERE user_id=? AND pack=?', (uid, str(data.get('id', '')))).fetchall():
+        rids = c.execute('SELECT id FROM next_recite WHERE user_id=? AND pack=?', (uid, str(data.get('id', '')))).fetchall()
+        if rids:
+            __import__('progress_service').keep_weeks(c, uid)  # as recite.delete
+        for rid, in rids:
             for t in ('next_recite_tries', 'next_recite_paras'):
                 c.execute(f'DELETE FROM {t} WHERE recite=?', (rid,))
             c.execute('DELETE FROM next_recite WHERE id=?', (rid,))
