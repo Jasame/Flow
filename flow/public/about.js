@@ -500,7 +500,11 @@ document.documentElement.classList.add('js');
         });
       });
       const c = caps.find(x => t >= x.a && t < x.b) || null;
-      if (c !== capNow) { sub.textContent = c ? c.text : ''; capNow = c; }
+      if (c !== capNow) {
+        // a tall picture breaks a long caption after its ；, not in the middle of a word (十七本词书…；备考有倒计时…)
+        sub.textContent = c ? (stage.offsetHeight > stage.offsetWidth ? c.text.replace(/；/g, '；\n') : c.text) : '';
+        capNow = c;
+      }
       return t;
     }
     if (rec) {
