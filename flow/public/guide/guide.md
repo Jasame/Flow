@@ -874,7 +874,7 @@ This page shows your local result. For each question in this round, the first an
 
 ## 混合练习
 
-把几个语法点打乱一起练，比一个一个练记得更牢。三种用法：
+把几个语法点打乱一起练，比一个一个练记得更牢。几种用法：
 
 - **今天的语法复习**：今天到期要抽查的点混在一起出题。
 - **辨析练习**：两个容易混的点交替出题，做的时候先判断考的是哪一个。

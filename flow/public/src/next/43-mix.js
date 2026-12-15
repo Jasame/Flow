@@ -12,6 +12,11 @@
       : m.kind === 'firm' ? '要巩固的点混在一起出题，没做过的题先出。'
       : m.kind === 'recheck' ? '以前验证过的点，再用没做过的题确认一下。'
       : m.kind === 'exam' ? '这个考试常考的语法点混在一起出题，要你标出来的和到期该复习的排在前面。' : '这一类里的每个点各出一题。';
+    if (!m.items.length && (m.kind === 'firm' || m.kind === 'recheck')) {  // done since the page that led here was drawn
+      view.innerHTML = `<div class="stack mix"><div><span class="kicker">${esc(TITLE[m.kind])}</span><h1 class="h1">${m.kind === 'firm' ? '现在没有要巩固的点' : '现在没有要确认的点'}</h1></div>
+        <div class="row"><a class="btn primary" href="#/radar">回到能力</a><a class="btn" href="#/graph">语法地图</a></div></div>`;
+      return;
+    }
     const items = m.items, before = Object.fromEntries(m.nodes.map(n => [n.id, n.status])), after = {}, per = {};
     let i = 0, right = 0, streak = 0;
     view.innerHTML = `<div class="stack mix"><div><span class="kicker">${esc(TITLE[m.kind])}</span><h1 class="h1">${m.kind === 'pair' ? esc(m.nodes.map(n => zhEn(n.title, enText(n.title))).join(zhEn(' vs ', ' vs. '))) : `${items.length} 道题，${m.nodes.length} 个点`}</h1>
