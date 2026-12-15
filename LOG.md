@@ -3052,3 +3052,11 @@
   - #963 能力页新版：接口（内测版，带 v=2 才有）（开局和考试）
 - 自检：DEPLOYED，装了 14 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49538068017
+
+### b374 · 2026-12-15 20:55
+- main `8870b10`，构建 `39a2d2e`
+- 新合并的 PR（自 b373 起）：
+  - #957 ui_test: a controllerchange that lands on the page's own reload is not a failure（测试）
+  - #965 查词加「这句话用英语怎么说」：先问意思，再给说法，存下来每天练一题（内测版）（单词、今日和计划、开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 23 个文件（2 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49544636616
