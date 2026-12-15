@@ -147,3 +147,16 @@ python3 tools/audit_meanings.py --min-rank 0        # 连最常用的 150 个词
 - 没核出结论的 40 个词见 meaning-unverified.txt，页面上显示「释义核对中」（#779）。
 - 补核（B7，每次一个词、两个模型、分歧再复判）：没核出结论的 40 个词和词性不合规的 7 条全部有了结论，改 22 个、保留 25 个；词性只用规定的词性表（non、pre、mega、thy、whichever、bring about 已改，his/her 本来就是 pron.）。frigidity 无害义放前面。所以「释义核对中」的名单不用填了（#779 关掉）。
 - 12-09 晚（B2，A0 让查缩写和「公司」排第一的义项）：ms 已是「女士」（0f624afa，r43 起两个站都是）；常用缩写（pm、ie、etc、ad、pc、tv、ok、vs、mr、mrs、atm、cd、dvd 等）首义都对。按首义是公司、组织、品牌筛词书里的词，只有 dairy 把「牛奶公司」排在第一，改成乳制品在前。原始的 ecdict-flow.json 不改（ECDICT 原文）；读释义要用 nx.dictionary() 或 dictionary-flow.json，不要直接读 ecdict-flow.json。
+
+## 2026-12-15 音标改成英式（B2）
+
+- 起因：参考词表里混着美式音标，多数用的是美国词典的 KK 写法：e 就是 /eɪ/，o 就是 /əʊ/，i 就是 /iː/，ɔ 就是 /ɔː/。照英式读会读错：aids 写成 [edz]，folded 写成 [fold]。
+- 改了 991 个词，写进 meaning-fixes.json 的 `phonetics`（117 → 1108 条）。其中 893 个是美式写法；98 个不是口音问题，是音标本身写错了：写成了词的另一个形式（hated、used、closer）、掉了音或多了音（outraged、waxed、glistening）、双括号（elite）。标了「英」，后面的音标就得是对的，所以一起改了。
+- 第一次估的约 450 个偏少。没算上的有：不标长音的（seal [sil]）、用 ɛ 的、class 一类词里写 æ 的、ʊ 当 /uː/ 用的（improved [ɪmˈprʊvd]）、wh 写成 hw 的，和用普通写法写的美音（hot [hɑːt] 这一类）。
+- 942 个在语流的词书里，369 个在考试词书里（中考到 GRE、专四专八），65 个在最常用的 5000 词里。
+- 逐个手写，没有整批照抄 ECDICT，也没有让模型批量生成。写完后核了三遍：和 espeak 的英式读音比，不同的逐条看；和词卡上的释义对（缩写、一词两读）；另由独立审查逐条核，里面混进故意写错的来试他们看得细不细：第一批 825 条，30 个全找出来；第二批 166 条，12 个找出 11 个，所以又换人看了第二遍，14 个找出 13 个。漏的两个（surgeon、muscle）都是辅音错，和 espeak 比时会显出来。真词条改了 5 个（apr、lowering、preschooler、you-all、closer）。
+- 旧的英式写法不算错，没有动：i 当 ɪ、ɔ 当 ɒ、əː、ei、ai、əu。
+- 误报，不用改：理由写在 tools/audit_phonetics.py 的 `REVIEWED`。拿不准、没有改：heh；petulant 和 petulance 的 [ˈpetʃə-]（另一种读法是 [ˈpetjʊ-]，两种都有人用）。
+- 检查：`python3 tools/audit_phonetics.py` 列出看着像美式的；flow/tests/test_meaning_fixes.py 要求一个都没有。查出来的，把英式写法加进 `phonetics`，再运行 tools/build_dictionary.py。
+- 这个检查看不全：改掉的 893 个美式音标里它能认出 813 个，另外 80 个（lasso、plait、matrimony 这一类）是人看出来的；单纯写错、和口音无关的，它不管。新词的音标还是要有人看一遍。
+- 看到但这次没动：约 100 个两个音节以上的词没标重音（temperature、thinking、housing），约 100 个词标了两个主重音（characterize）。音没有错，以后单独改。

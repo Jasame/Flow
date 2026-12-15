@@ -596,7 +596,7 @@
       `<div class="mv-card${S.voice === k ? ' on' : ''}"><button class="chip small" role="radio" data-voice="${k}" aria-checked="${S.voice === k}" aria-pressed="${S.voice === k}">${l}</button><span class="mv-now tb-only" aria-hidden="true">正在用</span>${
         SV.on() ? `<button class="link mv-try tb-only" type="button" data-try="${k}" aria-label="试听${l}">${fi('voice')}<span>试听</span></button>` : ''}</div>`).join('')}</div>`;
     meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">朗读声音</h2>${cards}${aiVoiceNote('AI 合成')}
-      <p class="muted small">语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。学一篇材料时，也可以在「听」这一步随时切换声音。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
+      <p class="muted small">语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。学一篇材料时，也可以在「听」这一步随时切换声音。</p><p class="muted small">词典里的音标是英式的。选美音时，音标前面会标一个「英」。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
       card.querySelectorAll('[data-voice]').forEach(b => b.onclick = async () => {
         await setVoice(b.dataset.voice);
         card.querySelectorAll('[data-voice]').forEach(x => { x.setAttribute('aria-pressed', String(x === b)); x.setAttribute('aria-checked', String(x === b)); x.parentNode.classList.toggle('on', x === b); });
