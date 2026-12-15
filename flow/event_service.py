@@ -30,10 +30,20 @@ def schema(c):
  id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),task TEXT NOT NULL,family TEXT NOT NULL,unit TEXT,
  attempt TEXT NOT NULL,goal_met INTEGER,target_used INTEGER,pragmatic_ok INTEGER,evaluator TEXT NOT NULL,
  rater TEXT NOT NULL DEFAULT '',created REAL NOT NULL,
- UNIQUE(user_id,attempt,evaluator,rater));''')
+ UNIQUE(user_id,attempt,evaluator,rater));
+ CREATE TABLE IF NOT EXISTS next_switches(name TEXT PRIMARY KEY,at REAL NOT NULL);''')
  have={r[1] for r in c.execute('PRAGMA table_info(learning_events)')}
  for name,decl in ATTEMPT_COLUMNS:
   if name not in have:c.execute('ALTER TABLE learning_events ADD COLUMN '+name+' '+decl)
+ # the first start of this site with assisted following support: from then on an answer counts by the new rule
+ if __import__('evidence_rules').ASSISTED_FROM_SUPPORT and __import__('next_service').phase1():
+  c.execute("INSERT OR IGNORE INTO next_switches(name,at) VALUES('evidence',?)",(time.time(),))
+
+def switched_at(c):
+ """When this site went over to the new rule, None before that. What the old one said (旧标准下已验证, the old radar) is
+ worked out from the records before it only: whoever began later never saw it (G1-rules §6.2)."""
+ r=c.execute("SELECT at FROM next_switches WHERE name='evidence'").fetchone()
+ return r[0] if r else None
 
 def exposures_prune(c,now=None):
  """Once a day (ai_routes.tick): item_exposures rows older than ai_quota.JOB_KEEP_DAYS go (隐私和数据: 180 天).
@@ -79,9 +89,23 @@ def issue(c,uid,surface,items,version=None):
 
 def surface_of(c,uid,item,claimed):
  """Where an item was given, from the server's own records: the page's word counts only for a surface the item was
- given on, so a page cannot lower the help an answer had. Nothing recorded (an older page, the 正式版): the page's word."""
- rows=[r[0] for r in c.execute("SELECT surface FROM item_exposures WHERE user_id=? AND item=? AND event='issued' ORDER BY created DESC,id DESC",(uid,item))]
- return claimed if not rows or claimed in rows else rows[0]
+ given on within 24 hours (else the last one it was given on), so a page cannot lower the help an answer had. Nothing
+ recorded (an older page, the 正式版): the page's word."""
+ rows=c.execute("SELECT surface,created FROM item_exposures WHERE user_id=? AND item=? AND event='issued' ORDER BY created DESC,id DESC",(uid,item)).fetchall()
+ near=[r[0] for r in rows if r[1]>time.time()-DAY] or [r[0] for r in rows[:1]]
+ return claimed if not near or claimed in near else near[0]
+
+def shown_lately(c,uid,family,now):
+ """The family's answer was shown within the 24 hours before now, on any page."""
+ return bool(c.execute("SELECT 1 FROM item_exposures WHERE user_id=? AND family=? AND event='revealed' AND created>=? AND created<? LIMIT 1",
+ (uid,family,now-DAY,now)).fetchone())
+
+def assisted(c,uid,family,old,support,now):
+ """learning_events.assisted for an answer at now, wherever it is given (evidence_rules.assisted). old: what the page
+ said. Ask before the answer itself goes on record: the reply shows it. 正式版: old, whatever the switch says; its rows
+ keep no support (ASS-06, 09). Word cards do not come here: they go by support alone."""
+ if not uid or not __import__('next_service').phase1():return old
+ return __import__('evidence_rules').assisted(old,support,shown_lately(c,uid,family,now))
 
 def answered_before(c,uid,family,now):
  """An answer to the family from before now in learning_events itself. 删除全部记录 empties item_ledger and leaves those
@@ -115,16 +139,17 @@ def record(c,uid,node,source,kind,item,context='',correct=None,assisted=None,eva
 # Listening and speaking attempts (G1 batch 4) hang on nodes of their own, 'u:…'. Every reader that builds something a
 # learner sees from learning_events leaves them out, so writing them changes no page: keep it that way.
 def attempt(c,uid,node,source,kind,item,family,format,channel,support=None,correct=None,evaluator='ai',context='',
- answer_shown=False,created=None):
+ answer_shown=False,created=None,details=None):
  """One answer: the row in learning_events and the family's line in item_ledger, in the caller's transaction. first:
  no earlier answer to this family; seen_answer (only for questions with an answer, answer_shown: the reply shows it, so
  it is on record as shown, G1-events §3.4): the answer had been given away before. Scores are not kept here: correct is
  None for anything a model or the learner judged."""
  now=time.time() if created is None else created
  if c.execute('SELECT 1 FROM learning_events WHERE user_id=? AND node=? AND source=?',(uid,node,source)).fetchone():return
+ helped=1 if (support or 0)>=1 or shown_lately(c,uid,family,now) else None if support is None else 0  # as assisted() has it, switch or not
  first,seen=firsts(c,uid,family,support,now)
  if not answer_shown:seen=None
- record(c,uid,node,source,kind,item,context,correct,1 if seen or (support or 0)>=1 else None if support is None else 0,evaluator,created=now,
+ record(c,uid,node,source,kind,item,context,correct,helped,evaluator,details,created=now,
   support=support,first=first,family=family,format=format,channel=channel,seen_answer=seen)
  if answer_shown:expose(c,uid,'revealed','listen' if kind=='gist' else kind,[(item,family)],now)
 

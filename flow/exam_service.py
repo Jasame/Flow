@@ -256,7 +256,8 @@ def submit(c, uid, data):
                 ev.expose(c, uid, 'revealed', 'exam', [GB.keys(g['id'])], now)  # its answer is on the result page all the same
                 continue  # left blank under time pressure: no evidence either way
             level = ER.support_level('exam')
-            ev.record(c, uid, g['node'], f"next-exam:{g['id']}:{day}", 'choice', str(g['id']), 'exam:' + exam, int(g['correct']), ER.assisted(0, level), 'rule',
+            ev.record(c, uid, g['node'], f"next-exam:{g['id']}:{day}", 'choice', str(g['id']), 'exam:' + exam, int(g['correct']),
+                      ev.assisted(c, uid, GB.keys(g['id'])[1], 0, level, now), 'rule',
                       {'choice': g['choice'], 'from': 'exam'}, **GB.answered(c, uid, g['id'], 'exam', level, now))
             GB.schedule(c, uid, g['node'], g['correct'], now)
             if not g['correct']:
