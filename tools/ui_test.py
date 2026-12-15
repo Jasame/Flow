@@ -14,7 +14,7 @@ import atexit, base64, json, os, re, socket, subprocess, sys, tempfile, time, tr
 import wave
 import io
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error as PlaywrightError
 from quiet import silent  # every browser it starts makes no sound (tools/quiet.py)
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix='flow-ui-out-'))
@@ -128,6 +128,19 @@ def go(pg, hash_):
     pg.evaluate("h => { location.hash = h; }", hash_)
     pg.wait_for_timeout(50)
     settle(pg)
+
+
+def controllerchange(pg):
+    """Say to the page that a new service worker took over (what 02-shell's version check waits for). The real worker
+    installed in the same second takes over by itself, 300-500 ms after the page opened, and reloads the page the same
+    way: when that lands while this runs, evaluate is told its context is gone (about 3 times in 100, 2026-12-15). The
+    reload is what this asks for either way, so that one answer is not a failure; what the page does after it is what
+    the checks that follow read (the number of loads, the line), and they fail when no reload came."""
+    try:
+        pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))")
+    except PlaywrightError as e:
+        if 'Execution context was destroyed' not in str(e):
+            raise
 
 
 def me_box(pg):
@@ -9682,9 +9695,9 @@ def home_app_run(pw):
         loads = []
         pg.on('load', lambda: loads.append(1))
         pg.goto(BASE + '/', wait_until='load'); pg.wait_for_timeout(300)
-        pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); pg.wait_for_timeout(1800)
+        controllerchange(pg); pg.wait_for_timeout(1800)
         once = len(loads)
-        pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); pg.wait_for_timeout(1500)
+        controllerchange(pg); pg.wait_for_timeout(1500)
         bar = (pg.text_content('#updateBar .ub-go') or '') if pg.query_selector('#updateBar') else ''
         check(dev, 'service worker took over early: the page reloads once for the new version, never again; then the line says 新版已就绪',
               once == 2 and len(loads) == 2 and bar == '新版已就绪，点一下刷新', (once, len(loads), bar))
