@@ -70,6 +70,16 @@ class Installed(unittest.TestCase):
         app.init()
         GB.install_more(self.c)
         self.assertEqual(rows(), before)
+        # once is once: a question taken out later is not brought back at the next start
+        done = {r[0] for r in self.c.execute("SELECT version FROM migrations WHERE version LIKE 'grammar-more-%'")}
+        self.assertEqual(done & {f"grammar-more-{b['batch']}" for b in DATA['batches']}, {f'grammar-more-{i}' for i in (1, 2, 3, 4)})
+        for b in DATA['batches']:
+            self.c.execute('DELETE FROM questions WHERE prompt=?', (b['points'][0]['questions'][0]['prompt'],))
+        self.c.commit()
+        fewer = rows()
+        self.assertEqual(len(fewer), len(before) - 4)
+        GB.install_more(self.c)
+        self.assertEqual(rows(), fewer)
 
     def test_a_later_batch_leaves_the_first_alone(self):
         rows = lambda: [tuple(r) for r in self.c.execute('SELECT id, prompt, options, answer FROM questions ORDER BY id')]
