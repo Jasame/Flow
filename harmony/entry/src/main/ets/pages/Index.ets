@@ -2,6 +2,7 @@ import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { AppState } from '../common/AppState';
+import { FilePicker } from '../common/FilePicker';
 import { Site } from '../common/Site';
 import { Permissions } from '../common/Permissions';
 import { Bridge } from '../bridge/Bridge';
@@ -245,6 +246,23 @@ struct Index {
       .darkMode(WebDarkMode.Auto)     // prefers-color-scheme follows the phone; the site has its own dark colours
       .forceDarkAccess(false)
       .keyboardAvoidMode(WebKeyboardAvoidMode.RESIZE_CONTENT)
+      .onShowFileSelector((event) => {
+        // 导入 PDF / 字幕、问题反馈的截图: the page's <input type=file>. The learner picks in the system's own picker (no
+        // storage permission asked); only the site's own page is answered, and every way out answers the page.
+        const result = event ? event.result : undefined;
+        if (!event || !result) {
+          return false;
+        }
+        if (!Site.isOwn(this.controller.getUrl())) {
+          result.handleFileList([]);
+          return true;
+        }
+        FilePicker.choose(event.fileSelector.getAcceptType(),
+          event.fileSelector.getMode() === FileSelectorMode.FileOpenMultipleMode).then((uris: string[]) => {
+          result.handleFileList(uris);
+        });
+        return true;
+      })
       .javaScriptOnDocumentStart(this.scripts)
       .javaScriptProxy({ object: this.bridge.proxy, name: 'flowNative', methodList: ['post'], controller: this.controller })
       .onControllerAttached(() => {
