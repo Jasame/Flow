@@ -789,6 +789,10 @@ def delete_all(c, uid, data):
     records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
     rows = c.execute("SELECT id, request_id, result FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()
     gone = _remove(c, uid, rows, [_load(r['result']) for r in rows], m)  # every row's cards (跟读 files them per reading)
+    # 做题记录 too (G1 contract, B6 12-15): which items were given, help and answers seen, and each item's firsts; every
+    # item is new again after this, the learner's right
+    c.execute('DELETE FROM item_exposures WHERE user_id=?', (uid,))
+    c.execute('DELETE FROM item_ledger WHERE user_id=?', (uid,))
     c.commit()
     return {'ok': True, 'records': records, 'mistakes': gone}, 200
 

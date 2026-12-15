@@ -1364,6 +1364,13 @@ def rate(c, uid, data):
         r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
         if not r:
             return ({'ok': True, 'replayed': True}, 200) if replay else ({'error': '记录不存在'}, 404)
+        # A queue written by a page older than 2026-12-12 has no operation_id. Its answer carries the time it was given
+        # (at), and the same answer sent again after a lost reply has the same time: the review booked then is this one
+        # (A2 2026-12-15: it was booked twice). Two different answers to one card never share a time to the second.
+        at = data.get('at')
+        if not op and not replay and isinstance(at, (int, float)) and not isinstance(at, bool) and \
+                c.execute('SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created=? LIMIT 1', (uid, card, float(at))).fetchone():
+            replay = {'outcome': None}
         if replay:
             r2, outcome = r, replay['outcome']
         else:

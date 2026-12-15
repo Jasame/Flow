@@ -51,6 +51,36 @@ class ReleaseTests(unittest.TestCase):
                 release.validate(path, ROOT)
 
 
+
+class InstalledImportsTests(unittest.TestCase):
+    """A flow/ module another module imports must be installed by upgrade.sh (#899: an upgraded server would not start)."""
+
+    def test_every_import_form_is_read(self):
+        source = ("import a\nimport b.c as bc\nfrom d import e\nfrom . import f\nimport importlib\n"
+                  "def later():\n    import g\n    return __import__('h'), importlib.import_module('i.j')\n")
+        self.assertEqual(release.imported_modules(source), {'a', 'b', 'd', 'g', 'h', 'i', 'importlib'})
+
+    def test_a_module_imported_but_not_installed_fails(self):
+        for how in ('import b\n', 'from b import x\n', "y = __import__('b').x\n"):
+            files = {'flow/a.py': how.encode(), 'flow/b.py': b'x = 1\n', 'flow/tests/test_c.py': b'import c\n'}
+            with self.subTest(how=how):
+                with self.assertRaisesRegex(ValueError, r'flow/b\.py \(imported by flow/a\.py\)'):
+                    release.check_installed_imports(files, {'a.py'})
+                release.check_installed_imports(files, {'a.py', 'b.py'})
+        # outside modules (the standard library, packages) and tests are not this list's business
+        release.check_installed_imports({'flow/a.py': b'import json, sqlite3\n', 'flow/tests/t.py': b'import c\n'}, {'a.py'})
+
+    def test_the_upgrade_list_installs_every_imported_module(self):
+        script = (ROOT / 'flow/upgrade.sh').read_text()
+        installed = set(re.findall(r'^FLOW_FILES=\(\n(.*?)^\)', script, re.S | re.M)[0].split())
+        files = {n: (ROOT / n).read_bytes() for n in (ROOT / 'tools/release-files.txt').read_text().split()
+                 if re.fullmatch(r'flow/\w+\.py', n)}
+        self.assertIn('flow/next_service.py', files)
+        release.check_installed_imports(files, installed)
+        for module in ('evidence_rules.py', 'history_service.py'):
+            with self.subTest(module=module), self.assertRaises(ValueError):
+                release.check_installed_imports(files, installed - {module})
+
 # Tracked under flow/ or flow-gateway/ but never installed, and why. Anything else there must be in
 # tools/release-files.txt: the server installs only listed files, so an unlisted page, picture or module works on a
 # laptop and is missing in production (r19: the guide's login.jpg nearly shipped without being listed).
