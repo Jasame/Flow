@@ -63,7 +63,8 @@
     const week = hb ? `<button class="one-week" type="button" id="weekCard" data-tap="home-week"><span>${esc(numGlue(`这周学了 ${hb.done} 天，目标 ${hb.goal} 天`))}</span>`
       + `<span class="one-dots" aria-hidden="true">${Array.from({ length: hb.goal }, (_, i) => `<i class="${i < hb.done ? 'on' : ''}${i < hb.done && i >= hb.done - heard ? ' heard' : ''}"></i>`).join('')}</span><span class="chev" aria-hidden="true">›</span></button>` : '';
     const dated = recite ? `<a class="one-dated" href="${esc(recite.href)}" data-tap="one-dated"><span>${esc(recite.title)}${recite.sub ? ' · ' + esc(recite.sub) : ''}</span><span class="chev" aria-hidden="true">›</span></a>` : '';
-    const rest = first ? '<div class="one-notes"><div id="notice"></div></div>' : `${dated}<div id="recallSlot"></div><div class="one-notes">${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div></div>${trialSurveyHTML(h)}`
+    const ph = phrasesRow(), kept = ph && !ph.done ? `<a class="one-dated" href="${esc(ph.href)}" data-tap="home-phrases"><span>${esc(ph.title)}</span><span class="chev" aria-hidden="true">›</span></a>` : '';  // 存下来的说法 (55-say.js), only while there is a question; in the first week too, since the learner kept it
+    const rest = first ? `${kept}<div class="one-notes"><div id="notice"></div></div>` : `${dated}${kept}<div id="recallSlot"></div><div class="one-notes">${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div></div>${trialSurveyHTML(h)}`
       + `<div class="one-links">${week}<a class="one-more" href="#/practice" data-tap="one-more">${zhEn('更多练习', 'More practice')}<span class="chev" aria-hidden="true">›</span></a></div>`;  // 这周 and 更多练习 in one block (A0 12-09)
     // 横屏 (B8's today-L): the left column the steps, the right the text for today and the button at its foot; on a phone
     // one column, the button at the foot of the screen above the tabs (.one-go in .one-foot)

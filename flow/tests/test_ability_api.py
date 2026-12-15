@@ -1,0 +1,296 @@
+"""能力页新版's data (G1-rules §6.4): GET /api/next/radar?v=2, and the new state of a grammar point in the graph, on its
+page and after an answer. The 内测版 only, and only for a page that asks; the rules themselves are in test_ability_rules."""
+import json, os, sys, tempfile, time, unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app, ability_radar as ar, evidence_rules as ER, event_service as ev, grammar_bank as GB, history_service as hs, next_service as nx  # noqa: E402
+
+HOUR, DAY = 3600, 86400
+NOW = 1797300000.0  # 2026-12-15 10:00 in China
+P = 'tense-perfect'
+SKILLS = ['listening', 'reading', 'vocab', 'grammar', 'speaking', 'writing']
+
+
+class Db(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.beta = patch.object(nx, 'phase1', return_value=True).start()
+        for p in (patch.object(app, 'DB', Path(self.tmp.name) / 'a.db'), patch.object(app, 'DATA', Path(self.tmp.name))):
+            p.start()
+        self.addCleanup(patch.stopall)
+        self.clock = patch('time.time', return_value=NOW).start()
+        app.init()
+        self.c = app.db(); self.addCleanup(self.c.close)
+        self.c.execute("INSERT INTO users(username,password) VALUES('lin','x')"); self.c.commit()
+        self.uid = 1
+        nx.save_profile(self.c, self.uid, {'level': 'B1', 'goal': 'abroad', 'themes': [], 'minutes': 20})
+
+    def get(self, path, uid=1, **q):
+        out, code = nx.get(self.c, uid, '/api/next/' + path, {k: [v] for k, v in q.items()})
+        self.assertEqual(code, 200)
+        return out
+
+    def radar(self):
+        return self.get('radar', v='2')
+
+    def dim(self, skill):
+        return next(d for d in self.radar()['dims'] if d['id'] == skill)
+
+    def questions(self, node=P):
+        return [(r['id'], r['answer']) for r in self.c.execute("SELECT id, answer FROM questions WHERE node=? AND status='published' ORDER BY id", (node,))]
+
+    def answer(self, n, right=True, at=NOW, node=P, **more):
+        """The n-th question of a point, given in a mixed round and answered there with no help."""
+        self.clock.return_value = at
+        qid, key = self.questions(node)[n]
+        ev.issue(self.c, self.uid, 'mix', [GB.keys(qid)])
+        out, code = nx.node_answer(self.c, self.uid, {'question': qid, 'choice': key if right else (key + 1) % 4, 'from': 'mix', 'assisted': False, **more})
+        self.assertEqual((code, out['correct']), (200, right))
+        return out
+
+    def state(self, node=P):
+        return next(v for t in self.get('graph')['topics'] for v in t['nodes'] if v['id'] == node)['state']
+
+    def record(self, skill, levels, at=NOW):
+        idx = ar.ladder_index({b: r / n for b, (r, n) in levels.items()})
+        ar.record(self.c, self.uid, skill, idx, {'levels': {b: {'right': r, 'of': n} for b, (r, n) in levels.items()}}, now=at)
+
+
+class SwitchTests(Db):
+    def test_only_the_beta_and_only_a_page_that_asks_gets_the_new_shape(self):
+        self.assertNotIn('v', self.get('radar'))          # an older page on the 内测版
+        self.assertEqual(self.radar()['v'], 2)
+        self.beta.return_value = False
+        old = self.get('radar', v='2')
+        self.assertNotIn('v', old); self.assertIn('score', old['dims'][0])
+        g = self.get('graph')
+        self.assertNotIn('points', g)
+        self.assertFalse([v for t in g['topics'] for v in t['nodes'] if 'state' in v] + [v for b in g['route'] for v in b['nodes'] if 'state' in v])
+        self.assertNotIn('state', self.get('node', id=P))
+        self.assertNotIn('state', self.answer(0))
+
+    def test_no_number_out_of_100_and_no_sentence_leaves_the_server(self):
+        self.record('reading', {'A2': (3, 4), 'B1': (2, 4)}); self.answer(0)
+        seen = []
+
+        def walk(x, path):
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    self.assertNotIn(k, ('score', 'index', 'idx', 'prev_score', 'history', 'note', 'tip'), path)
+                    self.assertFalse(k in ('lo', 'hi') and path[-1] != 'size', path)
+                    walk(v, path + [k])
+            elif isinstance(x, (list, tuple)):
+                for v in x:
+                    walk(v, path)
+            elif isinstance(x, str) and any('一' <= ch <= '鿿' for ch in x):
+                seen.append(path[-1])
+        walk(self.radar(), [''])
+        self.assertEqual(set(seen), {'label'})  # the skills' names, as before
+
+
+class RadarTests(Db):
+    def test_a_new_learner_is_offered_one_test_first(self):
+        r = self.radar()
+        self.assertEqual([(d['id'], d['state'], d['range'], d['goal_status'], d['change']) for d in r['dims']], [(k, 'untested', None, None, None) for k in SKILLS])
+        self.assertEqual((r['focus'], r['next']), ({'dim': 'vocab', 'why': 'untested'}, [{'kind': 'test', 'dim': 'vocab', 'count': None, 'href': '#/vocab/test'}]))
+        self.assertEqual((r['had_scores'], r['goals_chosen'], r['grammar']['mastered'], r['grammar']['old_mastered']), (False, False, 0, None))
+        guest = self.get('graph', uid=None)['points']  # the graph is open to guests
+        self.assertEqual((guest['by']['untouched'], guest['mastered'], guest['old_mastered']), (guest['total'], 0, None))
+
+    def test_a_test_gives_a_range_what_it_rests_on_and_where_the_goal_is(self):
+        self.record('reading', {'A2': (3, 4), 'B1': (2, 4)}, NOW - 50 * DAY)
+        d = self.dim('reading')
+        self.assertEqual({k: d[k] for k in ('state', 'range', 'basis', 'n', 'unit', 'tests', 'assessed', 'age', 'due', 'goal', 'goal_status', 'change', 'why', 'test')},
+                         {'state': 'ok', 'range': ['A2', 'B1'], 'basis': 'test', 'n': 8, 'unit': 'item', 'tests': 1, 'assessed': NOW - 50 * DAY, 'age': 50, 'due': True,
+                          'goal': 'B2', 'goal_status': 'not_yet', 'change': None, 'why': None, 'test': '#/radar/test/reading'})
+        self.assertEqual(d['by_band'], [{'band': 'A2', 'right': 3, 'n': 4}, {'band': 'B1', 'right': 2, 'n': 4}])
+        self.assertTrue(self.radar()['had_scores'])
+        ar.set_goals(self.c, self.uid, {'goals': {'reading': 'B1'}})
+        self.assertEqual(self.dim('reading')['goal_status'], 'maybe')
+
+    def test_up_only_when_the_two_tests_do_not_meet(self):
+        self.record('reading', {'A2': (8, 8), 'B1': (2, 8)}, NOW - 9 * DAY)
+        self.assertEqual((self.dim('reading')['change'], self.dim('reading')['prev_range']), (None, None))
+        self.record('reading', {'A2': (8, 8), 'B1': (8, 8), 'B2': (7, 8), 'C1': (3, 8)}, NOW - DAY)
+        self.assertEqual((self.dim('reading')['change'], self.dim('reading')['prev_range']), ('up', ['A2', 'B1']))
+        self.record('reading', {'B1': (4, 4), 'B2': (2, 4)}, NOW)  # too little to say: nothing moved, nothing to compare
+        self.assertEqual([self.dim('reading')[k] for k in ('state', 'range', 'change', 'prev_range')], ['ok', ['B2', 'C1'], None, None])
+        self.assertEqual(self.dim('reading')['tests'], 3)
+
+    def test_what_moved_is_between_the_last_two_as_each_stood_then(self):
+        low, high = {'A2': (8, 8), 'B1': (2, 8)}, {'A2': (8, 8), 'B1': (8, 8), 'B2': (7, 8), 'C1': (3, 8)}
+        moved = lambda: (self.dim('reading')['change'], self.dim('reading')['prev_range'])
+        self.record('reading', low, NOW - 130 * DAY); self.record('reading', high, NOW - 125 * DAY)
+        self.assertEqual((self.dim('reading')['state'], moved()), ('expired', (None, None)))
+        self.record('reading', low, NOW - 124 * DAY); self.record('reading', high, NOW - 2 * DAY)
+        self.assertEqual(moved(), ('up', ['A2', 'B1']))
+        self.record('reading', high, NOW - DAY)
+        self.assertEqual(moved(), ('same', ['B2', 'C1']))
+
+    def test_an_old_test_is_past_its_time_and_practice_is_only_a_fact(self):
+        with patch('skills_service.ability', return_value={'skills': [{'id': 'reading', 'level': 'B1', 'count': 23}, {'id': 'listening', 'level': None, 'count': 0},
+                                                                      {'id': 'vocab', 'level': 'B2', 'count': 9}, {'id': 'writing', 'level': 'A2', 'count': 1},
+                                                                      {'id': 'speaking', 'level': 'B1', 'count': 0}]}):
+            self.record('reading', {'A2': (3, 4), 'B1': (2, 4)}, NOW - 121 * DAY)
+            got = {d['id']: (d['state'], d['practice']) for d in self.radar()['dims']}
+        self.assertEqual(got, {'reading': ('expired', {'level': 'B1', 'count': 23}), 'writing': ('untested', {'level': 'A2', 'count': 1}),
+                               **{k: ('untested', None) for k in ('listening', 'vocab', 'grammar', 'speaking')}})
+
+    def test_the_next_steps_carry_where_to_go(self):
+        lists = ('core', 'mid', 'high', 'adv', 'ext', 'beyond')
+        ar.record(self.c, self.uid, 'vocab', 90, {'per': {k: [8, 8] for k in lists}, 'fake': [0, 6], 'sizes': {k: 3000 for k in lists}})
+        for k in SKILLS:
+            if k in ar.AI_JUDGED:
+                [ar.record(self.c, self.uid, k, 90, {'level': 'C1'}) for _ in range(2)]
+            elif k != 'vocab':
+                self.record(k, {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8), 'C1': (8, 8)})
+        self.assertEqual((self.radar()['focus'], self.radar()['next']), (None, []))
+        self.c.execute("UPDATE next_assess SET created=? WHERE skill='reading'", (NOW - 50 * DAY,)); self.c.commit()
+        self.assertEqual(self.radar()['next'], [{'kind': 'retest', 'dim': 'reading', 'count': None, 'href': '#/radar/test/reading'}])
+        self.record('reading', {'A2': (3, 4), 'B1': (1, 4)}, NOW + 1)
+        for n in (0, 1):
+            self.answer(n, right=False, at=NOW + 9 + n)
+        self.assertEqual(self.radar()['next'], [{'kind': 'firm', 'dim': 'grammar', 'count': 1, 'href': '#/mix'}, {'kind': 'practice', 'dim': 'reading', 'count': None, 'href': '#/easy'}])
+
+
+class PointTests(Db):
+    def test_from_never_tried_to_a_later_day(self):
+        self.assertEqual(self.state(), {'key': 'untouched', 'level': 0, 'highest': None, 'notes': [], 'watch': False, 'mastered': False, 'recheck': False,
+                                        'proof': {'to': 'independent', 'kind': 'beat_chance', 'need': 3}})
+        ev.issue(self.c, self.uid, 'mix', [GB.keys(self.questions()[9][0])])
+        self.assertEqual(self.state()['key'], 'met')
+        needs = [self.answer(n, at=NOW + n)['state'] for n in range(3)]
+        self.assertEqual([(s['key'], s['proof']['need']) for s in needs], [('tried', 2), ('tried', 1), ('independent', 1)])
+        self.assertEqual(needs[-1]['proof'], {'to': 'later_day', 'kind': 'new_next_day', 'need': 1, 'ready': False})
+        self.clock.return_value = NOW + DAY
+        self.assertTrue(self.state()['proof']['ready'])
+        self.assertEqual(self.answer(0, at=NOW + DAY)['state']['key'], 'independent')  # the same question again is no new one
+        self.assertEqual(self.answer(3, at=NOW + 2 * DAY)['state'], {'key': 'later_day', 'level': 4, 'highest': None, 'notes': [], 'watch': False, 'mastered': True,
+                                                                     'recheck': False, 'proof': None})
+        self.assertEqual(self.get('node', id=P)['state'], self.state())
+        s = self.get('graph')['points']
+        self.assertEqual((s['mastered'], s['by']['later_day'], sum(s['by'].values())), (1, 1, s['total']))
+        self.assertEqual(s, self.radar()['grammar'])
+        one, two = self.answer(4, False, NOW + 2 * DAY + 9)['state'], self.answer(5, False, NOW + 2 * DAY + 19)['state']
+        self.assertEqual([(x['key'], x['highest'], x['watch'], x['mastered'], x['proof']['need']) for x in (one, two)],
+                         [('independent', 'later_day', False, False, 1), ('tried', 'later_day', True, False, 2)])
+
+    def test_the_lesson_opened_that_day_makes_it_no_later_day(self):
+        for way in ('node', 'mix', 'read', 'given'):
+            with self.subTest(way):
+                for t in ('learning_events', 'item_ledger', 'item_exposures'):
+                    self.c.execute(f'DELETE FROM {t}')
+                self.c.commit()
+                for n in range(3):
+                    self.answer(n, at=NOW + n)
+                self.clock.return_value = NOW + DAY
+                self.assertTrue(self.state()['proof']['ready'])
+                if way == 'node':
+                    self.get('node', id=P)
+                elif way == 'mix':
+                    import graph_links as GL
+                    other = next(b if a == P else a for a, b, _ in GL.CONFUSABLE if P in (a, b))
+                    self.get('mix', pair=f'{P},{other}')
+                elif way == 'given':  # given in a round and left there
+                    ev.issue(self.c, self.uid, 'mix', [GB.keys(self.questions()[9][0])])
+                else:  # reading a text that has it is not touching the rule
+                    pack = next(p for _, p in nx._public_packs(self.c) if P in nx.pack_grammar(p))
+                    self.c.execute("INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,'read',?)", (self.uid, pack['id'], NOW + DAY)); self.c.commit()
+                self.assertEqual(self.state()['proof']['ready'], way in ('read', 'given'))
+                self.assertEqual(self.answer(3, at=NOW + DAY + 60)['state']['level'], 4 if way in ('read', 'given') else 3)
+
+    def test_help_and_a_seen_answer_do_not_prove_it(self):
+        for n in range(3):
+            self.answer(n, at=NOW + n, support=['explain'])
+        self.assertEqual((self.state()['key'], self.state()['proof']['need']), ('tried', 3))
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(self.questions()[k][0]) for k in (3, 4, 5)], NOW + 9)
+        for n in range(3, 6):
+            self.answer(n, at=NOW + 10 + n)
+        self.assertEqual(self.state()['key'], 'tried')
+        self.assertEqual(self.state()['proof'], {'to': 'independent', 'kind': 'beat_chance', 'need': 3})  # four of the ten are left
+        for n in (6, 7):
+            self.answer(n, False, at=NOW + 30 + n)
+        self.assertEqual(self.state()['proof']['kind'], 'no_new')
+
+    def test_new_questions_are_the_published_ones_whose_answer_was_not_seen(self):
+        eight = [q for q, _ in self.questions()[:8]]
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in eight], NOW); self.c.commit()
+        self.assertEqual(self.state()['proof']['kind'], 'no_new')  # two left, and it takes three
+        for t in ('item_ledger', 'item_exposures'):
+            self.c.execute(f'DELETE FROM {t}')
+        self.assertEqual(self.state()['proof']['kind'], 'beat_chance')
+        self.c.executemany("UPDATE questions SET status='retired' WHERE id=?", [(q,) for q in eight]); self.c.commit()
+        self.assertEqual(self.state()['proof']['kind'], 'no_new')
+
+    def test_the_route_says_the_same_as_the_topics(self):
+        self.answer(0)
+        g = self.get('graph')
+        by = {v['id']: v['state'] for t in g['topics'] for v in t['nodes']}
+        self.assertEqual({v['id']: v['state'] for b in g['route'] for v in b['nodes']}, by)
+        self.assertEqual(by[P]['key'], 'tried')
+
+    def test_what_the_old_rule_did_not_call_passed_is_no_old_pass(self):
+        self.beta.return_value = False
+        for n in (0, 1, 2):
+            self.answer(n, at=NOW - 9 * DAY + n)  # all in one go
+        old = lambda: (GB.point_states(self.c, self.uid, NOW)[1]['old_mastered'], GB.point_states(self.c, self.uid, NOW)[0][P]['notes'])
+        self.assertEqual(old(), (None, []))
+        self.answer(3, at=NOW - 5 * DAY)
+        self.assertEqual(old(), (1, ['old_solid']))
+        for n in (4, 5):
+            self.answer(n, False, at=NOW - 4 * DAY + n)
+        self.assertEqual(old(), (None, []))
+
+    def test_questions_done_stay_done_after_the_records_are_deleted(self):
+        for n in range(10):
+            self.answer(n, right=n % 2 == 0, at=NOW + n)
+        self.assertEqual(self.state()['proof']['kind'], 'no_new')
+        self.assertEqual(hs.delete_all(self.c, self.uid, {'mistakes': False})[1], 200)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM item_ledger').fetchone()[0], 0)
+        self.assertEqual(self.state()['proof']['kind'], 'no_new')
+
+    def test_answers_from_before_the_contract_count_by_the_old_rule_only(self):
+        self.beta.return_value = False  # as they were written before it
+        for n, at in ((0, NOW - 9 * DAY), (1, NOW - 9 * DAY), (2, NOW - 5 * DAY)):
+            self.answer(n, at=at)
+        self.beta.return_value = True; self.clock.return_value = NOW
+        s = self.state()
+        self.assertEqual((s['key'], s['notes'], s['recheck'], s['mastered']), ('tried', ['old_solid'], True, False))
+        r = self.radar()
+        self.assertEqual((r['grammar']['old_mastered'], r['grammar']['recheck'], r['grammar']['mastered']), (1, 1, 0))
+        self.assertEqual(r['next'][1], {'kind': 'recheck', 'dim': 'grammar', 'count': 1, 'href': '#/mix'})
+        self.assertFalse(self.answer(0)['state']['key'] == 'independent')
+        for n in range(3, 6):
+            self.answer(n, at=NOW + n)
+        self.answer(6, at=NOW + DAY)
+        self.assertEqual((self.state()['key'], self.state()['notes'], self.radar()['grammar']['old_mastered']), ('later_day', [], 1))
+
+    def test_contrast_questions_once_they_are_marked(self):
+        if not any(r['name'] == 'contrast' for r in self.c.execute('PRAGMA table_info(questions)')):
+            self.c.execute('ALTER TABLE questions ADD COLUMN contrast INTEGER')
+        qs = self.questions()
+        self.c.execute('UPDATE questions SET contrast=1 WHERE id=?', (qs[9][0],)); self.c.commit()
+        for n in range(3):
+            self.answer(n, at=NOW + n)
+        self.assertEqual(self.answer(3, at=NOW + DAY)['state']['level'], 3)
+        self.assertEqual(self.answer(9, at=NOW + 2 * DAY)['state']['level'], 4)
+
+    def test_marked_by_the_learner_and_read_in_a_text(self):
+        pack = next(p for _, p in nx._public_packs(self.c) if P in nx.pack_grammar(p))
+        self.c.execute("INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,'read',?)", (self.uid, pack['id'], NOW)); self.c.commit()
+        self.assertEqual(self.state()['key'], 'met')
+        self.c.execute("INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,'flag','',?)", (self.uid, P, pack['id'], NOW)); self.c.commit()
+        self.assertEqual((self.state()['key'], self.state()['watch']), ('met', True))
+
+    def test_another_learners_answers_are_not_mine(self):
+        self.c.execute("INSERT INTO users(username,password) VALUES('wei','x')"); self.c.commit()
+        self.uid = 2
+        for n in range(3):
+            self.answer(n, at=NOW + n)
+        self.assertEqual((self.state()['key'], self.get('graph', uid=2)['points']['by']['independent']), ('untouched', 1))
+
+
+if __name__ == '__main__':
+    unittest.main()

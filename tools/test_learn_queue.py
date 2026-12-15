@@ -518,6 +518,7 @@ class LearningQueue(unittest.TestCase):
                     pages[0].evaluate("""([k,v]) => {
                       localStorage.removeItem(OUTBOX.key(owner)); localStorage.setItem(k,v);
                     }""", [key, initial])
+                    clicked = pages[0].evaluate('Math.floor(Date.now()/1000)')
                     for i, p in enumerate(pages):
                         p.wait_for_function('([k,v])=>localStorage.getItem(k)===v && !OUTBOX.list().length',
                                             arg=[key, initial])
@@ -563,8 +564,10 @@ class LearningQueue(unittest.TestCase):
                     self.assertIn('Reopen', pages[1-winner].inner_text('.fb'))
                     for p in pages:
                         p.wait_for_function('OUTBOX.list().length===1')
-                        self.assertEqual(p.evaluate('OUTBOX.list().map(x=>x.body)'),
-                                         [dict(first, index=1, choice=winner)])
+                        body = p.evaluate('OUTBOX.list()[0].body')
+                        # when it was answered, not when it was queued or sent (G1 batch 2): the winner's own click
+                        self.assertTrue(clicked <= body['at'] <= pages[0].evaluate('Date.now()/1000'), (clicked, body['at']))
+                        self.assertEqual(body, dict(first, index=1, choice=winner, at=body['at']))
         stamps = pages[0].evaluate("""() => new Promise((resolve,reject)=>{
           const req=indexedDB.open('flow-reading-queue');
           req.onsuccess=()=>{const db=req.result, read=db.transaction('mutex').objectStore('mutex').getAll();
@@ -595,7 +598,7 @@ class LearningQueue(unittest.TestCase):
         b.wait_for_function("document.querySelector('.fb').textContent.includes('Reopen')")
         b.evaluate("restore();void 0")
         self.assertEqual(b.evaluate('marked'), 0)
-        self.assertEqual(a.evaluate('OUTBOX.list().map(x=>x.body)'), [dict(first,index=1,choice=0)])
+        self.assertEqual(a.evaluate('OUTBOX.list().map(x=>x.body)'), [dict(first,index=1,choice=0,at=119.999)])  # a's clock
 
     def test_aborted_claim_does_not_queue_or_confirm_and_can_retry(self):
         self.interrupted()
