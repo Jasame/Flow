@@ -1,3 +1,3 @@
-3eb7252380aa9136a29dbab96ec0ec0dcd892908 3686a774bc230f3710421addf5fc8c9150f49b2795bf92bb5037ef4b6f3f75fb e2e light ref=build-c6272dd08653 tag=b359 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
-# b359 main: Merge pull request #922 from Jasame/a1-server-changes-1215 = build of c6272dd08653
+76e85339fc44c3965ce127a6e62b19891eb24ac7 1db535a6ca2465c33b4435c09e8d91b6b522d053a829704942af7a86edafc703 e2e light ref=build-8fef41084a2e tag=b360 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
+# b360 main: Merge pull request #926 from Jasame/b7-fix-main-samerid = build of 8fef41084a2e
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
