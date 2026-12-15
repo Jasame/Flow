@@ -3128,3 +3128,10 @@
   - #975 语法题库：14 道有两个正确答案的旧题改好（测试）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49623065388
+
+### b384 · 2026-12-16 03:31
+- main `c23d10a`，构建 `2243f05`
+- 新合并的 PR（自 b383 起）：
+  - #961 口语情景：往上翻着看时不再被拉回，新回答用「有新回答」提示；转屏后最后一句不再丢（听和说、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49627901628
