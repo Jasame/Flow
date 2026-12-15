@@ -106,8 +106,11 @@
   async function radarView() {
     if (!S.user) return needLogin('登录后可以设定目标、做能力测评，看到自己每一项离目标还差多少。');
     // the route (第一期) is asked for with the radar and drawn with it, so nothing below jumps down a moment later
-    const got = await Promise.all([api('/api/next/radar'), phase1On() ? api('/api/next/path').catch(() => null) : null]);
+    // 第一期 asks for the second version of the answer (?v=2, G1-rules 6.4): a server that has it sends ranges of levels, and
+    // 48-radar2.js draws its page; any other answer is in the shape below, and this page is as it was
+    const got = await Promise.all([api(phase1On() ? '/api/next/radar?v=2' : '/api/next/radar'), phase1On() ? api('/api/next/path').catch(() => null) : null]);
     const r = got[0], route = got[1] && got[1].path ? got[1] : null;
+    if (phase1On() && radar2Is(r)) return radar2View(r, route);
     const prev = r.before ? (r.history.find(h => h.created === r.before) || {}).scores : null;
     const known = r.dims.filter(d => d.score != null);
     // One screen first (the user: 一个屏幕能展示的内容就展示掉): the title, the radar with its six names, the one green

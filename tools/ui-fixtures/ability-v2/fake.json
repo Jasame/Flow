@@ -1,0 +1,209 @@
+{
+ "v": 2,
+ "bands": [
+  "A1",
+  "A2",
+  "B1",
+  "B2",
+  "C1"
+ ],
+ "goals_chosen": true,
+ "dims": [
+  {
+   "id": "listening",
+   "label": "听力",
+   "goal": "B1",
+   "state": "ok",
+   "range": [
+    "A2",
+    "B1"
+   ],
+   "basis": "test",
+   "n": 8,
+   "unit": "item",
+   "assessed": 1796875200,
+   "age": 5,
+   "due": false,
+   "tests": 1,
+   "practice": null,
+   "goal_status": "maybe",
+   "change": null,
+   "prev_range": null,
+   "by_band": [
+    {
+     "band": "A2",
+     "right": 3,
+     "n": 4
+    },
+    {
+     "band": "B1",
+     "right": 2,
+     "n": 4
+    }
+   ],
+   "size": null,
+   "why": null
+  },
+  {
+   "id": "reading",
+   "label": "阅读",
+   "goal": "B2",
+   "state": "wide",
+   "range": null,
+   "basis": "test",
+   "n": 8,
+   "unit": "item",
+   "assessed": 1796270400,
+   "age": 12,
+   "due": false,
+   "tests": 1,
+   "practice": null,
+   "goal_status": null,
+   "change": null,
+   "prev_range": null,
+   "by_band": [
+    {
+     "band": "B1",
+     "right": 4,
+     "n": 4
+    },
+    {
+     "band": "B2",
+     "right": 2,
+     "n": 4
+    }
+   ],
+   "size": null,
+   "why": null
+  },
+  {
+   "id": "vocab",
+   "label": "词汇",
+   "goal": "B2",
+   "state": "wide",
+   "range": null,
+   "basis": "test",
+   "n": 38,
+   "unit": "word",
+   "assessed": 1797048000,
+   "age": 3,
+   "due": false,
+   "tests": 1,
+   "practice": null,
+   "goal_status": null,
+   "change": null,
+   "prev_range": null,
+   "by_band": null,
+   "size": null,
+   "why": "fake"
+  },
+  {
+   "id": "grammar",
+   "label": "语法",
+   "goal": "B2",
+   "state": "ok",
+   "range": [
+    "B1",
+    "B1"
+   ],
+   "basis": "old",
+   "n": null,
+   "unit": "item",
+   "assessed": 1789876800,
+   "age": 86,
+   "due": true,
+   "tests": 1,
+   "practice": null,
+   "goal_status": "not_yet",
+   "change": null,
+   "prev_range": null,
+   "by_band": null,
+   "size": null,
+   "why": null
+  },
+  {
+   "id": "speaking",
+   "label": "口语",
+   "goal": "B1",
+   "state": "expired",
+   "range": null,
+   "basis": "ai",
+   "n": 1,
+   "unit": "time",
+   "assessed": 1785643200,
+   "age": 135,
+   "due": false,
+   "tests": 1,
+   "practice": null,
+   "goal_status": null,
+   "change": null,
+   "prev_range": null,
+   "by_band": null,
+   "size": null,
+   "why": null
+  },
+  {
+   "id": "writing",
+   "label": "写作",
+   "goal": "B1",
+   "state": "untested",
+   "range": null,
+   "basis": null,
+   "n": null,
+   "unit": "time",
+   "assessed": null,
+   "age": null,
+   "due": false,
+   "tests": 1,
+   "practice": null,
+   "goal_status": null,
+   "change": null,
+   "prev_range": null,
+   "by_band": null,
+   "size": null,
+   "why": null
+  }
+ ],
+ "focus": {
+  "dim": "vocab",
+  "why": "wide"
+ },
+ "had_scores": false,
+ "summary": {
+  "total": 44,
+  "by": {
+   "untouched": 26,
+   "met": 9,
+   "tried": 7,
+   "independent": 1,
+   "later_day": 1,
+   "other_form": 0,
+   "new_scene": 0
+  },
+  "mastered": 1,
+  "watch": 1,
+  "recheck": 0,
+  "stale": 0,
+  "old_mastered": null
+ },
+ "next": [
+  {
+   "kind": "test",
+   "dim": "vocab",
+   "count": null,
+   "href": "#/vocab/test"
+  },
+  {
+   "kind": "firm",
+   "dim": null,
+   "count": 1,
+   "href": "#/mix"
+  },
+  {
+   "kind": "practice",
+   "dim": "listening",
+   "count": null,
+   "href": "#/library"
+  }
+ ]
+}

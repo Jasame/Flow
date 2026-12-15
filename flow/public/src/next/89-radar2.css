@@ -1,0 +1,220 @@
+/* ---------- 能力, 第二版 (48-radar2.js; B9, 2026-12-15) ----------
+   White blocks on the page's paper, no lines between rows; green is the learner's own evidence (a range, a learned
+   point), ink is the goal, grey is everything not there yet (never red: nothing on this page is a mistake).
+   One piece of HTML for every screen. A phone: one column, in the order below. A tablet's two layouts are at the end
+   of this file, under the shell's two conditions (the same as 99-zz-tablet-b5.css, where the page before has its own). */
+.ab2-page,.ab2-sheet{--ab2-s1:#cfe6d8;--ab2-s2:#9fd0b3;--ab2-s3:#62b986;--ab2-s4:#1f9d55;--ab2-s5:#12733c;--ab2-s6:#0b4f29}
+@media (prefers-color-scheme:dark){.ab2-page,.ab2-sheet{--ab2-s1:#1f3a2b;--ab2-s2:#285840;--ab2-s3:#2f7f55;--ab2-s4:#3ccf7c;--ab2-s5:#7fe3ab;--ab2-s6:#c0f5d7}}
+.ab2-l,.ab2-r{display:contents}
+.ab2-title{order:1;min-width:0}
+.ab2-chg{order:2}
+.ab2-radar{order:3}
+.ab2-next{order:4}
+.ab2-six{order:5}
+.ab2-pts{order:6}
+.ab2-path{order:7;min-width:0}
+.ab2-path:empty{display:none}
+.ab2-fold{order:8}
+.ab2-about{order:9;margin:0 4px}
+.ab2-lead{margin:6px 0 0;font-size:var(--t-body);color:var(--ink2);line-height:1.55}
+.ab2-page .ab2-card{min-width:0;border:0;border-radius:20px}
+.ab2-k{margin:0;font-size:var(--t-note);font-weight:600;color:var(--muted);letter-spacing:.04em}
+.ab2-nw{white-space:nowrap}
+.ab2-lk{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:0;border:0;background:none;white-space:nowrap;font-size:var(--t-sub);font-weight:600;color:var(--green-ink);text-decoration:none;cursor:pointer}
+.ab2-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px}
+.ab2-hd .ab2-lk{margin:-8px 0}
+
+/* a learner from before the switch: why the count fell */
+.ab2-page .ab2-chg{display:grid;gap:8px;padding:16px;background:var(--green-soft)}
+.ab2-chg b{font-size:var(--t-body);line-height:1.45}
+.ab2-chg p{margin:0;font-size:var(--t-sub);color:var(--ink2);line-height:1.5}
+.ab2-chg .ab2-lk{justify-self:start;margin-bottom:-8px}
+
+/* the radar */
+.ab2-page .ab2-radar{padding:6px 0 12px}
+.ab2-rdr{position:relative;width:100%;max-width:420px;margin:0 auto}
+.ab2-rdr svg{display:block;width:100%;height:auto;overflow:visible}
+.ab2-z0{fill:var(--sunk)}
+.ab2-z1,.ab2-hub{fill:var(--paper)}
+.ab2-rb{fill:var(--green);fill-opacity:.2}
+.ab2-rl{stroke:var(--green);stroke-width:9;stroke-linecap:round}
+.ab2-gp{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round}
+.ab2-gd{fill:var(--ink)}
+/* in the drawing's own units (320 across): it grows and shrinks with the web */
+.ab2-zl{paint-order:stroke;stroke:var(--paper);stroke-width:3.2px;stroke-linejoin:round;font-weight:600;font-size:10px;fill:var(--muted);text-anchor:middle;dominant-baseline:central}
+@media (prefers-color-scheme:dark){.ab2-z0{fill:var(--line)}.ab2-z1{fill:var(--sunk)}}
+.ab2-ax{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;align-content:center;gap:1px;min-width:56px;min-height:44px;border:0;background:none;padding:0;font-size:var(--t-body);font-weight:600;line-height:1.3;color:var(--ink);border-radius:10px;white-space:nowrap;cursor:pointer}
+.ab2-ax small{font-size:var(--t-sub);font-weight:400;color:var(--muted)}
+.ab2-ax small.ab2-do{color:var(--green-ink);font-weight:600}
+.ab2-k0{left:50%;top:10.94%}
+.ab2-k1{left:84.1%;top:30.47%}
+.ab2-k2{left:84.1%;top:69.53%}
+.ab2-k3{left:50%;top:89.06%}
+.ab2-k4{left:15.9%;top:69.53%}
+.ab2-k5{left:15.9%;top:30.47%}
+.ab2-key{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:2px 14px 0;font-size:var(--t-note);color:var(--muted)}
+.ab2-key span{display:inline-flex;align-items:center;gap:6px}
+.ab2-key i{display:inline-block}
+.ab2-k-rg{width:22px;height:9px;border-radius:5px;background:var(--green)}
+.ab2-k-gl{width:20px;height:2px;border-radius:1px;background:var(--ink)}
+.ab2-k-tk{width:2.4px;height:14px;border-radius:2px;background:var(--ink)}
+
+/* 下一步: the page's one solid button */
+.ab2-page .ab2-next{display:grid;gap:12px;padding:16px}
+.ab2-next-t{display:grid;gap:3px}
+.ab2-next-t b{font-size:calc(19px*var(--tz));line-height:1.35}
+.ab2-next-t span{font-size:var(--t-sub);color:var(--muted);line-height:1.5}
+.ab2-page .ab2-go{min-height:56px;padding:8px 16px;border-radius:16px;font-size:calc(17px*var(--tz));text-align:center}
+.ab2-more{display:grid}
+.ab2-more-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;align-content:center;min-height:56px;padding:6px 0;color:var(--ink);text-decoration:none}
+.ab2-more-r b{font-size:var(--t-body);font-weight:600}
+.ab2-more-r span{grid-column:1;font-size:var(--t-note);color:var(--muted)}
+.ab2-more-r i{grid-column:2;grid-row:1 / span 2;font-style:normal;color:var(--muted)}
+.ab2-tip{margin:0;font-size:var(--t-sub);color:var(--muted);line-height:1.55}
+
+/* 六项和依据: narrow, the name and what is said on one line, the ruler under it, then what it rests on */
+.ab2-page .ab2-six{padding:14px 16px 10px}
+.ab2-scale,.ab2-tk{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.ab2-scale-r{margin-top:6px}
+.ab2-scale span{font-size:var(--t-tag);color:var(--muted);text-align:center}
+.ab2-row{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"n m" "t t" "s s";gap:6px 10px;width:100%;padding:12px 0;border:0;border-radius:12px;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.ab2-n{grid-area:n;font-size:var(--t-body);font-weight:600}
+/* the › keeps its place at the right of the first line when the words take two (English on a narrow screen) */
+.ab2-m{grid-area:m;position:relative;padding-right:14px;text-align:right;font-size:var(--t-body)}
+.ab2-m b{font-weight:600}
+.ab2-m::after{content:"›";position:absolute;right:0;top:0;color:var(--muted);font-weight:400}
+.ab2-m.ab2-none{color:var(--green-ink);font-weight:600}
+.ab2-s{grid-area:s;display:grid;gap:1px;font-size:var(--t-note);color:var(--muted);line-height:1.5}
+.ab2-s .ab2-em{color:var(--ink2);font-weight:600}
+.ab2-rgo{display:none;grid-area:go;font-size:var(--t-sub);font-weight:600;color:var(--green-ink);white-space:nowrap}
+.ab2-tk{grid-area:t;position:relative;height:20px;align-items:stretch}
+.ab2-tk>i{background:var(--sunk);border-radius:6px}
+.ab2-rg{position:absolute;top:5px;height:10px;border-radius:5px;background:var(--green)}
+.ab2-lo0{left:5px}
+.ab2-lo1{left:calc(20% + 5px)}
+.ab2-lo2{left:calc(40% + 5px)}
+.ab2-lo3{left:calc(60% + 5px)}
+.ab2-lo4{left:calc(80% + 5px)}
+.ab2-hi0{right:calc(80% + 5px)}
+.ab2-hi1{right:calc(60% + 5px)}
+.ab2-hi2{right:calc(40% + 5px)}
+.ab2-hi3{right:calc(20% + 5px)}
+.ab2-hi4{right:5px}
+.ab2-gl{position:absolute;top:-3px;bottom:-3px;width:2.4px;margin-left:-1.2px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1.6px var(--paper)}
+.ab2-g0{left:10%}
+.ab2-g1{left:30%}
+.ab2-g2{left:50%}
+.ab2-g3{left:70%}
+.ab2-g4{left:90%}
+.ab2-six-key{justify-content:flex-start;margin:4px 0 6px}
+
+/* 语法知识点 */
+.ab2-page .ab2-pts{display:grid;gap:12px;align-content:start;padding:14px 16px 16px}
+.ab2-pts-n{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ab2-pts-n b{font-size:calc(28px*var(--tz));font-weight:700;line-height:1.2}
+.ab2-pts-n span{font-size:var(--t-sub);color:var(--muted)}
+.ab2-bar{display:flex;gap:2px;height:14px}
+.ab2-bar i{display:block;flex:0 1 0;min-width:5px;border-radius:4px}
+.ab2-pm,.ab2-dot.ab2-pm{background:var(--ab2-s4)}
+.ab2-po,.ab2-dot.ab2-po{background:var(--ab2-s2)}
+.ab2-pu,.ab2-dot.ab2-pu{background:var(--sunk);box-shadow:inset 0 0 0 1.5px var(--line2)}
+.ab2-pts-k{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:-4px;font-size:var(--t-note);color:var(--ink2)}
+.ab2-dot{display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--sunk)}
+.ab2-pts-k .ab2-dot{width:10px;height:10px;border-radius:3px;margin-right:6px}
+.ab2-dot.ab2-w{background:none;box-shadow:inset 0 0 0 2.5px var(--ink2);border-radius:50%}
+.ab2-dot.ab2-s0{box-shadow:inset 0 0 0 1.5px var(--line2)}
+.ab2-dot.ab2-s1{background:var(--ab2-s1)}
+.ab2-dot.ab2-s2{background:var(--ab2-s2)}
+.ab2-dot.ab2-s3{background:var(--ab2-s3)}
+.ab2-dot.ab2-s4{background:var(--ab2-s4)}
+.ab2-dot.ab2-s5{background:var(--ab2-s5)}
+.ab2-dot.ab2-s6{background:var(--ab2-s6)}
+.ab2-pts-w{display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;align-items:start;padding:10px 12px;border-radius:12px;background:var(--sunk)}
+.ab2-pts-w .ab2-dot{margin-top:5px}
+.ab2-pts-w b{font-size:var(--t-body);font-weight:600}
+.ab2-d{display:block;font-size:var(--t-note);color:var(--ink2);line-height:1.45}
+.ab2-pts-foot{display:flex;flex-wrap:wrap;gap:0 20px;margin:-4px 0 -8px}
+
+/* the sheets */
+.ab2-sh-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ab2-sh-h .h2{margin:0;font-size:calc(21px*var(--tz));line-height:1.35}
+.ab2-x{flex:none;width:44px;height:44px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:var(--sunk);color:var(--ink);font-size:calc(18px*var(--tz));cursor:pointer}
+.ab2-sh-p{margin:0}
+.ab2-big{margin:0;font-size:calc(19px*var(--tz));font-weight:600}
+.ab2-big b{color:var(--green-ink)}
+.ab2-fact{display:grid;gap:10px}
+.ab2-fact>div{display:grid;gap:2px}
+.ab2-fact p{margin:0;font-size:var(--t-sub);color:var(--ink2);line-height:1.55}
+.ab2-bb{display:grid;gap:6px;margin:4px 0}
+.ab2-bb>div{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:var(--t-sub)}
+.ab2-bt{display:block;height:10px;border-radius:5px;background:var(--sunk);overflow:hidden}
+.ab2-bt i{display:block;width:0;height:100%;border-radius:5px;background:var(--green)}
+.ab2-btns{display:grid;gap:10px}
+.ab2-sheet .ab2-btns .btn{min-height:56px;padding:8px 16px;border-radius:16px;font-size:calc(17px*var(--tz));text-align:center}
+.ab2-ld-r{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:2px 12px;align-items:start;padding:9px 0}
+.ab2-ld-r .ab2-dot{margin-top:6px}
+.ab2-ld-r b{font-size:var(--t-body);font-weight:600}
+.ab2-ld-r em{font-style:normal;font-size:var(--t-body);font-weight:600;font-variant-numeric:tabular-nums}
+.ab2-ld-r span{grid-column:2 / span 2;font-size:var(--t-sub);color:var(--ink2);line-height:1.5}
+.ab2-ld-m{margin:6px 0 2px;padding:10px 12px;border-radius:12px;background:var(--green-soft);font-size:var(--t-sub);font-weight:600;color:var(--green-ink)}
+.ab2-ld-m span{display:block;margin-top:2px;font-weight:400;color:var(--ink2)}
+.ab2-pl-r{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:2px 12px;align-items:start;min-height:56px;padding:10px 0;color:var(--ink);text-decoration:none}
+.ab2-pl-r .ab2-dot{margin-top:6px}
+.ab2-pl-r b{font-size:var(--t-body);font-weight:600}
+.ab2-st{font-size:var(--t-sub);color:var(--ink2)}
+.ab2-st u{margin-left:6px;padding:2px 7px;border-radius:6px;background:var(--sunk);color:var(--ink);font-size:var(--t-tag);font-weight:600;text-decoration:none;white-space:nowrap}
+.ab2-nt{grid-column:2 / span 2;font-size:var(--t-note);color:var(--muted);line-height:1.5}
+.ab2-pl-go{font-size:var(--t-sub);font-weight:600;color:var(--green-ink);white-space:nowrap}
+/* the link under the list is a sentence: on a narrow screen it takes two lines */
+.ab2-sheet>.ab2-lk{white-space:normal;text-align:left}
+
+/* ---------- a tablet ----------
+   The shell's two conditions (02-shell.js RAIL and TOP_TABS; 99-zz-tablet-b5.css writes the page before under the same
+   two). Both: a row of 六项 is name | ruler | what is said and what it rests on | 去测, and everything tapped is 56
+   high. The rules live here, not in 99-zz-tablet-b5.css, so that sheet stays the page before's alone. */
+@media (min-width:960px) and (pointer:coarse),(min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  .ab2-page{gap:16px}
+  .ab2-page .h1{margin:4px 0 0;font-size:calc(30px*var(--tz));line-height:1.25}
+  .ab2-row,.ab2-scale-r{display:grid;grid-template-columns:76px minmax(0,1fr) minmax(0,1.25fr) 70px;gap:2px 14px;align-items:center}
+  html[lang=en] .ab2-row,html[lang=en] .ab2-scale-r{grid-template-columns:96px minmax(0,1fr) minmax(0,1.25fr) 70px}
+  .ab2-row{grid-template-areas:"n t m go" "n t s go";align-content:center;min-height:72px;padding:10px 0}
+  .ab2-scale-r .ab2-scale{grid-column:2}
+  .ab2-m{align-self:end;padding-right:0;text-align:left}
+  .ab2-m::after{content:none}
+  .ab2-s{align-self:start}
+  .ab2-rgo{display:block;text-align:right}
+  .ab2-ax,.ab2-lk{min-height:56px}
+  .ab2-hd{min-height:40px}
+  .ab2-hd .ab2-lk{margin:-14px 0}
+  .ab2-chg .ab2-lk{margin:-8px 0 -14px}
+  .ab2-pts-foot{margin:-8px 0 -14px}
+  .ab2-x{width:56px;height:56px;margin:-12px -10px 0 0}
+  .ab2-sheet .ab2-lk{min-height:56px}
+}
+/* upright (the tabs in the top bar): 下一步 across the page, its words on the left and the button on the right;
+   the radar and 语法知识点 side by side; 六项 across the page */
+@media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  .ab2-page{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:16px}
+  .ab2-title,.ab2-chg,.ab2-next,.ab2-six,.ab2-path,.ab2-fold,.ab2-about,.ab2-nopts .ab2-radar{grid-column:1/-1}
+  .ab2-next{order:3}
+  .ab2-radar{order:4;display:grid;align-content:center}
+  .ab2-pts{order:5}
+  .ab2-six{order:6}
+  .ab2-rdr{max-width:440px}
+  .ab2-page .ab2-next{grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:12px 20px;align-items:center}
+  .ab2-next .ab2-k,.ab2-next .ab2-tip,.ab2-next .ab2-more{grid-column:1/-1}
+  .ab2-next.ab2-n3 .ab2-more{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px}
+  .ab2-next.ab2-n0 .ab2-more{grid-column:2}
+}
+/* sideways (the tabs down the left): the title, the radar and 语法知识点 on the left, 下一步 and 六项 on the right.
+   六项 is the taller column, so 按平时练习估计 goes under the left one, where the page would be empty; the route's four
+   stages are a row (98-path.css) and take the whole width under both. */
+@media (min-width:960px) and (pointer:coarse){
+  .ab2-page{grid-template-columns:minmax(0,400px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:22px;align-items:start}
+  .ab2-l,.ab2-r{display:grid;gap:16px;min-width:0;align-content:start}
+  .ab2-l{grid-column:1;grid-row:1}
+  .ab2-fold{grid-column:1;grid-row:2}
+  .ab2-r{grid-column:2;grid-row:1 / span 2}
+  .ab2-path{grid-column:1/-1;grid-row:3}
+  .ab2-rdr{max-width:380px}
+}

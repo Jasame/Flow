@@ -9687,6 +9687,208 @@ TODAY_COLS_JS = r"""() => { const q = s => document.querySelector(s), R = e => e
            goBottom: go ? Math.round(R(go).bottom) : null, H: innerHeight }; }"""
 
 
+# 能力, 第二版 (48-radar2.js, 89-radar2.css; B9 2026-12-15). The server has no ?v=2 answer yet (B1's side), so the five
+# answers in tools/ui-fixtures/ability-v2 stand in for it: nobody tested, little evidence, enough, a learner from before
+# the switch (the count of learned points fell), every goal reached, and little evidence with the word test not counted
+# (too many made-up words said to be known: wide, why 'fake'). points.json is the grammar map's answer with each
+# point's status object, for 逐个看; path.json is a route as GET /api/next/path sends it (英语专业 · 大二), so the page is
+# seen with 路线和里程碑 under it.
+ABILITY2 = Path(__file__).with_name('ui-fixtures') / 'ability-v2'
+ABILITY2_SIZES = {'phone': (390, 844), 'narrow': (320, 700), 'ipad-upright': (820, 1180), 'ipad-sideways': (1180, 820)}
+ABILITY2_JS = r"""() => {
+  const R = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]; };
+  const vis = e => !!e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const page = document.querySelector('#view .ab2-page');
+  if (!page) return { page: false, old: !!document.querySelector('#view .radar-page'), h1: (document.querySelector('#view h1') || {}).textContent || '' };
+  const least = innerWidth >= 600 ? 56 : 44;
+  const name = e => (String(e.className).split(' ').filter(c => c.indexOf('ab2-') === 0)[0] || e.tagName) + ' ' + e.textContent.trim().slice(0, 16);
+  const mine = [...page.querySelectorAll('a,button')].filter(e => vis(e) && !e.closest('#pathSlot,#abFold'));
+  const small = mine.map(e => { const b = e.getBoundingClientRect(); return [name(e), Math.round(b.width), Math.round(b.height)]; }).filter(x => x[1] < 44 || x[2] < least);
+  const ax = [...page.querySelectorAll('.ab2-ax')], card = R(page.querySelector('.ab2-radar')), boxes = ax.map(R), overlap = [], out = [];
+  boxes.forEach((a, i) => { if (a[0] < card[0] || a[2] > card[2] || a[1] < card[1] || a[3] > card[3]) out.push([ax[i].dataset.dim, a, card]);
+    boxes.forEach((b, j) => { if (j > i && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) overlap.push([ax[i].dataset.dim, ax[j].dataset.dim]); }); });
+  // nothing in a card reaches past the card (a long English line, a row's last column)
+  const past = [];
+  page.querySelectorAll('.ab2-card').forEach(c => { const cb = c.getBoundingClientRect();
+    c.querySelectorAll('b,span,p,small,a,button,h2').forEach(e => { if (!vis(e)) return; const b = e.getBoundingClientRect(); if (b.right > cb.right + 1 || b.left < cb.left - 1) past.push(name(e)); }); });
+  const probe = document.createElement('i'); probe.className = 'btn primary'; document.body.appendChild(probe);
+  const fill = getComputedStyle(probe).backgroundColor; probe.remove();
+  const solid = [...document.querySelectorAll('#view a,#view button')].filter(e => vis(e) && getComputedStyle(e).backgroundColor === fill).map(name);
+  const box = sel => { const e = page.querySelector(sel); return e && vis(e) ? R(e) : null; };
+  const bar = [...page.querySelectorAll('.ab2-bar i')].map(i => Math.round(i.getBoundingClientRect().width));
+  return { page: true, side: document.scrollingElement.scrollWidth - innerWidth, small, n: mine.length, axes: ax.length, overlap, out, past, solid,
+           title: box('.ab2-title'), chg: box('.ab2-chg'), radar: box('.ab2-radar'), next: box('.ab2-next'), six: box('.ab2-six'), pts: box('.ab2-pts'), about: box('.ab2-about'),
+           path: box('#pathSlot'), fold: box('#abFold'), stages: page.querySelectorAll('#pathSlot .path-stages li').length, miles: page.querySelectorAll('#pathSlot .path-row').length,
+           h1: page.querySelector('h1').textContent, text: page.innerText, lead: page.querySelector('.ab2-lead').textContent, go: (page.querySelector('.ab2-go') || {}).textContent || '',
+           rows: page.querySelectorAll('.ab2-row').length, ranges: page.querySelectorAll('.ab2-tk .ab2-rg').length, bar, wide: document.body.classList.contains('wide-radar'),
+           inline: page.querySelectorAll('[style]:not(.ab2-bar i):not(#pathSlot *):not(#abFold *)').length, han: /[一-鿿]/.test([...page.querySelectorAll('.ab2-card')].map(c => c.textContent).join('')) }; }"""
+ABILITY2_SHEET_JS = r"""() => {
+  const sh = document.getElementById('sheet'), c = document.getElementById('sheetCard'), s = c && c.querySelector('.ab2-sheet');
+  if (!sh || sh.hidden || !s) return { open: false };
+  const least = innerWidth >= 600 ? 56 : 44, cb = c.getBoundingClientRect();
+  const small = [...s.querySelectorAll('a,button')].map(e => { const b = e.getBoundingClientRect(); return [e.textContent.trim().slice(0, 16), Math.round(b.width), Math.round(b.height)]; }).filter(x => x[1] < 44 || x[2] < least);
+  return { open: true, which: s.dataset.ab2Sheet, title: s.querySelector('#sheetTitle').textContent, small, on: cb.left >= 0 && cb.right <= innerWidth + 1 && c.scrollWidth <= c.clientWidth + 1,
+           side: document.scrollingElement.scrollWidth - innerWidth, bars: [...s.querySelectorAll('.ab2-bt i')].map(i => Math.round(i.getBoundingClientRect().width)),
+           facts: s.querySelectorAll('.ab2-fact>div').length, ladder: [...s.querySelectorAll('.ab2-ld-r em')].map(e => Number(e.textContent)), mark: !!s.querySelector('.ab2-ld-m'),
+           points: [...s.querySelectorAll('.ab2-pl-r')].map(a => [a.getAttribute('href'), !!a.querySelector('u'), !!a.querySelector('.ab2-nt')]),
+           solid: s.querySelectorAll('.btn.primary').length, han: /[一-鿿]/.test(s.textContent.replace(/[「」]/g, '')) }; }"""
+
+
+def ability2_walk(browser, dev='devices'):
+    """能力第二版 with the five stand-in answers, on a phone (390 × 844), a narrow split screen (320), an iPad upright (820 ×
+    1180) and sideways (1180 × 820), in Chinese and in English: nothing wider than the screen, everything tapped 44 high
+    (56 on the iPad), the radar's six names apart and inside their card, one solid button, the three sheets open and
+    close, the note for a learner from before the switch goes with 知道了 and stays gone, and an answer in the old shape
+    is the page as it was. What the page before had under its first screen is still there: 路线和里程碑 (in Chinese, with a
+    stand-in route) and 按平时练习估计, which loads when it is opened."""
+    sets = {k: json.loads((ABILITY2 / f'{k}.json').read_text(encoding='utf-8')) for k in ('none', 'few', 'enough', 'old', 'top', 'fake')}
+    # 词汇 from two tests taken together (G1 12-15: as 听力 is, counted in words)
+    sets['twice'] = json.loads(json.dumps(sets['enough']))
+    next(d for d in sets['twice']['dims'] if d['id'] == 'vocab').update(tests=2, n=96)
+    points = json.loads((ABILITY2 / 'points.json').read_text(encoding='utf-8'))
+    way = json.loads((ABILITY2 / 'path.json').read_text(encoding='utf-8'))
+    for size, (w, h) in ABILITY2_SIZES.items():
+        for lang in ('zh', 'en'):
+            tag = f'能力第二版 {size} {w}×{h} {lang}'
+            me = CFG['learners']['english' if lang == 'en' else 'phone']
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, device_scale_factor=1, locale='zh-CN', service_workers='block',
+                                      bypass_csp=True, reduced_motion='reduce')
+            ctx.add_cookies([{'name': 'flow_session', 'value': me['token'], 'url': BASE}, PHASE1_COOKIE])
+            if lang == 'en':
+                ctx.request.post(BASE + '/api/next/lang', data={'lang': 'en'}, headers={'X-CSRF-Token': me['csrf']})
+                ctx.add_init_script(EN_ONCE)
+            pg = ctx.new_page(); errs = []; asked = []; now = {'set': 'enough'}
+            pg.on('pageerror', lambda e: errs.append(str(e)))
+
+            def radar(route):
+                asked.append(route.request.url.split('/api/next/')[1])
+                if now['set'] == 'as-before' or 'v=2' not in route.request.url:
+                    return route.continue_()
+                route.fulfill(json=sets[now['set']])
+            pg.route(lambda url: url.split('?')[0].endswith('/api/next/radar'), radar)
+            pg.route(lambda url: url.split('?')[0].endswith('/api/next/graph') and 'v=2' in url, lambda route: route.fulfill(json=points))
+            if lang == 'zh':  # the stand-in route is in Chinese; the English learner has none, and the page is seen without
+                pg.route(lambda url: url.split('?')[0].endswith('/api/next/path'), lambda route: route.fulfill(json=way) if route.request.method == 'GET' else route.continue_())
+            pg.goto(BASE + '/#/radar', wait_until='load'); settle(pg)
+
+            def load(name):
+                now['set'] = name
+                pg.goto(BASE + '/#/radar', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+                pg.wait_for_timeout(250)
+                return pg.evaluate(ABILITY2_JS)
+
+            def shut(what):
+                pg.click('#sheetCard .ab2-x'); pg.wait_for_selector('#sheet', state='hidden', timeout=4000)
+                return what
+
+            def sheet(click, which):
+                pg.click(click); pg.wait_for_selector(f'#sheetCard [data-ab2-sheet="{which}"]', timeout=6000); pg.wait_for_timeout(350)
+                return pg.evaluate(ABILITY2_SHEET_JS)
+            bad = {k: [] for k in ('page', 'side', 'small', 'names', 'past', 'solid', 'layout', 'words', 'kept')}
+            for name, o in sets.items():
+                m = load(name)
+                if not m['page']:  # no page: nothing below is looked at, and none of it passes
+                    for k in bad: bad[k].append((name, 'the new page is not drawn'))
+                    continue
+                pg.screenshot(path=str(OUT / f'ability2-{size}-{lang}-{name}.png'), full_page=True)
+                known = sum(1 for d in o['dims'] if d['state'] == 'ok')
+                if not (m['rows'] == 6 and m['axes'] == 6 and m['ranges'] == known and m['wide'] and not m['inline']
+                        and m['h1'] == ('Skills' if lang == 'en' else '能力') and bool(m['pts']) and sum(1 for x in m['bar'] if x >= 5) == len(m['bar']) >= 2):
+                    bad['page'].append((name, {k: m[k] for k in ('rows', 'axes', 'ranges', 'wide', 'inline', 'h1', 'bar')}))
+                if m['side'] > 0: bad['side'].append((name, m['side']))
+                if m['small']: bad['small'].append((name, m['small'][:4]))
+                if m['overlap'] or m['out']: bad['names'].append((name, m['overlap'], m['out'][:2]))
+                if m['past']: bad['past'].append((name, m['past'][:4]))
+                if len(m['solid']) != (1 if o['next'] else 0) or (o['next'] and not m['go']): bad['solid'].append((name, m['solid'], m['go']))
+                if lang == 'en' and m['han']: bad['words'].append((name, 'Chinese left on the English page'))
+                t, r, n, x, pt = m['title'], m['radar'], m['next'], m['six'], m['pts']
+                if w < 600:    # one column: the title, the radar, 下一步, 六项, 语法知识点
+                    fine = t[1] < r[1] < n[1] < x[1] < pt[1] and r[3] <= n[1] and n[3] <= x[1] and x[3] <= pt[1] and abs(r[0] - x[0]) <= 1 and abs(r[2] - x[2]) <= 1
+                elif w < 960:  # 下一步 across the page, then the radar and 语法知识点 side by side, then 六项 across the page
+                    fine = (t[3] <= n[1] and n[3] <= r[1] and abs(r[1] - pt[1]) <= 1 and r[2] <= pt[0] and abs(r[3] - pt[3]) <= 1 and max(r[3], pt[3]) <= x[1]
+                            and abs(n[0] - r[0]) <= 1 and abs(n[2] - pt[2]) <= 1 and abs(x[0] - r[0]) <= 1 and abs(x[2] - pt[2]) <= 1)
+                else:          # on the left the title, the radar and 语法知识点; on the right 下一步 and 六项
+                    top = m['chg'] or n
+                    fine = (t[3] <= r[1] and r[3] <= pt[1] and max(t[2], r[2], pt[2]) <= n[0] and abs(n[0] - x[0]) <= 1 and n[3] <= x[1] and abs(top[1] - t[1]) <= 12
+                            and abs(r[0] - pt[0]) <= 1)
+                if not fine: bad['layout'].append((name, {'title': t, 'radar': r, 'next': n, 'six': x, 'pts': pt}))
+                # what the page before had under its first screen: the route (when the learner has one) and 按平时练习估计
+                f, pa = m['fold'], m['path']
+                kept = bool(f) and (lang == 'en' or (bool(pa) and m['stages'] == len(way['stages']) and m['miles'] == len(way['milestones'])))
+                if kept and w >= 960:  # sideways 按平时练习估计 under the left column, the route across the page under both
+                    kept = abs(f[0] - r[0]) <= 1 and abs(f[2] - r[2]) <= 1 and f[1] >= pt[3] and (not pa or (pa[1] >= max(f[3], x[3]) and abs(pa[0] - r[0]) <= 1 and abs(pa[2] - x[2]) <= 1))
+                elif kept:             # under 六项 and 语法知识点, as wide as the page
+                    kept = f[1] >= max(x[3], pt[3]) and abs(f[0] - x[0]) <= 1 and abs(f[2] - x[2]) <= 1 and (not pa or (pa[1] >= max(x[3], pt[3]) and pa[3] <= f[1]))
+                if not kept: bad['kept'].append((name, {'fold': f, 'path': pa, 'stages': m['stages'], 'miles': m['miles']}))
+                if name == 'none' and not (('词汇' in m['go'] or 'vocabulary' in m['go']) and '3' in m['go']): bad['words'].append((name, m['go']))
+                if name == 'top' and not pg.query_selector('#view .ab2-next.ab2-n0 a[href="#/radar/goals"]'): bad['words'].append((name, 'no 调整目标 in the empty 下一步'))
+                if bool(m['chg']) != (name == 'old'): bad['words'].append((name, 'the note for a learner from before', m['chg']))
+                if name == 'twice' and ('From 2 tests combined, 96 words' if lang == 'en' else '依据 2 次测评合起来，96 词') not in m['text']: bad['words'].append((name, 'two word tests taken together'))
+                if name == 'fake':  # the word test not counted: said so on its row and in 下一步, and never 题太少
+                    pg.click('#view .ab2-row[data-dim="vocab"]'); pg.wait_for_selector('#sheetCard [data-ab2-sheet="vocab"]', timeout=6000)
+                    both = m['text'] + '\n' + pg.evaluate("document.querySelector('#sheetCard .ab2-sheet').innerText"); shut(None)
+                    want = ('Too many made-up words. Not counted', "Test again, and pick “don't know” when you are not sure") if lang == 'en' else ('选了不少假词，这次不算', '再测一次，没把握的请选不认识')
+                    never = ('too few to set a level', 'With so few questions') if lang == 'en' else ('说哪一档都不准', '题太少')
+                    if not all(x in both for x in want) or any(x in both for x in never): bad['words'].append((name, [x in both for x in want + never]))
+            check(dev, f'{tag}: the new page with each of the seven answers (six rows, six names, a range for each skill with an estimate, no style attribute in the page)', not bad['page'], bad['page'][:2])
+            check(dev, f'{tag}: nothing wider than the screen', not bad['side'], bad['side'])
+            check(dev, f'{tag}: everything tapped is 44 wide and {56 if w >= 600 else 44} high or more', not bad['small'], bad['small'][:3])
+            check(dev, f'{tag}: the radar\'s six names apart from each other and inside the card', not bad['names'], bad['names'][:2])
+            check(dev, f'{tag}: no text past the edge of its card', not bad['past'], bad['past'][:3])
+            check(dev, f'{tag}: one solid button (下一步), none when there is nothing to catch up on', not bad['solid'], bad['solid'][:3])
+            check(dev, f'{tag}: the blocks where this screen has them', not bad['layout'], bad['layout'][:1])
+            check(dev, f'{tag}: the words that go with each answer', not bad['words'], bad['words'][:3])
+            check(dev, f'{tag}: 按平时练习估计{" and 路线和里程碑" if lang == "zh" else ""} still under it', not bad['kept'], bad['kept'][:2])
+            check(dev, f'{tag}: the page asks for the second version (?v=2)', any(a.startswith('radar?v=2') for a in asked), asked[:3])
+            # the three sheets, with enough evidence: a skill (from its row, from its name on the radar), the statuses, the points
+            m = load('enough')
+            if m['page']:
+                a = sheet('#view .ab2-row[data-dim="listening"]', 'listening')
+                check(dev, f'{tag}: a row opens what the range rests on (the evidence with a bar for each level, why a range, against the goal), on the screen',
+                      a['open'] and a['facts'] >= 3 and len(a['bars']) == 3 and min(a['bars']) > 0 and a['on'] and a['side'] <= 0 and not a['small'] and a['solid'] == 1
+                      and not (lang == 'en' and a['han']), a)
+                shut(None)
+                a = sheet('#view .ab2-ax[data-dim="reading"]', 'reading')
+                check(dev, f'{tag}: a name on the radar opens the same sheet, with 和上次比 for a skill that rose', a['open'] and a['facts'] == 4 and a['on'], a)
+                shut(None)
+                a = sheet('#view [data-ab2="ladder"]', 'ladder')
+                by = list(sets['enough']['summary']['by'].values())
+                check(dev, f'{tag}: 这些说法是什么意思 lists the seven statuses with this learner\'s counts, where 已掌握 starts, and the marks',
+                      a['open'] and a['ladder'][:7] == by and len(a['ladder']) == 9 and a['mark'] and a['on'] and not a['small'] and not (lang == 'en' and a['han']), a)
+                shut(None)
+                a = sheet('#view [data-ab2="points"]', 'points')
+                check(dev, f'{tag}: 逐个看 lists the points met (10 of the 11), the one that needs work first, each a link to its page',
+                      a['open'] and len(a['points']) == 10 and a['points'][0][1] and a['points'][0][0] == '#/graph/relative-clauses' and all(x[0].startswith('#/graph/') for x in a['points'])
+                      and a['on'] and not a['small'], a)
+                shut(None)
+                check(dev, f'{tag}: each sheet closes with its ✕', pg.evaluate("document.getElementById('sheet').hidden"))
+                pg.click('#abFold summary')
+                try:
+                    pg.wait_for_selector('#abSlot .ab', timeout=8000); pg.wait_for_timeout(400)
+                except Exception:
+                    pass
+                o2 = pg.evaluate("({ rows: document.querySelectorAll('#abSlot .ab').length, side: document.scrollingElement.scrollWidth - innerWidth })")
+                check(dev, f'{tag}: 按平时练习估计 opens and loads its rows, nothing wider than the screen', o2['rows'] >= 1 and o2['side'] <= 0, o2)
+            else:
+                check(dev, f'{tag}: the three sheets', False, m)
+            # a learner from before the switch: the note says why the count fell; 知道了 puts it away, for good
+            m = load('old')
+            said = pg.evaluate("(document.querySelector('#view .ab2-chg') || {}).textContent || ''")
+            if m['page'] and m['chg']:
+                pg.click('#view .ab2-chg [data-ab2="seen"]'); pg.wait_for_timeout(200)
+                gone = pg.query_selector('#view .ab2-chg') is None
+                m2 = load('old')
+                check(dev, f'{tag}: the note for a learner from before the switch (14 became 3, 11 to confirm) goes with 知道了 and stays gone',
+                      '14' in said and '3' in said and '11' in said and gone and m2['page'] and not m2['chg'] and m2['side'] <= 0, (said[:80], gone, m2.get('chg')))
+            else:
+                check(dev, f'{tag}: the note for a learner from before the switch', False, m)
+            # the server answers in the old shape (as it does today): the page as it was
+            m = load('as-before')
+            check(dev, f'{tag}: an answer in the old shape is the page as it was', not m['page'] and m['old'] and m['h1'] in ('能力雷达', 'Skills radar'), m)
+            check(dev, f'{tag}: no script error', not errs, errs[:3])
+            ctx.close()
+
+
 def devices_run(pw):
     """Every size a learner uses (B8's ui-audit/devices/plan.md, the user's picks 2026-12-01 and 2026-12-09): under 600
     wide or wider than 7:4 the phone's bottom tabs; 600 to 959 wide and not wider than 7:4 (an opened fold, an iPad upright) the tabs in a row
@@ -10068,6 +10270,7 @@ def devices_run(pw):
             else:
                 check(dev, f'{name}: the first visit\'s progress line in the middle of the top row, on the screen', c['inside'] and abs(c['mid']) <= 8, c)
             pg.screenshot(path=str(OUT / f'devices-{name}-intro.png')); ctx.close()
+        ability2_walk(browser, dev)  # 能力第二版 with stand-in answers
     finally:
         browser.close()
 

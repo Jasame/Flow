@@ -1,0 +1,84 @@
+{
+ "path": "tem",
+ "title": "给英语专业同学的练习路线",
+ "stage": "tem4",
+ "stage_source": "grade",
+ "auto": "grade",
+ "stages": [
+  {
+   "key": "base",
+   "title": "打基础",
+   "sub": "语法、核心词",
+   "state": "open",
+   "ready": true
+  },
+  {
+   "key": "tem4",
+   "title": "备考专四",
+   "sub": "听写、专四常考词、语法到 B2",
+   "state": "now",
+   "ready": true
+  },
+  {
+   "key": "express",
+   "title": "练表达",
+   "sub": "翻译、写作、泛读",
+   "state": "later",
+   "ready": false
+  },
+  {
+   "key": "tem8",
+   "title": "备考专八 / 考研 / 求职",
+   "sub": "",
+   "state": "later",
+   "ready": false
+  }
+ ],
+ "shown": "tem4",
+ "shown_title": "备考专四",
+ "milestones": [
+  {
+   "key": "grammar-b1",
+   "title": "语法 B1 的点都通过",
+   "n": 0,
+   "total": 15,
+   "open": "#/graph",
+   "done": false
+  },
+  {
+   "key": "book-tem4",
+   "title": "专四常考词（语流自编）",
+   "n": 0,
+   "total": 30,
+   "open": "#/vocab",
+   "done": false
+  },
+  {
+   "key": "grammar-b2",
+   "title": "语法 B2 的点都通过",
+   "n": 0,
+   "total": 11,
+   "open": "#/graph",
+   "done": false
+  },
+  {
+   "key": "recite",
+   "title": "背过 5 篇",
+   "n": 0,
+   "total": 5,
+   "open": "#/recite",
+   "done": false
+  },
+  {
+   "key": "radar",
+   "title": "听力、语法、词汇到 B2（语流估算）",
+   "n": 0,
+   "total": 3,
+   "open": "#/radar/test",
+   "done": false
+  }
+ ],
+ "done": 0,
+ "total": 5,
+ "note": "路线和里程碑是语流按你的情况给的练习建议，不是学校的课程，也不代表考试成绩。"
+}
