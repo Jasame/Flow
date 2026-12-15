@@ -2997,3 +2997,10 @@
   - #953 参考词表的音标统一成英式，选美音时标「英」，加一条检查（单词、听和说、开局和考试、后台和班级、内容、操作指南）
 - 自检：DEPLOYED，装了 18 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49487649754
+
+### b367 · 2026-12-15 15:52
+- main `4e5a3d7`，构建 `1f55984`
+- 新合并的 PR（自 b366 起）：
+  - #958 跟读版本号：分段前后的旧号照旧认得（听和说）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49491780095
