@@ -676,9 +676,10 @@ def _old_solid(n, rows, switch):
 
 def passed_before(c, uid):
     """The points that were 做题已验证 by the old rule, from the answers before the switch (event_service.switched_at)."""
-    rows, switch = {}, __import__('event_service').switched_at(c)
-    for r in c.execute('SELECT * FROM learning_events WHERE user_id=? AND created<? ORDER BY created, id', (uid, switch or time.time() + 1)):
-        rows.setdefault(r['node'], []).append(dict(r))
+    rows, switch, meta = {}, __import__('event_service').switched_at(c), __import__('next_service').nodes_meta(c)
+    for r in c.execute("SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' AND created<? ORDER BY created, id", (uid, switch or time.time() + 1)):
+        if r['node'] in meta:
+            rows.setdefault(r['node'], []).append(dict(r))
     return {n for n, mine in rows.items() if _old_solid(n, mine, switch)}
 
 
