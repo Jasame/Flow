@@ -6702,6 +6702,13 @@ def review_side_run(pw):
         tap_part(pg, 2); z5 = pg.evaluate(ZONE_JS)
         check(dev, '一以贯之: on the back the right third is 没错 — rated good, the next card comes', [b.get('rating') for b in bodies] == ['good'] and z5['front'], [bodies, z5])
         check(dev, '复习: a rating says when it was tapped and when it was sent, by the same clock', all(0 <= b.get('sent', -1) - b['at'] < 30 for b in bodies), bodies)
+        # 撤销 of a rating already sent: the answer goes back whole, so the server can tell it is the same one (#982)
+        with pg.expect_response(lambda r: r.url.endswith('/api/next/review/undo')) as back:
+            pg.click('#undo')
+        pg.wait_for_timeout(900); taken = back.value.request.post_data_json
+        check(dev, '撤销: a rating already sent is taken back with the whole answer, and its card comes again',
+              back.value.status == 200 and 'cancel_pending' not in taken and all(taken.get(k) == bodies[-1].get(k) for k in ('id', 'operation_id', 'rating', 'at', 'mode', 'ms')) and pg.evaluate(ZONE_JS)['front'], [taken, bodies])
+        tap_card(pg, 2); pg.wait_for_timeout(500); tap_part(pg, 2); bodies.pop()  # answered again: on to the next card
         pg.wait_for_timeout(500); tap_card(pg, 0); pg.wait_for_timeout(500)
         lab, df = pg.evaluate(LAB_JS), pg.evaluate(DEF_JS)
         tap_part(pg, 0); z7 = pg.evaluate(ZONE_JS)
