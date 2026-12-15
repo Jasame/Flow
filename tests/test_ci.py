@@ -8,7 +8,7 @@
 - tools/settle_merge.py settles what is left over when main is merged into a branch: files that are built at release
   now, and additions on both sides of those lists.
 """
-import importlib.util, os, re, subprocess, sys, tempfile, unittest
+import importlib.util, os, re, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -711,6 +711,78 @@ class QuietBrowserTests(unittest.TestCase):
         w = pw.webkit.launch()
         self.assertNotIn('args', pw.webkit.calls[-1])  # WebKit has no --mute-audio: the script does it
         self.assertEqual(w.new_context().scripts, [js])
+
+
+class UiProcessesTests(unittest.TestCase):
+    """A CI share runs its groups in two processes at once (2026-12-15); a failure in either one fails the share."""
+
+    def test_every_group_of_a_share_runs_once_in_one_of_its_processes(self):
+        for share in rt.UI_SHARDS:
+            for n in (1, 2, 3):
+                parts = rt.ui_processes(share, n)
+                self.assertEqual(sorted(sum(parts, [])), sorted(share), (share, n))
+                self.assertTrue(all(parts), (share, n))
+                for part in parts:
+                    self.assertEqual(part, [g for g in share if g in part], 'each keeps the share\'s own order')
+        self.assertEqual(rt.ui_processes(['a-new-group', 'phone']), [['phone'], ['a-new-group']])
+        self.assertEqual(rt.ui_processes(['phone']), [['phone']])
+
+    def run_fake(self, groups, seconds=60):
+        """run_ui with a stand-in for ui_test.py: a group named ok/fail/crash/hang/silent behaves so."""
+        import contextlib, io, json
+        fake = Path(tempfile.mkdtemp()) / 'fake_ui_test.py'
+        fake.write_text("""import json, os, signal, sys, time
+from pathlib import Path
+out, groups = Path(sys.argv[1]), sys.argv[2:]
+out.mkdir(parents=True, exist_ok=True)
+rep = {'total': 3 * len(groups), 'failed': []}
+for g in groups:
+    if g == 'hang': time.sleep(600)
+    if g == 'crash': os.kill(os.getpid(), signal.SIGKILL)
+    if g == 'silent': sys.exit(0)
+    if g == 'fail': rep['failed'].append({'device': 'phone', 'check': 'something', 'detail': 'broke'})
+(out / 'ui-report.json').write_text(json.dumps(rep))
+print('checked', *groups)
+sys.exit(1 if rep['failed'] else 0)
+""")
+        old = rt.UI_TEST, rt.UI_PROCESS_SECONDS
+        rt.UI_TEST, rt.UI_PROCESS_SECONDS = fake, seconds
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                rc = rt.run_ui(tempfile.mkdtemp(), [[g] for g in groups], len(groups), show_all=True)
+        finally:
+            rt.UI_TEST, rt.UI_PROCESS_SECONDS = old
+        return rc, buf.getvalue()
+
+    def test_when_every_process_passes_the_share_passes(self):
+        rc, text = self.run_fake(['ok', 'ok2'])
+        self.assertEqual(rc, 0, text)
+        self.assertIn('ok   ui ok:', text); self.assertIn('ok   ui ok2:', text)
+
+    def test_a_failed_check_in_one_process_fails_the_share_and_names_its_groups(self):
+        rc, text = self.run_fake(['ok', 'fail'])
+        self.assertEqual(rc, 1, text)
+        self.assertIn('FAIL ui fail:', text); self.assertIn('FAIL [phone] something: broke', text)
+        self.assertIn('ok   ui ok:', text)  # the other one was still waited for and reported
+        self.assertIn('UI: FAILED: fail', text)
+
+    def test_a_process_that_crashed_fails_the_share(self):
+        rc, text = self.run_fake(['ok', 'crash'])
+        self.assertEqual(rc, 1, text)
+        self.assertIn('FAIL ui crash:', text); self.assertIn('(exit -9)', text)
+
+    def test_a_process_that_checked_nothing_fails_the_share(self):
+        rc, text = self.run_fake(['ok', 'silent'])
+        self.assertEqual(rc, 1, text)
+        self.assertIn('FAIL ui silent:', text)
+
+    def test_a_process_that_does_not_end_is_killed_and_fails_the_share(self):
+        t = time.time()
+        rc, text = self.run_fake(['ok', 'hang'], seconds=2)
+        self.assertEqual(rc, 1, text)
+        self.assertIn('TIMED OUT', text); self.assertIn('FAIL ui hang:', text)
+        self.assertLess(time.time() - t, 30)
 
 
 class MergeFriendlyListTests(unittest.TestCase):

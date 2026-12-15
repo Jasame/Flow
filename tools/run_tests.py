@@ -7,7 +7,7 @@
     python3 tools/run_tests.py --changed --checks     # before pushing: that, and CI's checks that need no browser (~15 s)
     python3 tools/run_tests.py --shard 1/2            # CI: one share of the website tests, balanced by measured time
     python3 tools/run_tests.py --ui [groups…]         # tools/ui_test.py, its groups in parallel (needs Playwright)
-    python3 tools/run_tests.py --ui --shard 3/6       # CI: one share of the UI groups
+    python3 tools/run_tests.py --ui --shard 3/6       # CI: one share of the UI groups, in 2 processes at once (--procs N)
     python3 tools/run_tests.py --list [--ui] [--shard K/N]   # print what would run, run nothing
     git diff --name-only … | python3 tools/run_tests.py --ui-needed   # CI: ui=true unless no path can change the UI
     git diff --name-only … | python3 tools/run_tests.py --needs       # CI: ui= and web= (web=false: only the native apps)
@@ -63,6 +63,30 @@ UI_SHARDS = [
     ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s
     ['phone', 'listen-speak'],
 ]
+# Seconds each group took alone on a laptop (2026-12-15, tools/ui_test.py with one group, 4 at a time; the groups wait
+# more than they compute: one uses 0.15-0.4 of a core), only to split a share between its processes. A group not listed
+# counts as UI_DEFAULT_SECONDS; wrong numbers make the split uneven, never a group missing (tests/test_ci.py).
+UI_GROUP_SECONDS = {
+    'about': 366, 'phone': 362, 'phone-land': 364, 'tablet': 362, 'desktop': 361, 'one-screen': 354, 'home-app': 347,
+    'devices': 271, 'review-side': 210, 'shell': 176, 'tour': 162, 'ios-audio': 141, 'a11y': 132, 'layout': 93, 'wechat': 95,
+    'backlog': 88, 'updates': 83, 'listen-speak': 82, 'privacy': 80, 'learner': 73, 'platforms': 71, 'ux': 70, 'class': 69,
+    'app-audio': 69, 'recite': 67, 'english': 65, 'wait': 63, 'start': 61, 'progress': 56, 'trial-survey': 51, 'sprint': 49,
+    'swipe': 49,
+}
+UI_DEFAULT_SECONDS = 100
+UI_PROCESSES = 2  # processes one CI share runs at once (--procs N), each with its own server, database and out folder
+
+
+def ui_processes(groups, n=UI_PROCESSES):
+    """A share's groups split between n processes, the longest first into the one with least so far; every group once."""
+    parts = [[] for _ in range(max(1, min(n, len(groups))))]
+    load = [0] * len(parts)
+    for g in sorted(groups, key=lambda g: (-UI_GROUP_SECONDS.get(g, UI_DEFAULT_SECONDS), g)):
+        k = load.index(min(load))
+        parts[k].append(g); load[k] += UI_GROUP_SECONDS.get(g, UI_DEFAULT_SECONDS)
+    return [[g for g in groups if g in part] for part in parts]  # each keeps the share's own order
+
+
 # Six shares since 2026-12-01 (the user's OK; tests.yml's ui-share matrix and ci_runner.UI_SHARES follow). The times are
 # estimates on the MSI from main run 46609279738 (five shares: 609, 821, 787, 628, 590 s), each group's share of its total
 # taken from the times above scaled by 1.3 (english ~217 s, one-screen ~195 s). On GitHub's machines a share takes about
@@ -240,26 +264,44 @@ def run_files(names, workers):
     return 1 if failed else 0
 
 
-def run_ui(out, groups_per_process, workers):
-    """tools/ui_test.py once per list of groups, each process with its own server and out dir."""
-    import json
+UI_TEST = ROOT / 'tools' / 'ui_test.py'
+UI_PROCESS_SECONDS = 30 * 60  # one process that has not ended by then is killed, and its share fails
+
+
+def run_ui(out, groups_per_process, workers, show_all=False):
+    """tools/ui_test.py once per list of groups, each process with its own server and out dir. Every process is waited
+    for; one that failed, crashed, was killed or checked nothing fails the whole run, named by its groups."""
+    import json, signal
 
     def one(k_groups):
         k, groups = k_groups
         d = Path(out) / f'shard-{k}'
         t = time.time()
-        r = subprocess.run([sys.executable, str(ROOT / 'tools' / 'ui_test.py'), str(d), *groups], capture_output=True, text=True)
+        # its own process group: on a timeout the browsers and the server it started go with it
+        p = subprocess.Popen([sys.executable, str(UI_TEST), str(d), *groups], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        try:
+            text, _ = p.communicate(timeout=UI_PROCESS_SECONDS)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            text = (p.communicate()[0] or '') + f'\nTIMED OUT: killed after {UI_PROCESS_SECONDS // 60} minutes\n'
+        else:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)  # what the process left behind (a server, a browser)
+            except OSError:
+                pass
         try:
             rep = json.loads((d / 'ui-report.json').read_text())
         except (OSError, ValueError):
             rep = {'total': 0, 'failed': []}
-        return k, groups, r.returncode, time.time() - t, rep, r.stdout + r.stderr
+        return k, groups, p.returncode, time.time() - t, rep, text
     bad = []
     with ThreadPoolExecutor(workers) as ex:
         for k, groups, rc, dt, rep, text in ex.map(one, list(enumerate(groups_per_process, 1))):
             ok = rc == 0 and rep['total'] > 0  # a share that checked nothing is a mistake, not a pass
-            print(text if not ok or workers == 1 else '', end='')
-            print(f"{'ok  ' if ok else 'FAIL'} ui {' '.join(groups)}: {rep['total'] - len(rep['failed'])}/{rep['total']} checks, {dt:.0f}s", flush=True)
+            print(text if not ok or show_all else '', end='')
+            print(f"{'ok  ' if ok else 'FAIL'} ui {' '.join(groups)}: {rep['total'] - len(rep['failed'])}/{rep['total']} checks, {dt:.0f}s"
+                  + ('' if ok or rc == 0 else f' (exit {rc})'), flush=True)
             if not ok:
                 bad.append(' '.join(groups))
                 for f in rep['failed'][:40]:
@@ -277,19 +319,22 @@ def main(argv):
         print('ui=' + ('true' if ui_needed(sys.stdin.read().splitlines()) else 'false'))
         return 0
     shard, listing = shard_arg(argv), '--list' in argv
-    words = [a for k, a in enumerate(argv) if not a.startswith('--') and (k == 0 or argv[k - 1] not in ('--shard', '--jobs', '--out'))]
+    words = [a for k, a in enumerate(argv) if not a.startswith('--') and (k == 0 or argv[k - 1] not in ('--shard', '--jobs', '--out', '--procs'))]
     if '--ui' in argv:
         out = argv[argv.index('--out') + 1] if '--out' in argv else '/tmp/flow-ui-out'
         if shard:
-            plan = [UI_SHARDS[shard[0] - 1]] if shard[1] == len(UI_SHARDS) else sys.exit(f'--ui --shard K/{len(UI_SHARDS)}')
+            if shard[1] != len(UI_SHARDS):
+                sys.exit(f'--ui --shard K/{len(UI_SHARDS)}')
+            procs = int(argv[argv.index('--procs') + 1]) if '--procs' in argv else UI_PROCESSES
+            plan = ui_processes(UI_SHARDS[shard[0] - 1], procs)
         else:
             plan = [[g] for g in words] if words else UI_SHARDS
         if listing:
             print('\n'.join(' '.join(p) for p in plan)); return 0
-        workers = 1 if shard else min(jobs(argv), len(plan))
+        workers = len(plan) if shard else min(jobs(argv), len(plan))
         # built once here, so the servers the processes start (tools/ui_server.py builds too) find it current
         subprocess.run([sys.executable, str(ROOT / 'tools' / 'build_front.py')], check=True, stdout=subprocess.DEVNULL)
-        return run_ui(out, plan, workers)
+        return run_ui(out, plan, workers, show_all=bool(shard))
     bad = run_checks() if '--checks' in argv else []
     if '--changed' in argv:
         paths = changed_files()
