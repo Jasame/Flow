@@ -432,12 +432,42 @@ def answered(c, uid, qid, surface, level, now):
     return {'support': level, 'first': first, 'family': family, 'format': 'choice', 'seen_answer': seen}
 
 
-def draw(c, node, k=4, seed=None):
+def seen(c, uid):
+    """The questions (ids, as text) whose answer this learner has had: answered, or shown to them. learning_events has the
+    answered ones still after 删除全部记录 empties the ledger."""
+    out = {r[0] for r in c.execute("SELECT DISTINCT item FROM learning_events WHERE user_id=? AND (source LIKE 'next-node:%' OR source LIKE 'next-exam:%' "
+                                   "OR source LIKE 'next-place:%')", (uid or -1,))}
+    return out | {r[0][3:] for r in c.execute("SELECT family FROM item_ledger WHERE user_id=? AND family LIKE 'gf:%' AND "
+                                              "(first_attempt IS NOT NULL OR first_revealed IS NOT NULL)", (uid or -1,))}
+
+
+def _new_first(c, uid, rows, k, keep, rnd):
+    """k of a point's questions, the ones new to the learner first (G1-rules §6.2 题不够用: with ten to a point, a third
+    round drawn blind has one or two new ones left), and a new contrast question among them where two or more are asked.
+    keep: under its lesson no answer is one's own, so half of the point's questions, and of its contrast ones, stay new
+    for the rounds without it."""
+    had, contrast = seen(c, uid), _contrast(c)
+    rows = rnd.sample(rows, len(rows))
+    marked, plain = ([r for r in rows if (r['id'] in contrast) == on] for on in (True, False))
+    new = lambda xs: [r for r in xs if str(r['id']) not in had]
+    take = lambda xs: new(xs)[:max(0, len(new(xs)) - -(-len(xs) // 2))] if keep else new(xs)
+    marked, plain = take(marked), take(plain)
+    first = marked[:1] if k > 1 else []
+    rest = marked[len(first):] + plain
+    out = (first + rnd.sample(rest, len(rest)) + [r for r in rows if str(r['id']) in had])[:k]
+    return rnd.sample(out, len(out))
+
+
+def draw(c, node, k=4, seed=None, uid=None, keep=False):
     """k published questions on a point in random order, each with its options shuffled. The client sends back the
-    original option index (map[j]), so the stored answer never leaves the server."""
+    original option index (map[j]), so the stored answer never leaves the server. uid: on the 内测版 the learner's new ones
+    come first (_new_first)."""
     rows = c.execute("SELECT id, prompt, options FROM questions WHERE node=? AND status='published'", (node,)).fetchall()
     rnd = random.Random(seed)
-    rows = rnd.sample(rows, min(k, len(rows)))
+    if uid and __import__('next_service').phase1():
+        rows = _new_first(c, uid, rows, k, keep, rnd)
+    else:
+        rows = rnd.sample(rows, min(k, len(rows)))
     out = []
     for r in rows:
         opts = json.loads(r['options'])
@@ -487,17 +517,28 @@ def mix_nodes(c, uid, now=None):
     return first + watch + [n for n in due(c, uid, now) if n not in watch and n not in first]
 
 
-def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=None):
+def _others(node, meta, rnd):
+    """Points to hide a point's questions among: the ones easily taken for it, then its level's, then any."""
+    import next_service as nx, graph_links as GL
+    near = {b for b, _ in GL.confusable(node)}
+    rest = rnd.sample([n for n in meta if n != node], len(meta) - 1)
+    return sorted(rest, key=lambda n: 0 if n in near else 1 if nx.node_level(n) == nx.node_level(node) else 2)
+
+
+def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=None, node=None, only=None):
     """An interleaved round of grammar questions across several points (questions on different points mixed together
     make the learner decide which rule applies, which is what using a language asks for).
     pair 'a,b': a confusable pair, three questions each; topic: one question on each point of a topic; exam (考点语法,
     考试冲刺): six of that exam's points, flagged and due ones first (exam_sprint.grammar_nodes);
+    node (内测版): three questions on this point among three on others, with no lesson above them and nothing to say which is
+    which until it is answered: a round on one point alone gives its rule away. only (内测版, what 能力 sends people to do):
+    'firm', the points to go over again, or 'recheck', those passed by the old rule; one alone goes among others too;
     otherwise today's review (flagged and due points), or, with none, practice on the learner's next points.
     most: at most this many questions (4 for 「做 4 道语法题」 once 今日's plan is done, r28); 8 otherwise."""
     import next_service as nx, graph_links as GL
     rnd = random.Random(seed)
     meta = nx.nodes_meta(c)
-    note, kind, left = None, 'due', 0
+    note, kind, left, each = None, 'due', 0, {}  # each: a point asked another number of questions than per
     if pair:
         nodes = [n for n in pair.split(',')[:2] if n in meta]
         if len(nodes) != 2:
@@ -514,6 +555,20 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
         if not nodes:
             return {'error': '没有这一类'}, 404
         kind, per = 'topic', 1
+    elif (node or only) and nx.phase1():
+        kind, per = 'point' if node else only, 3
+        if node:
+            nodes = [node] if node in meta else []
+        else:
+            nodes = [n for n, s in point_states(c, uid)[0].items() if s[{'firm': 'watch', 'recheck': 'recheck'}[only]]] if only in ('firm', 'recheck') else []
+            left, nodes = max(0, len(nodes) - 4), nodes[:4]
+        if node and not nodes or only and only not in ('firm', 'recheck'):
+            return {'error': '知识点不存在'}, 404
+        if len(nodes) == 1:
+            nodes += _others(nodes[0], meta, rnd)[:3]
+            each = {n: 1 for n in nodes[1:]}
+        elif len(nodes) > 2:
+            per = 2
     else:
         nodes = mix_nodes(c, uid)
         left = max(0, len(nodes) - 6)
@@ -529,7 +584,7 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
         per = min(3, -(-4 // max(1, len(nodes))))  # at least four questions in a round
     items = []
     for n in nodes:
-        for q in draw(c, n, per, rnd.random()):
+        for q in draw(c, n, each.get(n, per), rnd.random(), uid):
             items.append({**q, 'node': n, 'node_title': meta[n]['title']})
     states = nx.graph_states(c, uid)
     items = _interleave(items, rnd)[:max(1, min(8, most or 8))]
@@ -613,20 +668,15 @@ def point_states(c, uid, now=None, graph=None):
         if q['status'] == 'published':
             of.setdefault(q['node'], []).append(str(q['id']))
     contrast, switch = _contrast(c), ev.switched_at(c)
-    rows, done, shown, given = {}, set(), {}, set()
+    rows, done, shown, given = {}, seen(c, uid), {}, set()  # done: no new question any more
     for r in c.execute("SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' ORDER BY created, id", (uid or -1,)):
         if r['node'] not in graph:
             continue
         question = r['item'] if r['source'].startswith(('next-node:', 'next-exam:', 'next-place:')) else None
         rows.setdefault(r['node'], []).append({**dict(r), 'options': asked.get(question, (None, 4))[1],
                                                'contrast': question is not None and question.isdigit() and int(question) in contrast})
-        if question:
-            done.add(question)  # answered, so its answer was shown: no new question, though 删除全部记录 empties the ledger
-    for r in c.execute("SELECT * FROM item_ledger WHERE user_id=? AND family LIKE 'gf:%'", (uid or -1,)):
-        question = r['family'][3:]
-        if r['first_attempt'] or r['first_revealed']:
-            done.add(question)
-        given.add(asked.get(question, (None,))[0])
+    for r in c.execute("SELECT family FROM item_ledger WHERE user_id=? AND family LIKE 'gf:%'", (uid or -1,)):
+        given.add(asked.get(r['family'][3:], (None,))[0])
     # an answer shown, or the lesson: read it and answer one right after, and that is no later day. Reading a text is not
     # contact (G1 12-15)
     for r in c.execute("SELECT item, created FROM item_exposures WHERE user_id=? AND item LIKE 'gq:%' "
