@@ -393,6 +393,16 @@ class RoundTests(Db):
         self.beta.return_value = False
         self.assertEqual([GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(9)], ids[1:])  # the 正式版: as it was
 
+    def test_the_exams_paper_takes_new_questions_first(self):
+        import exam_service as es, random
+        nodes = [n for n in nx.nodes_meta(self.c) if nx.node_level(n) == 'A2']
+        for n in nodes:
+            self.had(self.ids(n)[:9])
+        new = lambda uid: [q['id'] == self.ids(q_node)[9] for q in es._grammar(self.c, uid, random.Random(7), ('A2',), 8)
+                           for q_node in [self.c.execute('SELECT node FROM questions WHERE id=?', (q['id'],)).fetchone()[0]]]
+        self.assertEqual(new(self.uid), [True] * 8)
+        self.assertNotEqual(new(None), [True] * 8)  # nobody signed in: at random
+
     def test_the_review_asks_for_the_learners_own(self):
         import vocab_service as vs
         ids = self.ids(); self.answer(0, False, **{'from': None}); self.had(ids[7:8])  # missed on the point's page: into 错题
