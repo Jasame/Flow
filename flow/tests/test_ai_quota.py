@@ -24,6 +24,24 @@ class QuotaTests(unittest.TestCase):
             self.c.execute('INSERT INTO users(username,password,admin) VALUES(?,?,?)', (n, 'h', admin))
         self.c.commit()
 
+    def test_every_ai_count_turns_over_at_midnight_beijing(self):
+        # the user 12-15 「全部按推荐」: AI calls, per-task counts, the ¥10 stop and the console all change day at 00:00
+        # Beijing, as AI 朗读 and 查词 already did (until then 00:00 UTC, 08:00 Beijing)
+        import ai_lang
+        midnight = 1797350400  # 2026-12-16 00:00 Beijing (12-15 16:00 UTC)
+        before, after = midnight - 1, midnight + 1
+        self.assertEqual((q._today(before), q._today(after)), ('2026-12-15', '2026-12-16'))
+        self.assertEqual(q._days_back(2, after), ['2026-12-16', '2026-12-15'])
+        self.assertEqual((ai_lang._day(before), ai_lang._day(after)), ('2026-12-15', '2026-12-16'))
+        for t, day in ((before, '2026-12-15'), (after, '2026-12-16')):
+            with patch('time.time', lambda t=t: t):
+                self.assertEqual(cs._today(), day)
+        self.assertEqual((ai_routes.learner_day_start(after), ai_routes.learner_day_start(before)), (midnight, midnight - 86400))
+        uid = self.c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
+        a = q.today(self.c, uid, midnight - 8 * 3600)  # 16:00 Beijing: the next reset is tonight's 00:00, not tomorrow 08:00
+        self.assertEqual(a['reset_at'], midnight)
+        self.assertIn('北京时间 00:00', a['reset_text'])
+
     def test_daily_voice_is_separate_from_unlimited_calls_and_resets_at_beijing_midnight(self):
         import tts_service as tts
         with patch.dict(os.environ, {'FLOW_TTS_USER_CHARS': '100', 'FLOW_TTS_IMPORT_CHARS': '80',
@@ -115,7 +133,7 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual((t['used'], t['limit'], t['remaining'], t['stopped']), (3, 5, 2, None))
         self.assertEqual([(k['kind'], k['count']) for k in t['by_kind']], [('next-rewrite', 2), ('chat', 1)])
         self.assertEqual(sum(k['count'] for k in t['by_kind']), t['used'])
-        self.assertIn('还能用 2 次', t['note']); self.assertEqual(t['reset_at'] % 86400, 0)
+        self.assertIn('还能用 2 次', t['note']); self.assertEqual((t['reset_at'] + 8 * 3600) % 86400, 0)
         self.use(1, 2)
         t = q.today(self.c, 1)
         self.assertEqual((t['remaining'], t['stopped']), (0, 'user')); self.assertIn('用完了', t['note'])

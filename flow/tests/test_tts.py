@@ -126,7 +126,7 @@ class ServerVoiceTests(TtsCase):
         self.assertEqual(tts.post(self.c, 1, {'text': 'Stored before the stop.'})[1], 200)
         with patch.object(ai_routes, 'day_full', lambda c=None, now=None: True):
             body, st = tts.post(self.c, 1, {'text': 'A new sentence after the stop.'})
-            self.assertEqual((st, body['code']), (429, 'ai_day_full')); self.assertIn('早上 8 点', body['error'])
+            self.assertEqual((st, body['code']), (429, 'ai_day_full')); self.assertIn('北京时间 00:00', body['error'])
             self.assertEqual(tts.post(self.c, 1, {'text': 'Stored before the stop.'})[1], 200)
         self.assertEqual(len(self.gw.seen), 1)
 

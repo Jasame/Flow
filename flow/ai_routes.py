@@ -690,7 +690,15 @@ def stop_line():
 
 
 def learner_day_start(now=None):
-    """The learners' AI day starts at 00:00 UTC, 08:00 in Beijing, the hour their call counts reset (chat_service)."""
+    """The learners' AI day starts at 00:00 Beijing, the hour their call counts reset (chat_service; 08:00 until 12-15)."""
+    t = now or time.time()
+    return t - (t + 8 * 3600) % DAY
+
+
+def batch_night_start(now=None):
+    """The batch ceiling's night starts at 08:00 Beijing (00:00 UTC) and runs to the next 08:00, so the night's batch work
+    (22:00–08:00, half price) is one window under one ceiling (「每晚上限」). It stays there when the learners' day moved to
+    00:00 (12-15): a 00:00 cut would split a night and let it spend the ceiling twice."""
     t = now or time.time()
     return t - t % DAY
 
@@ -719,7 +727,7 @@ def spent_since(c, start):
 
 
 def batch_line():
-    """Yuan a learners' day (from 08:00 Beijing) of batch work may cost: the console's ai_batch, else ¥15; 0 = no cap."""
+    """Yuan a night (08:00 Beijing to the next 08:00, batch_night_start) of batch work may cost: the console's ai_batch, else ¥15; 0 = no cap."""
     v = _settings().get('ai_batch')
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v) if v > 0 else 0.0
@@ -740,7 +748,7 @@ def batch_spent_since(c, start):
 
 
 def batch_full(c=None, now=None):
-    """Tonight's batch work has cost batch_line() or more: it waits for the next learners' day (08:00 Beijing)."""
+    """Tonight's batch work has cost batch_line() or more: it waits for the next night's window (08:00 Beijing, batch_night_start)."""
     line = batch_line()
     if not line:
         return False
@@ -749,7 +757,7 @@ def batch_full(c=None, now=None):
     if c is None:
         return False
     try:
-        return batch_spent_since(c, learner_day_start(now)) >= line
+        return batch_spent_since(c, batch_night_start(now)) >= line
     finally:
         if own:
             c.close()
@@ -761,7 +769,7 @@ def batch_stop(c=None):
 
 
 def day_full(c=None, now=None):
-    """The learners' day has cost stop_line() or more: their AI (and new AI voice) waits for the next 08:00 Beijing.
+    """The learners' day has cost stop_line() or more: their AI (and new AI voice) waits for the next 00:00 Beijing.
     Worked out at most every 20 seconds per process."""
     line = stop_line()
     if not line:

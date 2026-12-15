@@ -298,7 +298,7 @@ def ai_people(c):
     status = tts_service.site_status(c, day, {env: limits[key] for env, key in console_ops.TTS_KEYS.items()})
     return {'items': items, 'lookup': console_ops.lookup_limits(), 'tts': limits, 'voice_status': status, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
             'factor': [ai_quota.FACTOR_MIN, ai_quota.FACTOR_MAX], 'reason_max': ai_quota.REASON_MAX,
-            'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按 UTC 日算（北京时间早上 8 点换日）。'}
+            'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按北京时间的日期算（00:00 换日）。'}
 
 
 # ---------- onboarding funnel and weekly cohorts ----------
@@ -486,7 +486,7 @@ def ai(c, days=14, people=False):
         'kinds': sorted(kinds.values(), key=lambda k: -(k['complete'] + k['failed'] + k['other'])),
         'limits': lim, 'users_at_limit': __import__('ai_quota').users_at_limit(c, day, now),
         'models': {'main': os.getenv('FLOW_AI_MODEL', ''), 'text': os.getenv('FLOW_TEXT_AI_MODEL', '')},
-        'note': '次数按 UTC 日计（北京时间早上 8 点换日），和额度重置一致；按功能的统计来自学习页面的 AI 请求。',
+        'note': '次数按北京时间的日期计（00:00 换日，12-15 前是早上 8 点），和额度重置一致；按功能的统计来自学习页面的 AI 请求。',
     }
     if people:
         out['top'] = [{'id': r[0], 'username': r[1], 'staff': bool(r[2]), 'count': r[3]} for r in c.execute(
@@ -496,14 +496,14 @@ def ai(c, days=14, people=False):
             "SELECT kind, error, created FROM lab_jobs WHERE status='failed' AND created>? ORDER BY id DESC LIMIT 8", (now - days * DAY,))]
     import ai_routes, chat_service
     # today's site ceiling as grown with the learners (chat_service.site_limit; lim['site_limit'] is its floor), and the
-    # learners' hard stop (ai_routes.stop_line / day_full: the learners' day from 08:00 Beijing, every paid call)
+    # learners' hard stop (ai_routes.stop_line / day_full: the learners' day from 00:00 Beijing, every paid call)
     out['site_today'] = chat_service.site_limit(c)
     line = ai_routes.stop_line()
     out['stop'] = {'line': line, 'source': 'console' if console_ops.settings().get('ai_stop') is not None else 'default',
                    'spent': round(ai_routes.spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(line) and ai_routes.day_full(c)}
     bline = ai_routes.batch_line()  # tonight's batch ceiling (ai_routes.batch_line / batch_full, console key ai_batch, default ¥15)
     out['batch'] = {'line': bline, 'source': 'console' if console_ops.settings().get('ai_batch') is not None else 'default',
-                    'spent': round(ai_routes.batch_spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(bline) and ai_routes.batch_full(c)}
+                    'spent': round(ai_routes.batch_spent_since(c, ai_routes.batch_night_start()), 4), 'full': bool(bline) and ai_routes.batch_full(c)}
     out['costs'] = ai_routes.summary(c, days)
     out['evals'] = ai_routes.eval_reports()
     out['nightly'] = ai_routes.nightly_on()

@@ -57,7 +57,7 @@
     const t = a.voice;
     return !t.enabled ? zhEn('AI 朗读暂未开启', 'AI voice is off')
       : a.paused ? zhEn('账号已暂停使用 AI', 'AI is paused on this account')
-      : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，北京时间 08:00 恢复', 'Site AI budget reached until 08:00 Beijing time')
+      : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，北京时间 00:00 恢复', 'Site AI budget reached until midnight Beijing time')
       : t.site_full ? zhEn('全站朗读额度已用完', 'Site voice allowance used up')
       : t.limit === 0 ? zhEn('此账号未分配每日朗读额度', 'No daily voice allowance for this account')
       : !t.remaining ? zhEn('个人朗读额度已用完', 'Personal voice allowance used up')
