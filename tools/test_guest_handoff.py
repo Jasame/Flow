@@ -172,6 +172,8 @@ def check(browser, assets, case):
             observe(page, 'refresh', 'essay')
         elif name != 'cold-unbound':
             page.click('#wrGo')
+            page.click('.auth [data-tab=pw]')  # a device never signed in opens on 注册 (handoff 5.15): this learner has an account
+            page.wait_for_selector('.auth [role=tab][data-tab=pw][aria-selected=true]')
             page.fill('#authForm [name=username]', 'Sample')
             page.fill('#authForm [name=password]', 'synthetic-input')
             # A pre-upgrade, unowned result is not a fallback.

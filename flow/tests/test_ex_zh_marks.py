@@ -73,7 +73,7 @@ class QuotedChineseTests(unittest.TestCase):
 
 class LookupTests(unittest.TestCase):
     def sense(self, lang):
-        stubs = ('const S = { user: 1 }, aiMark = () => "", needLogin = () => {}, toast = () => {};\n'
+        stubs = ('const S = { user: 1 }, aiMark = () => "", needLogin = () => {}, toast = () => {}, sameRid = () => "ls-1";\n'
                  'const b = {}, box = { innerHTML: "", querySelector: s => s === "#senseAsk" ? b : null };\n'
                  f'const api = async () => ({{ lang: {json.dumps(lang)}, sense: {{ pos: "n.", sense: "meaning", note: "note" }} }});\n')
         return node(lang, stubs + cut('30-lookup.js', '  async function senseAsk(') + 'await senseAsk(box, "w", "s", null); console.log(JSON.stringify(box.innerHTML));')
