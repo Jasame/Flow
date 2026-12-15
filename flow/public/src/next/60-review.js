@@ -474,7 +474,7 @@
         // Its options come in an order of their own (optionOrder, 5.11); data-o is still the option's own number.
         const opts = ex.options || [], ps = c.passage;
         body = `${tag}${ps ? `<div class="passage-q"><div class="tiny muted">原文片段${ps.title ? ' · ' + esc(ps.title) : ''}</div><p class="ptext" id="ptext">${ps.start ? '… ' : ''}${esc(ps.text)}${ps.end ? ' …' : ''}</p></div>` : ''}
-          <div class="prompt-q">${esc(c.text)}</div><div class="qopts">${optionOrder('mistake:' + (c.pack || '') + ':' + c.text, opts.length).map(k => `<button class="qopt" data-o="${k}">${esc(opts[k])}</button>`).join('')}</div>`;
+          <div class="prompt-q">${esc(c.text)}</div>${c.updated ? `<div class="tiny muted">${zhEn('题目已更新：选项的说法改过，答案没变', 'Question updated: options reworded, same answer')}</div>` : ''}<div class="qopts">${optionOrder('mistake:' + (c.pack || '') + ':' + c.text, opts.length).map(k => `<button class="qopt" data-o="${k}">${esc(opts[k])}</button>`).join('')}</div>`;
       } else if (c.mode === 'fix' && c.again) {
         // 错题换语境再考 (内测版): the same rule in a sentence not seen before, so the rule is recalled, not one line.
         const a = c.again, zh = a.kind === 'zh';
