@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "no amount of page-turning will write that answer for you"
       },
-      {"type": "vocab", "prompt": "In \"The case against is not trivial\", what does \"trivial\" mean?", "options": ["difficult to understand", "unimportant and easy to dismiss", "old-fashioned", "supported by research"], "answer": 1, "evidence": "The case against is not trivial."},
+      {"type": "vocab", "prompt": "In \"The case against is not trivial\", what does \"trivial\" mean?", "options": ["difficult for students to follow", "unimportant and easy to dismiss", "widely known outside universities", "based on careful research"], "answer": 1, "rev": 2, "evidence": "The case against is not trivial."},
       {"type": "detail", "prompt": "According to the writer, where should closed-book exams keep their place?", "options": ["Where instant recall is the skill being assessed", "Where exams are held in very large halls", "Where teachers want to save marking time", "Where students cannot afford textbooks"], "answer": 0, "evidence": "Closed-book exams will keep their place wherever instant recall is precisely the skill being assessed."}
     ],
     "dictation_index": 8,
@@ -293,16 +293,16 @@
         "type": "detail",
         "prompt": "Why did Amira usually avoid giving advice?",
         "options": [
-          "She was afraid of giving the wrong answer",
-          "Her mentee rarely asked her any questions",
+          "She had no map of the course, so the questions were much harder to answer",
+          "Her mentee rarely asked her any questions about the course",
           "She found that people often discover their own views by talking freely",
-          "The university did not allow mentors to give advice"
+          "The university did not allow mentors to give advice on courses"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "people often work out what they think simply by saying it aloud to someone who isn't judging them"
       },
       {"type": "inference", "prompt": "Why does Amira see her mentee messaging her \"less and less\" as a good sign?", "options": ["It proved the mentee had lost interest in her course", "It gave Amira more free time", "It showed the mentee was becoming independent", "It meant the course had become easier"], "answer": 2, "evidence": "being useful to someone and being needed by them are different things"},
-      {"type": "vocab", "prompt": "What does \"resisted the urge\" mean in \"resisted the urge to fill every silence\"?", "options": ["stopped herself from doing something she wanted to do", "tried very hard to do something", "forgot to do something", "asked permission to do something"], "answer": 0, "evidence": "resisted the urge to fill every silence"}
+      {"type": "vocab", "prompt": "What does \"resisted the urge\" mean in \"resisted the urge to fill every silence\"?", "options": ["stopped herself from doing something she wanted to do", "made a great effort to do something as well as she could", "forgot to do something that she had promised", "asked permission to do something for another person"], "answer": 0, "rev": 2, "evidence": "resisted the urge to fill every silence"}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -421,16 +421,16 @@
         "type": "detail",
         "prompt": "What does the reviewer recommend if the series is run again?",
         "options": [
-          "Moving it to weekend mornings",
-          "Cutting the session on zips",
+          "Moving the sessions to a time at the weekend",
+          "Following a single object in each session",
           "Recording the sessions so more people can see them",
-          "Allowing questions only at the end"
+          "Choosing objects that are less familiar to students"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "recording the sessions will allow far more people to discover them"
       },
-      {"type": "inference", "prompt": "What does the reviewer suggest about the speaker who \"simply repeated his slides more slowly\"?", "options": ["He had prepared far too many slides", "He was the most popular speaker in the series", "He did not really respond to what the audience found confusing", "He had spoken too quickly the first time"], "answer": 2, "evidence": "one simply repeated his slides more slowly when asked to clarify"},
-      {"type": "vocab", "prompt": "What does \"gimmicky\" mean in \"The format sounds gimmicky\"?", "options": ["very traditional and serious", "relying on a clever trick to attract attention", "hard to follow", "expensive to produce"], "answer": 1, "evidence": "The format sounds gimmicky"}
+      {"type": "inference", "prompt": "What does the reviewer suggest about the speaker who \"simply repeated his slides more slowly\"?", "options": ["He had too many slides to finish in one evening", "He helped the audience more than the other speakers did", "He did not really respond to what the audience found confusing", "He was annoyed that the audience had not listened the first time"], "answer": 2, "rev": 2, "evidence": "one simply repeated his slides more slowly when asked to clarify"},
+      {"type": "vocab", "prompt": "What does \"gimmicky\" mean in \"The format sounds gimmicky\"?", "options": ["very serious and a little old-fashioned", "relying on a clever trick to attract attention", "similar to what the audience already knows", "expensive and difficult for a university to organise"], "answer": 1, "rev": 2, "evidence": "The format sounds gimmicky"}
     ],
     "dictation_index": 7,
     "vocabulary": [

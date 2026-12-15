@@ -35,8 +35,8 @@
     "answer": 3,
     "evidence": "whether the same rules apply to the star salesperson as to the newest intern"
    },
-   {"type": "inference", "prompt": "Why does the writer say critics ask the module \"to do a job it was never designed to do\"?", "options": ["The course cannot create morality; it can only offer a shared vocabulary", "The module was written only for managers", "The critics have never taken the course", "The course is far too short to be useful"], "answer": 0, "evidence": "It cannot teach morality"},
-   {"type": "vocab", "prompt": "What does \"embody\" mean in \"senior staff embody the values on the poster\"?", "options": ["write down", "show something clearly through their behaviour", "pay for", "criticise"], "answer": 1, "evidence": "senior staff embody the values on the poster"}
+   {"type": "inference", "prompt": "Why does the writer say critics ask the module \"to do a job it was never designed to do\"?", "options": ["The course cannot create morality; it can only offer a shared vocabulary", "The course was written for new staff; it has little to teach senior managers", "The course was meant to be taken once; it was not planned as a yearly event", "The course is too short; it needs several more hours to work"], "answer": 0, "rev": 2, "evidence": "It cannot teach morality"},
+   {"type": "vocab", "prompt": "What does \"embody\" mean in \"senior staff embody the values on the poster\"?", "options": ["write something down so that others can see it", "show something clearly through their behaviour", "explain something patiently to the newest staff", "question something openly in front of others"], "answer": 1, "rev": 2, "evidence": "senior staff embody the values on the poster"}
   ],
   "dictation_index": 10,
   "vocabulary": [
@@ -168,8 +168,8 @@
     "answer": 1,
     "evidence": "since a child born into a weaver's household in a particular town was likely to stay there and become a weaver too"
    },
-   {"type": "vocab", "prompt": "What does \"preoccupy\" mean in \"questions that still preoccupy employers\"?", "options": ["confuse", "keep someone thinking and worrying about something", "bore", "surprise"], "answer": 1, "evidence": "questions that still preoccupy employers"},
-   {"type": "detail", "prompt": "Where does the word \"masterpiece\" originally come from, according to the text?", "options": ["A famous painting in a guild hall", "A prize given to the best apprentice", "The sample of finest work a journeyman submitted to become a master", "The name of a medieval town"], "answer": 2, "evidence": "which is where the word 'masterpiece' originally comes from"}
+   {"type": "vocab", "prompt": "What does \"preoccupy\" mean in \"questions that still preoccupy employers\"?", "options": ["make someone feel certain that they are right", "keep someone thinking and worrying about something", "give someone a reason to change their plans", "cost someone far more time and money than they expected"], "answer": 1, "rev": 2, "evidence": "questions that still preoccupy employers"},
+   {"type": "detail", "prompt": "Where does the word \"masterpiece\" originally come from, according to the text?", "options": ["The cloth that an apprentice wove in a master's household for years", "The fine paid by a weaver who had tried to sell poor cloth", "The sample of finest work a journeyman submitted to become a master", "The rule book that each guild kept for the training of new masters"], "answer": 2, "rev": 2, "evidence": "which is where the word 'masterpiece' originally comes from"}
   ],
   "dictation_index": 13,
   "vocabulary": [
@@ -301,8 +301,8 @@
     "answer": 2,
     "evidence": "Concessions that shrink as the talks go on suggest that you are approaching your limit"
    },
-   {"type": "vocab", "prompt": "What does \"scope creep\" refer to in the guide?", "options": ["a client cancelling a contract", "a delay in payment", "a sudden rise in prices", "a gradual, unplanned growth in the work that was agreed"], "answer": 3, "evidence": "the slow drift known as scope creep"},
-   {"type": "detail", "prompt": "What reply does the writer suggest when a client asks for a lower price?", "options": ["A firm no", "A question about what they can offer in return", "An immediate yes", "A request to meet their manager"], "answer": 1, "evidence": "the useful reply is neither yes nor no but a question about what they can offer in return"}
+   {"type": "vocab", "prompt": "What does \"scope creep\" refer to in the guide?", "options": ["a client's slow loss of interest in signing a contract", "a growing delay in payment after the work is finished", "a steady rise in the price of overseas shipping", "a gradual, unplanned growth in the work that was agreed"], "answer": 3, "rev": 2, "evidence": "the slow drift known as scope creep"},
+   {"type": "detail", "prompt": "What reply does the writer suggest when a client asks for a lower price?", "options": ["A firm no, followed by a reason for the refusal", "A question about what they can offer in return", "An immediate yes, so that the client stays happy", "A breakdown of the individual costs of shipping the goods"], "answer": 1, "rev": 2, "evidence": "the useful reply is neither yes nor no but a question about what they can offer in return"}
   ],
   "dictation_index": 4,
   "vocabulary": [
@@ -427,15 +427,15 @@
     "prompt": "Why was the stunning footage \"precisely the problem\"?",
     "options": [
      "Beautiful images tempt a composer to overstate them with music",
-     "It made the film much longer than planned",
-     "The director had decided not to use most of it",
-     "It was hard to match with the narrator's voice"
+     "Beautiful images take longer to film, so the work was delayed",
+     "The director had already decided to use very few of the big scenes",
+     "The images were hard to match with the voice of the narrator"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "Images that beautiful tempt a composer to underline them"
    },
    {"type": "vocab", "prompt": "What does \"underline\" mean in \"tempt a composer to underline them\"?", "options": ["ignore", "emphasise strongly", "remove", "draw a line under"], "answer": 1, "evidence": "tempt a composer to underline them"},
-   {"type": "detail", "prompt": "Why does every line of voice-over force a choice, according to Ruth?", "options": ["The narrator's voice sits in much the same range as a cello", "The director dislikes music", "The narrator speaks too quickly", "The gulls are louder than the narrator"], "answer": 0, "evidence": "The narrator's commentary sits in much the same range as a cello"}
+   {"type": "detail", "prompt": "Why does every line of voice-over force a choice, according to Ruth?", "options": ["The narrator's voice sits in much the same range as a cello", "The director dislikes music and prefers silence", "The narrator speaks so quickly that a tune gets lost", "The gulls and engines flatten the voice of the narrator"], "answer": 0, "rev": 2, "evidence": "The narrator's commentary sits in much the same range as a cello"}
   ],
   "dictation_index": 7,
   "vocabulary": [

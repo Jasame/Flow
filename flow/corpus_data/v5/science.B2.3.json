@@ -15,27 +15,27 @@
         "type": "main",
         "prompt": "According to Lin, why did Max's soda spray out when he opened it?",
         "options": [
-          "Shaking the bottle added extra gas to the drink",
+          "Shaking added extra gas to the drink, and the bottle became much too full to hold it",
           "Shaking made many tiny bubbles that all grew at once when the pressure dropped",
-          "The bottle had warmed up too much in the bag",
-          "The cap had not been sealed properly at the factory"
+          "The drink got warm next to the football, and the heat pushed the cap off",
+          "The cap was not closed well at the factory, so air got in and made new bubbles"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "the moment you open the cap they all grow at once and push the drink out"
       },
       {
         "type": "detail",
         "prompt": "Why does Lin think waiting a few minutes works better than tapping the bottle?",
         "options": [
-          "Tapping makes the drink lose its sharp taste",
-          "Waiting gives the drink time to cool down again",
+          "Waiting a few minutes turns the gas at the top into a weak acid",
+          "Waiting makes the drink colder, and cold drinks have fewer bubbles",
           "Waiting lets the tiny bubbles float up and rejoin the gas at the top",
-          "Tapping only works on cans, not on bottles"
+          "Waiting gives the bottle time to become wider and hold more gas"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "waiting a few minutes is more reliable, because the bubbles float up and rejoin the gas at the top"
       },
-      {"type": "inference", "prompt": "What does Lin mean by \"They advertise the fizz, not the mess\"?", "options": ["Adverts always explain the science", "Adverts show the attractive side of a product and leave out the problems", "Fizzy drinks never cause a mess", "Soda companies also sell cleaning products"], "answer": 1, "evidence": "They advertise the fizz, not the mess."},
+      {"type": "inference", "prompt": "What does Lin mean by \"They advertise the fizz, not the mess\"?", "options": ["Adverts explain the science of bubbles but forget to describe the taste", "Adverts show the attractive side of a product and leave out the problems", "Adverts tell customers how to open a bottle without making a mess", "Adverts for soda are usually more expensive to make than the drink itself"], "answer": 1, "rev": 2, "evidence": "They advertise the fizz, not the mess."},
       {"type": "vocab", "prompt": "What does \"concealed\" mean in \"concealed in the liquid\"?", "options": ["pushed out", "frozen", "mixed with sugar", "hidden"], "answer": 3, "evidence": "concealed in the liquid"}
     ],
     "dictation_index": 9,
@@ -144,12 +144,12 @@
         "type": "main",
         "prompt": "What is the main message of this guide?",
         "options": [
-          "Digital scales are too inaccurate to be worth using",
-          "You should weigh yourself several times a day and take the average",
-          "Expensive scales remove almost all of the variation",
+          "Readings vary because cheap scales are badly made, so it is worth paying more for a good one",
+          "Readings vary through the day, so you should weigh yourself twice and trust the lower one",
+          "Readings vary because people stand in the wrong place, so a hard floor solves the problem",
           "Readings vary because of both the scale and the body, so trends matter more than single numbers"
         ],
-        "answer": 3,
+        "answer": 3, "rev": 2,
         "evidence": "it is far more beneficial to look at the trend over several weeks than to react to one surprising morning"
       },
       {
@@ -164,8 +164,8 @@
         "answer": 1,
         "evidence": "The first rule is to anchor it on a hard, flat floor."
       },
-      {"type": "inference", "prompt": "Why does the writer say \"a single reading is rarely worthy of much attention\"?", "options": ["Bathroom scales are always broken", "Normal changes in the body make one number unreliable", "Weight does not matter at all", "People should never weigh themselves"], "answer": 1, "evidence": "your body really does change through the day"},
-      {"type": "detail", "prompt": "What can happen if a scale is used on a soft carpet?", "options": ["It measures only water", "It becomes more accurate", "It switches itself off", "It sinks unevenly and may read too high or too low"], "answer": 3, "evidence": "On a soft carpet, the scale sinks unevenly"}
+      {"type": "inference", "prompt": "Why does the writer say \"a single reading is rarely worthy of much attention\"?", "options": ["The number on a digital scale shows water but not food", "Normal changes in the body make one number unreliable", "Weight has little to do with how healthy a person feels", "Most people forget to write the number down after they see it"], "answer": 1, "rev": 2, "evidence": "your body really does change through the day"},
+      {"type": "detail", "prompt": "What can happen if a scale is used on a soft carpet?", "options": ["It shows the same number each time you use it", "Its small metal parts bend and lose accuracy overnight", "It turns itself off before you can read the number", "It sinks unevenly and may read too high or too low"], "answer": 3, "rev": 2, "evidence": "On a soft carpet, the scale sinks unevenly"}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -273,12 +273,12 @@
         "type": "detail",
         "prompt": "Why did the writer finally put the phone away?",
         "options": [
-          "The battery had run out after so many photos",
-          "The landlady had said that phones would scare the dragon away",
+          "The writer had taken enough good pictures and wanted to save the battery for the trip home",
+          "The landlady had warned that a bright phone would wake the dragon and bring rough seas to the village",
           "The photos never matched the real scene, and the screen's light kept shrinking the writer's pupils",
-          "Taking photos on the beach was not allowed at night"
+          "The sudden flash seemed to frighten off the tiny living things in the water, and the glow was gone"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "none of them was faithful to what I saw, and every time I checked the screen, its light shrank my pupils again"
       },
       {
@@ -293,8 +293,8 @@
         "answer": 3,
         "evidence": "comes from tiny living things in the water, which produce light through a chemical reaction whenever they are disturbed"
       },
-      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Seeing glowing waves at night and how it changed the writer's view of a local legend", "A scientist searching for a sea dragon", "How to photograph the sea at night", "A lantern festival in a big city"], "answer": 0, "evidence": "The villagers' dragon may not be science, but it felt more authentic than any of my pictures"},
-      {"type": "inference", "prompt": "Why does the dragon \"seem to choose its nights\"?", "options": ["The villagers decide when it appears", "The glow can only be seen when the moon is not too bright", "The dragon is afraid of tourists", "The festival happens only once a year"], "answer": 1, "evidence": "A bright moon can conceal the effect completely"}
+      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Seeing glowing waves at night and how it changed the writer's view of a local legend", "Meeting a scientist who explains why sea creatures are disappearing from the bay", "Taking photos of the sea at night and finding out how to make them look real", "Visiting a lantern festival and learning how the villagers make a paper dragon"], "answer": 0, "rev": 2, "evidence": "The villagers' dragon may not be science, but it felt more authentic than any of my pictures"},
+      {"type": "inference", "prompt": "Why does the dragon \"seem to choose its nights\"?", "options": ["The villagers light the lanterns when tourists are expected", "The glow can only be seen when the moon is not too bright", "The landlady tells visitors which nights are the best", "The creatures make light when the sea is calm and warm"], "answer": 1, "rev": 2, "evidence": "A bright moon can conceal the effect completely"}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -422,8 +422,8 @@
         "answer": 3,
         "evidence": "a calmer immune system is less able to fight infections"
       },
-      {"type": "inference", "prompt": "Why does Hana compare the proteins on cells to \"name badges\"?", "options": ["Because donors wear badges", "To explain how the immune system recognises what belongs to the body", "To describe the hospital staff", "Because cells really have names"], "answer": 1, "evidence": "your immune system checks those badges constantly"},
-      {"type": "vocab", "prompt": "What does \"viable\" mean in \"it stays viable for only a limited time\"?", "options": ["visible", "able to work successfully", "expensive", "frozen"], "answer": 1, "evidence": "it stays viable for only a limited time"}
+      {"type": "inference", "prompt": "Why does Hana compare the proteins on cells to \"name badges\"?", "options": ["To show that the cells of close relatives have exactly the same proteins", "To explain how the immune system recognises what belongs to the body", "To explain how doctors mark a kidney before it is moved", "To show that proteins can be removed before a transplant takes place"], "answer": 1, "rev": 2, "evidence": "your immune system checks those badges constantly"},
+      {"type": "vocab", "prompt": "What does \"viable\" mean in \"it stays viable for only a limited time\"?", "options": ["easy for doctors to see", "able to work successfully", "safe from infection", "cold enough to carry"], "answer": 1, "rev": 2, "evidence": "it stays viable for only a limited time"}
     ],
     "dictation_index": 12,
     "vocabulary": [

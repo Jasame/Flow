@@ -163,8 +163,8 @@
         "answer": 3,
         "evidence": "I'm still waiting for the new images from the design team"
       },
-      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A job interview", "A short daily team meeting about progress and problems", "Planning the design of a new home page", "A long discussion of a payment bug"], "answer": 1, "evidence": "Tell us what you finished yesterday, what you're working on today, and whether anything is blocking you."},
-      {"type": "vocab", "prompt": "What does \"take it offline\" mean in \"let's take it offline\"?", "options": ["turn off the internet", "forget about it", "write an email about it", "discuss it separately, outside the meeting"], "answer": 3, "evidence": "let's take it offline"}
+      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["An interview for a job in the design team", "A short daily team meeting about progress and problems", "A plan for the colours of a new home page", "A long discussion of a bug in the payment form"], "answer": 1, "rev": 2, "evidence": "Tell us what you finished yesterday, what you're working on today, and whether anything is blocking you."},
+      {"type": "vocab", "prompt": "What does \"take it offline\" mean in \"let's take it offline\"?", "options": ["turn off the internet for a few minutes", "forget about it and start something new", "write an email about it to the whole company", "discuss it separately, outside the meeting"], "answer": 3, "rev": 2, "evidence": "let's take it offline"}
     ],
     "dictation_index": 10,
     "vocabulary": [
@@ -285,8 +285,8 @@
         "answer": 1,
         "evidence": "I'd like you to lead it"
       },
-      {"type": "inference", "prompt": "Why did Grace look shocked?", "options": ["Ravi had made a mistake", "She had not realised her short message would worry Ravi", "Ravi refused the new project", "Ravi was late for the meeting"], "answer": 1, "evidence": "I was in a hurry and didn't think about how it sounded."},
-      {"type": "vocab", "prompt": "What does \"barely\" mean in \"He barely slept on Sunday night\"?", "options": ["well", "almost not", "early", "deeply"], "answer": 1, "evidence": "He barely slept on Sunday night."}
+      {"type": "inference", "prompt": "Why did Grace look shocked?", "options": ["She had not known that Ravi was late with another report", "She had not realised her short message would worry Ravi", "She had thought that Ravi would say no to the new project", "She had expected Ravi to read all of his emails on Sunday"], "answer": 1, "rev": 2, "evidence": "I was in a hurry and didn't think about how it sounded."},
+      {"type": "vocab", "prompt": "What does \"barely\" mean in \"He barely slept on Sunday night\"?", "options": ["very deeply", "almost not", "peacefully", "once again"], "answer": 1, "rev": 2, "evidence": "He barely slept on Sunday night."}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -408,8 +408,8 @@
         "answer": 0,
         "evidence": "For anything small, just use your own judgement."
       },
-      {"type": "inference", "prompt": "What does Elif mean by \"I trust you completely\"?", "options": ["She wants him to call her often", "She is sure Daniel can make good decisions on his own", "She thinks the workshop will go badly", "She is worried about Joanna"], "answer": 1, "evidence": "For anything small, just use your own judgement."},
-      {"type": "detail", "prompt": "What does the catering company need by next Thursday?", "options": ["The final number of guests", "The name cards", "Tom's slides", "The room booking"], "answer": 0, "evidence": "the catering company needs the final number of guests by next Thursday"}
+      {"type": "inference", "prompt": "What does Elif mean by \"I trust you completely\"?", "options": ["She wants Daniel to call her before he decides anything", "She is sure Daniel can make good decisions on his own", "She believes that Daniel has already done the work", "She hopes that Daniel will not tell the client she is away"], "answer": 1, "rev": 2, "evidence": "For anything small, just use your own judgement."},
+      {"type": "detail", "prompt": "What does the catering company need by next Thursday?", "options": ["The final number of guests", "The slides from the client side", "The date of the workshop", "The name of a new manager"], "answer": 0, "rev": 2, "evidence": "the catering company needs the final number of guests by next Thursday"}
     ],
     "dictation_index": 4,
     "vocabulary": [

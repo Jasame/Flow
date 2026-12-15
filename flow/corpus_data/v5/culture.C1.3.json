@@ -16,11 +16,11 @@
         "prompt": "Which statement best summarises the writer's position?",
         "options": [
           "Judging food mainly by authenticity misses what matters more, such as honesty and care",
-          "Restaurants abroad should follow traditional recipes exactly",
-          "Online reviewers are usually right to criticise adapted dishes",
-          "Authenticity matters only in expensive restaurants"
+          "Restaurants that change a traditional dish should clearly explain the differences to their diners",
+          "Critics are right that food loses its character when small restaurants adapt it for new customers",
+          "Dishes taste better in the region they come from, so reviewers should travel before they judge"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "was the food made with care, and would you go back?"
       },
       {
@@ -36,7 +36,7 @@
         "evidence": "diners have every right to feel misled"
       },
       {"type": "inference", "prompt": "What point does the writer make about handwritten menus and mismatched bowls?", "options": ["The look of authenticity can easily be faked", "Such details make a restaurant more expensive", "Critics prefer restaurants with modern design", "Traditional restaurants always serve better food"], "answer": 0, "evidence": "the look of authenticity is now easy to manufacture"},
-      {"type": "vocab", "prompt": "What does \"commercially viable\" mean in \"stay commercially viable\"?", "options": ["able to make enough money to keep going", "popular with tourists", "approved by food critics", "run by a single family"], "answer": 0, "evidence": "stay commercially viable on a street full of competitors"}
+      {"type": "vocab", "prompt": "What does \"commercially viable\" mean in \"stay commercially viable\"?", "options": ["able to make enough money to keep going", "true to the traditions of the region", "popular with local office workers", "well known enough to attract good critics"], "answer": 0, "rev": 2, "evidence": "stay commercially viable on a street full of competitors"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -149,12 +149,12 @@
         "type": "detail",
         "prompt": "Why was the word \"dragon\" the hardest part of the translation?",
         "options": [
-          "English has no word for a creature like this",
+          "The author rejected the word because it sounds like a video game",
           "English-speaking children tend to imagine a dangerous monster",
-          "The author asked Mira not to use the word",
-          "The illustrations showed a different animal"
+          "The word has several different meanings in English",
+          "Young children find the word hard to say when reading aloud"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "they picture smoke, a pile of gold and a knight arriving to fight it"
       },
       {
@@ -169,7 +169,7 @@
         "answer": 0,
         "evidence": "a child reading the English should feel what a child reading the Chinese feels"
       },
-      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["How a translator adapts a picture book so that it feels right in another language", "Why children should read stories in the original language", "How to write a picture book from scratch", "Why dragons are dangerous in Chinese stories"], "answer": 0, "evidence": "Faithful to the experience rather than to every word"},
+      {"type": "main", "prompt": "What is the interview mainly about?", "options": ["How a translator adapts a picture book so that it feels right in another language", "How an author and a translator came to disagree about the ending of a book", "Why picture books from other countries are hard to sell to English readers", "How old Chinese stories about dragons were first written down for children"], "answer": 0, "rev": 2, "evidence": "Faithful to the experience rather than to every word"},
       {"type": "vocab", "prompt": "What does \"intervene\" mean in \"even if that means I have to intervene\"?", "options": ["read the text aloud", "ask for more money", "step in and make changes", "give up the project"], "answer": 2, "evidence": "even if that means I have to intervene"}
     ],
     "dictation_index": 12,
@@ -303,8 +303,8 @@
         "answer": 3,
         "evidence": "decides which moments are worthy of remembering"
       },
-      {"type": "main", "prompt": "What is the explainer mainly about?", "options": ["How former players become coaches", "How live commentary works and why it sounds the way it does", "The history of a famous football club", "Why radio is better than television"], "answer": 1, "evidence": "Live commentary is a craft built around precisely that problem"},
-      {"type": "vocab", "prompt": "What does \"creep in\" mean in \"bias tends to creep in quietly\"?", "options": ["disappear completely", "be removed by producers", "be announced loudly", "appear gradually without being noticed"], "answer": 3, "evidence": "bias tends to creep in quietly"}
+      {"type": "main", "prompt": "What is the explainer mainly about?", "options": ["How radio commentary lost its listeners to television broadcasts", "How live commentary works and why it sounds the way it does", "Why former players make better commentators than journalists do", "How broadcasters train their commentators to avoid mistakes on air"], "answer": 1, "rev": 2, "evidence": "Live commentary is a craft built around precisely that problem"},
+      {"type": "vocab", "prompt": "What does \"creep in\" mean in \"bias tends to creep in quietly\"?", "options": ["disappear after the first few minutes", "make the listeners switch off", "be corrected by another commentator", "appear gradually without being noticed"], "answer": 3, "rev": 2, "evidence": "bias tends to creep in quietly"}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -429,12 +429,12 @@
         "type": "detail",
         "prompt": "What was the hardest part of being the organizer, according to Mei?",
         "options": [
-          "Persuading former workers to come",
+          "Fighting the bank for Grandpa's savings",
           "Getting official permission to open the building",
-          "Repairing the old bottling machine",
-          "Writing the speech for the tribute"
+          "Tracking down workers who had left the region",
+          "Repairing the old bottling machine in time"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "fighting a quiet war with local bureaucracy for permission to open the doors for a single afternoon"
       },
       {"type": "inference", "prompt": "What does the description of the bottle, \"faded to the colour of weak tea\", suggest?", "options": ["It was a new product from the factory", "It had been kept unopened for a very long time", "It had been made in another country", "It had been opened and refilled"], "answer": 1, "evidence": "the orange faded to the colour of weak tea"},

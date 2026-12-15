@@ -32,12 +32,12 @@
     "type": "inference",
     "prompt": "What does the writer suggest by saying curiosity is \"rewarded rather than punished\"?",
     "options": [
-     "Curious people get free food",
-     "Vendors dislike questions",
+     "Vendors give extra food to curious people",
+     "Visitors can watch each dish being made",
      "Trying many small dishes is cheap and low-risk",
-     "Large meals are better value"
+     "Restaurants charge more for unusual dishes"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "You can try five or six small dishes instead of committing to one large meal"
    },
    {
@@ -45,23 +45,23 @@
     "prompt": "What does \"in full swing\" mean in \"a night market is in full swing\"?",
     "options": [
      "at its busiest and most active",
-     "about to close",
-     "just starting to set up",
-     "moving to a new place"
+     "almost ready to open to buyers",
+     "hidden from the main road",
+     "too noisy for some residents"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "a night market is in full swing"
    },
    {
     "type": "detail",
     "prompt": "What do critics of night markets point to?",
     "options": [
-     "High prices",
-     "Poor-quality food",
-     "A lack of seating",
+     "High prices, long queues and poor-quality food",
+     "Dirty kitchens, high prices and food that goes to waste",
+     "Smoke, bright lights and a shortage of places to sit",
      "Litter, noise and parking problems for residents"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "who point to litter, noise and the problem of parking for local residents"
    }
   ],
@@ -180,12 +180,12 @@
     "type": "main",
     "prompt": "What is the main purpose of the guide?",
     "options": [
-     "To recommend expensive luggage",
-     "To argue that suitcases should be banned",
-     "To describe a trip to the mountains",
+     "To explain which backpack is the best one for a long trip",
+     "To compare the cost of buses, trains and taxis",
+     "To describe a week that the writer spent without a suitcase",
      "To explain how to travel for a week with only a backpack"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "Travelling for a week with only a backpack sounds like a challenge for minimalists, but it is easier than most people think"
    },
    {
@@ -193,23 +193,23 @@
     "prompt": "Why does the writer suggest leaving some empty space in the bag?",
     "options": [
      "You may buy something you did not plan to buy",
-     "A full bag breaks easily",
-     "Airlines weigh every bag",
-     "Empty space keeps clothes dry"
+     "A full bag takes too long to open and close",
+     "Airlines charge more for bags that are full",
+     "Your clothes stay dry if air can move"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "has no room for the souvenir you did not plan to buy"
    },
    {
     "type": "vocab",
     "prompt": "What are \"toiletries\" in \"shrink your toiletries\"?",
     "options": [
-     "travel documents",
+     "papers such as tickets, maps and a passport",
      "things like soap, toothpaste and shampoo",
-     "small toys",
-     "snacks for the journey"
+     "clothes that you wear under a warm jacket",
+     "food and drinks that you buy for the journey"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "Next, shrink your toiletries."
    },
    {

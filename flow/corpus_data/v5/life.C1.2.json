@@ -102,7 +102,7 @@
         "answer": 0,
         "evidence": "a flood of self-criticism that forces the injured party to comfort the person who hurt them"
       },
-      {"type": "inference", "prompt": "Why does the writer call an apology \"an offer, not a transaction\"?", "options": ["A good apology should include a payment", "Forgiveness should be given straight away", "Apologies should always be made in writing", "Saying sorry does not oblige the other person to forgive you"], "answer": 3, "evidence": "An apology is an offer, not a transaction, and the other person is entitled to take their time."},
+      {"type": "inference", "prompt": "Why does the writer call an apology \"an offer, not a transaction\"?", "options": ["Saying sorry works better when you give something back in return", "Saying sorry is worthless unless the other person accepts it at once", "Saying sorry is a kind gesture that should not be repeated too often", "Saying sorry does not oblige the other person to forgive you"], "answer": 3, "rev": 2, "evidence": "An apology is an offer, not a transaction, and the other person is entitled to take their time."},
       {"type": "vocab", "prompt": "What does \"hinges on\" mean in \"the apology that hinges on the word 'if'\"?", "options": ["depends on", "ends with", "repeats", "avoids"], "answer": 0, "evidence": "the apology that hinges on the word 'if'"}
     ],
     "dictation_index": 3,
@@ -169,7 +169,7 @@
         "answer": 2,
         "evidence": "they are arguments about how to keep a journal rather than whether to keep one"
       },
-      {"type": "inference", "prompt": "What does the writer mean by saying a journal \"works more like a workshop than an archive\"?", "options": ["It should be shared with other people", "It is mainly useful for professional writers", "It should be kept at your workplace", "It is a place for working problems out, not just for storing memories"], "answer": 3, "evidence": "In this sense, a journal works more like a workshop than an archive."},
+      {"type": "inference", "prompt": "What does the writer mean by saying a journal \"works more like a workshop than an archive\"?", "options": ["It needs proper tools and a quiet room if it is going to be useful", "It is something you build slowly and then show to other people with pride", "It is a way of improving your writing, not of preserving the past", "It is a place for working problems out, not just for storing memories"], "answer": 3, "rev": 2, "evidence": "In this sense, a journal works more like a workshop than an archive."},
       {"type": "vocab", "prompt": "What does \"self-absorption\" mean in \"turn reflection into self-absorption\"?", "options": ["a lack of confidence", "learning things on one's own", "too much attention to oneself", "careful planning"], "answer": 2, "evidence": "dwelling on one's feelings can turn reflection into self-absorption"}
     ],
     "dictation_index": 3,
@@ -236,7 +236,7 @@
         "answer": 1,
         "evidence": "The equipment, while perfectly adequate, has clearly seen better days"
       },
-      {"type": "inference", "prompt": "What does the writer mean by \"the shared meal is the hidden one\"?", "options": ["The meal is served in a separate room", "Students have to hide what they cook", "Eating together teaches something as valuable as the cooking", "The teacher does not allow anyone to eat"], "answer": 2, "evidence": "If the cooking is the official lesson, the shared meal is the hidden one."},
+      {"type": "inference", "prompt": "What does the writer mean by \"the shared meal is the hidden one\"?", "options": ["Eating together is a reward for finishing the work early", "Eating together gives students time to learn more recipes", "Eating together teaches something as valuable as the cooking", "Eating together is not mentioned in the course description"], "answer": 2, "rev": 2, "evidence": "If the cooking is the official lesson, the shared meal is the hidden one."},
       {"type": "detail", "prompt": "What does Dimitra want her students to do?", "options": ["Follow each recipe line by line", "Cook alone without talking", "Measure every ingredient to the gram", "Taste constantly and trust their own judgement"], "answer": 3, "evidence": "she wants her students to taste constantly, to adjust as they go and to trust their own judgement"}
     ],
     "dictation_index": 8,

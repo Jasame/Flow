@@ -35,7 +35,7 @@
     "answer": 3,
     "evidence": "weeding had not solved anything, merely made his problems feel a little smaller"
    },
-   {"type": "inference", "prompt": "What does the writer suggest by noting that none of this appears in the prospectus?", "options": ["The university is embarrassed by the farm", "The prospectus has not been updated for years", "The farm's traditions break university rules", "The farm's charm comes partly from being informal and unadvertised"], "answer": 3, "evidence": "None of this appears in the prospectus, which is perhaps exactly why it works."},
+   {"type": "inference", "prompt": "What does the writer suggest by noting that none of this appears in the prospectus?", "options": ["The university would rather keep the farm hidden from new students", "The farm is too small to interest people who are choosing a university", "The prospectus gives a misleading picture of student life", "The farm's charm comes partly from being informal and unadvertised"], "answer": 3, "rev": 2, "evidence": "None of this appears in the prospectus, which is perhaps exactly why it works."},
    {"type": "vocab", "prompt": "What does \"evokes\" mean in \"working this land evokes a history\"?", "options": ["brings to mind", "ignores", "destroys", "repeats exactly"], "answer": 0, "evidence": "working this land evokes a history that most students only ever drive past"}
   ],
   "dictation_index": 9,
@@ -302,7 +302,7 @@
     "evidence": "now I try to extract the one useful instruction and ignore the tone"
    },
    {"type": "inference", "prompt": "What does Leah imply when she says she no longer confuses \"effort with exhaustion\"?", "options": ["She has stopped practising altogether", "She practises only when she feels tired", "Effort no longer matters to her", "Working harder does not always mean working better"], "answer": 3, "evidence": "I still strive to play well; I just no longer confuse effort with exhaustion."},
-   {"type": "vocab", "prompt": "What does \"flashiest\" mean in \"the flashiest pieces they could manage\"?", "options": ["shortest", "most showy and impressive on the surface", "oldest", "quietest"], "answer": 1, "evidence": "the flashiest pieces they could manage"}
+   {"type": "vocab", "prompt": "What does \"flashiest\" mean in \"the flashiest pieces they could manage\"?", "options": ["shortest and simplest to learn from memory", "most showy and impressive on the surface", "most familiar to a concert audience", "quietest and most personal in feeling"], "answer": 1, "rev": 2, "evidence": "the flashiest pieces they could manage"}
   ],
   "dictation_index": 8,
   "vocabulary": [
@@ -434,7 +434,7 @@
     "answer": 1,
     "evidence": "because nobody else could answer either"
    },
-   {"type": "inference", "prompt": "What does Dr Hale mean when he calls interest \"the more serious complication\"?", "options": ["He believes fear helps students learn faster", "He is joking that real curiosity will pull her deep into the subject", "He thinks she has become ill", "He wants her to leave the class"], "answer": 1, "evidence": "in his experience the second was the more serious complication"},
+   {"type": "inference", "prompt": "What does Dr Hale mean when he calls interest \"the more serious complication\"?", "options": ["He is warning her that students who enjoy the practical often fail the exam", "He is joking that real curiosity will pull her deep into the subject", "He is hinting that being frightened would help her to learn more quickly", "He is teasing her because he can see that she has not read the textbook"], "answer": 1, "rev": 2, "evidence": "in his experience the second was the more serious complication"},
    {"type": "vocab", "prompt": "What does \"retrieve\" mean in \"could not retrieve a single fact\"?", "options": ["forget completely", "write down", "make up", "bring back from memory"], "answer": 3, "evidence": "could not retrieve a single fact in a form that helped her look"}
   ],
   "dictation_index": 7,

@@ -36,7 +36,7 @@
         "evidence": "At noon, Rosa takes the last things to a charity shop."
       },
       {"type": "main", "prompt": "What is the article mainly about?", "options": ["A free swap shop in a community hall", "A teacher who has just retired", "How to choose a winter coat", "A new charity shop"], "answer": 0, "evidence": "Every Saturday, the community hall on Green Street turns into a swap shop."},
-      {"type": "vocab", "prompt": "What does \"swap\" mean in \"a swap shop\"?", "options": ["sell", "give one thing and get another", "throw away", "repair"], "answer": 1, "evidence": "People bring things that they don't need any more, and they take things that they can use."}
+      {"type": "vocab", "prompt": "What does \"swap\" mean in \"a swap shop\"?", "options": ["sell old things cheaply", "give one thing and get another", "give money to people in need", "repair things that are broken"], "answer": 1, "rev": 2, "evidence": "People bring things that they don't need any more, and they take things that they can use."}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -100,7 +100,7 @@
         "answer": 0,
         "evidence": "I have looked on your website, but I can't find a returns form."
       },
-      {"type": "inference", "prompt": "Why does Lena say she hasn't removed the labels?", "options": ["The labels are broken", "She likes the labels", "To show the jacket is still like new and can go back", "She wants a bigger size"], "answer": 2, "evidence": "I have only tried it on once, and I haven't removed the labels."},
+      {"type": "inference", "prompt": "Why does Lena say she hasn't removed the labels?", "options": ["To complain that the labels had the wrong colour", "To ask whether she should remove them before she posts it", "To show the jacket is still like new and can go back", "To explain why she could not find the right size on them"], "answer": 2, "rev": 2, "evidence": "I have only tried it on once, and I haven't removed the labels."},
       {"type": "vocab", "prompt": "What does \"fit\" mean in \"it doesn't fit\"?", "options": ["be warm", "be the right size", "be cheap", "be the right colour"], "answer": 1, "evidence": "I'm afraid it doesn't fit"}
     ],
     "dictation_index": 5,
@@ -158,15 +158,15 @@
         "prompt": "Why do they eat ice cream for dinner?",
         "options": [
           "It is melting, and they don't want to waste it",
-          "It is the only food that Jin likes",
-          "The bread is too old to eat",
-          "They found it in the kitchen drawer"
+          "It is Jin's favourite, and Maya wants to be kind",
+          "The bread is old, and they can't make anything else",
+          "It is the only food left in the kitchen that night"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "And the ice cream is melting in the freezer."
       },
-      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["How to make ice cream", "An evening without electricity that turns out to be nice", "A trip to the shop", "How to fix the lights"], "answer": 1, "evidence": "The lights have just gone off."},
-      {"type": "vocab", "prompt": "What is a \"torch\" in \"Have you seen the torch?\"", "options": ["a candle", "a small electric light you can carry", "a kitchen drawer", "a phone charger"], "answer": 1, "evidence": "Have you seen the torch?"}
+      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["An evening when two people argue about who broke the lights", "An evening without electricity that turns out to be nice", "A search for a torch that ends with a trip to the shop", "A plan to spend less time on phones during the week"], "answer": 1, "rev": 2, "evidence": "The lights have just gone off."},
+      {"type": "vocab", "prompt": "What is a \"torch\" in \"Have you seen the torch?\"", "options": ["a small box where you keep candles", "a small electric light you can carry", "a book that tells you how to fix lights", "a machine that charges your phone"], "answer": 1, "rev": 2, "evidence": "Have you seen the torch?"}
     ],
     "dictation_index": 10,
     "vocabulary": [
@@ -229,8 +229,8 @@
         "answer": 2,
         "evidence": "Eggs, frozen peas and onions stay good for a long time."
       },
-      {"type": "inference", "prompt": "Why does the writer suggest a real plate and the table?", "options": ["It makes a meal for one feel special", "It saves money", "Pans are hard to wash", "It is faster"], "answer": 0, "evidence": "Put your food on a real plate, not in the pan, and sit at the table."},
-      {"type": "vocab", "prompt": "What does \"proper\" mean in \"worth a proper dinner\"?", "options": ["cold", "real and good", "cheap", "quick"], "answer": 1, "evidence": "you are still worth a proper dinner"}
+      {"type": "inference", "prompt": "Why does the writer suggest a real plate and the table?", "options": ["It makes a meal for one feel special", "It helps you to eat more slowly", "It stops you from eating too much food", "It keeps the food hot for longer"], "answer": 0, "rev": 2, "evidence": "Put your food on a real plate, not in the pan, and sit at the table."},
+      {"type": "vocab", "prompt": "What does \"proper\" mean in \"worth a proper dinner\"?", "options": ["hot and spicy", "real and good", "quick and cheap", "big and expensive"], "answer": 1, "rev": 2, "evidence": "you are still worth a proper dinner"}
     ],
     "dictation_index": 4,
     "vocabulary": [

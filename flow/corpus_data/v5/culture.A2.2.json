@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "it is free. I didn't know that!"
       },
-      {"type": "main", "prompt": "What is the email mainly about?", "options": ["Jia's new job", "A chess competition", "Getting a first library card and finding out what the library offers", "How to cook from a cookbook"], "answer": 2, "evidence": "I have just got my first library card in this city!"},
-      {"type": "vocab", "prompt": "What does \"borrowed\" mean in \"I have already borrowed two cookbooks\"?", "options": ["taken for a short time, to give back later", "sold", "bought", "written"], "answer": 0, "evidence": "I have already borrowed two cookbooks and a film."}
+      {"type": "main", "prompt": "What is the email mainly about?", "options": ["Starting a new job at the front desk of a library in the city", "Joining a chess group at the library and making new friends there", "Getting a first library card and finding out what the library offers", "Getting lost on the way to a new library and asking for help"], "answer": 2, "rev": 2, "evidence": "I have just got my first library card in this city!"},
+      {"type": "vocab", "prompt": "What does \"borrowed\" mean in \"I have already borrowed two cookbooks\"?", "options": ["taken for a short time, to give back later", "asked for, but not yet found on the shelves", "paid for at the front desk, to keep at home", "read from start to finish in the quiet room"], "answer": 0, "rev": 2, "evidence": "I have already borrowed two cookbooks and a film."}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -80,12 +80,12 @@
         "type": "main",
         "prompt": "What is the main thing Dev wants Ruby to understand?",
         "options": [
-          "She should watch tonight and dance next week",
-          "She must learn all the steps at home first",
+          "She should watch the class tonight and start to dance with the group next week",
+          "The steps are easy to learn, so the music needs to get faster and faster",
           "Mistakes are normal, and the group matters more than being perfect",
-          "The teacher gets angry when people make mistakes"
+          "The teacher wants the dancers to practise at home before each class"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "the dance is about the group, not about being perfect"
       },
       {
@@ -101,7 +101,7 @@
         "evidence": "Then we clap twice and turn."
       },
       {"type": "inference", "prompt": "Why does Dev tell Ruby that he has stepped on the teacher's foot?", "options": ["To say the teacher is angry", "To ask her to leave the class", "To complain about the teacher", "To show her that mistakes are fine"], "answer": 3, "evidence": "I've stepped on the teacher's foot three times."},
-      {"type": "vocab", "prompt": "What does \"clap\" mean in \"we clap twice\"?", "options": ["hold hands", "jump up", "turn around", "hit your hands together"], "answer": 3, "evidence": "Then we clap twice and turn."}
+      {"type": "vocab", "prompt": "What does \"clap\" mean in \"we clap twice\"?", "options": ["shake your partner's hand", "jump into the air", "move one step to the left", "hit your hands together"], "answer": 3, "rev": 2, "evidence": "Then we clap twice and turn."}
     ],
     "dictation_index": 6,
     "vocabulary": [
@@ -144,12 +144,12 @@
         "type": "main",
         "prompt": "What is the writer's main advice?",
         "options": [
-          "Never tell people the real name of a dish",
-          "Translate every dish name word by word",
+          "Teach people the real name first, then explain the food",
+          "Translate the name word by word, as exactly as you can",
           "Explain what the food is first, then share the fun name",
-          "Only order dishes with simple names"
+          "Change the name so that it sounds better in English"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "A good idea is to say what the food is, not what the name says."
       },
       {
@@ -164,8 +164,8 @@
         "answer": 1,
         "evidence": "In English, it sounds strange, and some people may not want to try it."
       },
-      {"type": "inference", "prompt": "Why should you tell the fun name \"later, like a small story\"?", "options": ["The name is a secret", "People enjoy it more once they know what the food is", "It is rude to say the name first", "Nobody can remember the name"], "answer": 1, "evidence": "Then add the fun name later, like a small story."},
-      {"type": "vocab", "prompt": "What does \"translate\" mean in \"hard to translate\"?", "options": ["write by hand", "say in another language", "cook", "remember"], "answer": 1, "evidence": "Some dish names are hard to translate."}
+      {"type": "inference", "prompt": "Why should you tell the fun name \"later, like a small story\"?", "options": ["The cook wants to keep the name a secret", "People enjoy it more once they know what the food is", "People may feel it is rude to say the name early", "The name is too long to remember before a meal"], "answer": 1, "rev": 2, "evidence": "Then add the fun name later, like a small story."},
+      {"type": "vocab", "prompt": "What does \"translate\" mean in \"hard to translate\"?", "options": ["spell without mistakes", "say in another language", "find on an English menu", "remember for a long time"], "answer": 1, "rev": 2, "evidence": "Some dish names are hard to translate."}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -229,7 +229,7 @@
         "answer": 2,
         "evidence": "I use cheap paper, because I make a lot of mistakes."
       },
-      {"type": "main", "prompt": "What is the article mainly about?", "options": ["A calligraphy competition", "The writer's weekly hour of calligraphy practice", "How to buy a good brush", "The writer's uncle"], "answer": 1, "evidence": "Every Sunday morning, I sit at the kitchen table and practise calligraphy for one hour."},
+      {"type": "main", "prompt": "What is the article mainly about?", "options": ["The writer's plan to open a calligraphy class for children", "The writer's weekly hour of calligraphy practice", "The best brushes and paper for new students", "The uncle who taught the writer to draw"], "answer": 1, "rev": 2, "evidence": "Every Sunday morning, I sit at the kitchen table and practise calligraphy for one hour."},
       {"type": "vocab", "prompt": "What does \"messy\" mean in \"my characters look messy\"?", "options": ["very small", "untidy, not neat", "very beautiful", "bright and colourful"], "answer": 1, "evidence": "Some weeks my characters look messy."}
     ],
     "dictation_index": 4,

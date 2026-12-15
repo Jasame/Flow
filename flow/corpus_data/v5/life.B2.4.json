@@ -33,24 +33,24 @@
     "type": "inference",
     "prompt": "Why does the writer mention the parent and the doctor?",
     "options": [
-     "To describe the restaurant's regular customers",
-     "To argue that phones are dangerous at meals",
-     "To explain who invented the wooden box",
+     "To suggest that most customers already keep their phones away",
+     "To argue that a short call does not disturb the rest of the table",
+     "To show that busy people should not eat at restaurants like this",
      "To show that some people have good reasons to keep their phones"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "there are good reasons to keep a phone nearby"
    },
    {
     "type": "vocab",
     "prompt": "What does \"patronising\" mean in \"others find it patronising\"?",
     "options": [
-     "generous and kind",
+     "making people feel welcome, as if they were part of a big family",
      "treating people as if they were not able to decide for themselves",
-     "expensive and unnecessary",
-     "old-fashioned and boring"
+     "costing people more money than they expected to pay for a meal",
+     "giving people too many choices when they want to relax"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "others find it patronising, as if adults could not be trusted to decide when to look at a screen"
    },
    {

@@ -19,12 +19,12 @@
     "type": "main",
     "prompt": "What is the main purpose of Priya's email?",
     "options": [
-     "To complain that Marco took her work",
-     "To ask for a pay rise",
+     "To complain that Marco deliberately took the credit for the work she had done",
+     "To ask her manager to let her lead the supplier project for the next year",
      "To ask her manager to help make her contribution visible to the directors",
-     "To cancel next year's projects"
+     "To explain a mistake in the analysis that was shown to the directors on Thursday"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "Would it be possible to send a short note to the directors clarifying who built the model"
    },
    {
@@ -43,12 +43,12 @@
     "type": "vocab",
     "prompt": "What does \"on your plate\" mean in \"everything else on your plate\"?",
     "options": [
-     "food you have not finished",
-     "money you owe",
-     "meetings you have missed",
+     "the meetings and trips that you have cancelled",
+     "the money and staff that you are responsible for",
+     "the praise and thanks that you have received",
      "the work and responsibilities you are dealing with"
     ],
-    "answer": 3,
+    "answer": 3, "rev": 2,
     "evidence": "everything else on your plate"
    },
    {
@@ -56,11 +56,11 @@
     "prompt": "What happened after the meeting?",
     "options": [
      "Two directors asked Marco to explain the figures",
-     "The directors praised Priya by name",
-     "Daniel cancelled the project",
-     "Priya presented the slides again"
+     "Two directors praised Priya for her slides",
+     "Daniel asked Marco to build the analysis again",
+     "Marco told the directors who had built the model"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "two of the directors have since asked Marco to walk them through the figures"
    }
   ],
