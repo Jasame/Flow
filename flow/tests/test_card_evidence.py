@@ -108,6 +108,11 @@ class CardEvidenceTests(unittest.TestCase):
         cid = self.card('commute')
         self.rate(cid, 'good', mode='recognize', operation_id='l-1', at=int(time.time() - 30 * DAY))
         self.assertEqual(__import__('json').loads(self.rows(cid)[0]['details']), {'rating': 'good', 'late': 1})
+        # inside the one window (#892: relisten_service.LATE_DAYS) it has its own time, and is not late
+        cid2, at = self.card('gather'), int(time.time() - 5 * DAY)
+        self.rate(cid2, 'good', mode='recognize', operation_id='l-2', at=at)
+        [r] = self.rows(cid2)
+        self.assertEqual((r['created'], __import__('json').loads(r['details'])), (at, {'rating': 'good'}))
 
     def test_the_round_given_is_issued(self):
         a, b = self.card('commute'), self.card('make the bus')

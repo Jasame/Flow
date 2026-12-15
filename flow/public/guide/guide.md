@@ -622,7 +622,7 @@ This page shows your local result. For each question in this round, the first an
 - 离线做理解题需要本机存有完整、版本一致的题目和答案，由本机判对错。「用出来」要用 AI，需要联网。
 - 旧材料若提示无法确认题目版本或题目已更新，请联网刷新，再进「理解」。题目更新后要重做。若提示本机保存的题目版本不同，请离开这篇材料，再从已保存的材料中打开。
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
-- 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。
+- 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。单词复习和「听完了」在 7 天内同步的，按当时答题、听完的时间记：复习间隔从那时算起，也算那天学过；超过 7 天才同步的复习按同步的时间记，听完的步骤不再补记。
 - If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
 - 还有记录没上传时，「我的」入口旁会显示一个灰色数字，「我的」页顶部会出现「还有 N 条没上传」。点开能看到是哪几类记录，联网时可以点「现在重试」；上传前，别的设备上看不到这些记录。服务器不再接受的记录（比如题目已经更新），重试后会写明有几条已失效并从列表移除，觉得不对可以点「反馈给我们」。
 - **Not synced yet** — While some of your work is still waiting to send, a grey number shows by 我的 (Me), and the top of that page says “N not synced yet”. Tap it to see what is waiting and, when online, tap “Try again now”. Your other devices see this work only after it is sent. Records the server no longer accepts (for example, the questions changed) are counted as no longer valid and removed; tap “Tell us” if that looks wrong.
@@ -1322,7 +1322,7 @@ This page shows your local result. For each question in this round, the first an
 | 隐私 | 只在安卓 App 里有（1.0.4 起）：个人信息收集清单、第三方信息共享清单、撤回同意、系统权限 |
 | 帮助（折叠条） | 操作指南、更新记录、问题反馈、隐私说明；「更多」里是认识语流、匿名问卷、再看一遍新手引导、重新显示使用提示 |
 
-最下面是「退出登录」。
+最下面是「退出登录」。点了先问一句「退出登录？」，可以勾选「**也清掉这台设备上的学习设置**」：学习目标和水平、每天多久、没登录时选的话题、口音和界面语言，在语流 App 里还有这台设备上的复习提醒。公用设备上建议勾上，不然下一个人没登录时会看到你的目标。朗读声音、字号这些本机偏好会留着；存到本机的材料和没写完的草稿，退出时本来就会清掉。不勾就只退出登录。「退出所有设备」也问同样一句。
 
 在 iPad 这样的平板上，「我的」和 iPad 自带的「设置」一样分两栏，横着、竖着拿都是：左边是上面这些分组（「账号和隐私」「帮助」不折叠，直接列出来），点一行，右边就打开那一项，不再从下面弹出来，点到的那一行变成绿色；每一行现在的设置写在名字下面。第一次打开「我的」，右边先显示「使用习惯」；去别的页再回来，右边还是上次打开的那一项（「修改密码」「退出所有设备」「注销账号」除外，这三项要自己再点）。在右边又点进下一层的时候（比如「提醒和每周邮件」里的「每周进度邮件」），下面有「完成」或「取消」，点它回到上一层。在「使用习惯」里改了什么，左边那一行跟着变。表单填到一半把平板转个方向，填的字还在；折叠屏合上、分屏变得很窄的时候，这张表单改成从下面升起的卡片，接着填就行。「我的进步」「周报」「学习目标和水平」这些本来就是单独一页的，还是进到那一页。平板上「设置」里多一行「键盘快捷键」，列出接了键盘以后每页能按的键。
 
