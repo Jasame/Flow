@@ -444,8 +444,8 @@ def seen(c, uid):
 def _new_first(c, uid, rows, k, keep, rnd):
     """k of a point's questions, the ones new to the learner first (G1-rules §6.2 题不够用: with ten to a point, a third
     round drawn blind has one or two new ones left), and a new contrast question among them where two or more are asked.
-    keep: under its lesson no answer is one's own, so half of the point's questions, and of its contrast ones, stay new
-    for the rounds without it."""
+    keep: under a lesson or a note no answer is one's own, so half of the point's questions, and of its contrast ones, stay new
+    for the rounds without one."""
     had, contrast = seen(c, uid), _contrast(c)
     rows = rnd.sample(rows, len(rows))
     marked, plain = ([r for r in rows if (r['id'] in contrast) == on] for on in (True, False))
@@ -584,7 +584,7 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
         per = min(3, -(-4 // max(1, len(nodes))))  # at least four questions in a round
     items = []
     for n in nodes:
-        for q in draw(c, n, each.get(n, per), rnd.random(), uid):
+        for q in draw(c, n, each.get(n, per), rnd.random(), uid, keep=kind == 'pair'):  # the two points named above them: help too
             items.append({**q, 'node': n, 'node_title': meta[n]['title']})
     states = nx.graph_states(c, uid)
     items = _interleave(items, rnd)[:max(1, min(8, most or 8))]

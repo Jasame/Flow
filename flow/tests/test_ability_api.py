@@ -357,6 +357,14 @@ class RoundTests(Db):
         self.assertTrue(new)
         self.assertFalse(new & {q for x in self.drawn(keep=True) for q in x})
 
+    def test_a_pairs_note_is_help_so_it_leaves_half_too(self):
+        pair = P + ',tense-past'
+        for _ in range(6):
+            r = self.get('mix', pair=pair)
+            self.assertTrue(r['note'])
+            self.had([x['id'] for x in r['items']])
+        self.assertEqual([len(set(map(str, self.ids(n))) - GB.seen(self.c, self.uid)) for n in pair.split(',')], [5, 5])
+
     def test_contrast_questions_are_asked_and_half_of_them_kept(self):
         ids = self.ids(); self.mark(ids[:4])
         self.assertTrue(all(set(x) & set(ids[:4]) for x in self.drawn(k=2, times=20)))
