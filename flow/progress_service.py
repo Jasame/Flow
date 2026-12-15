@@ -84,10 +84,11 @@ DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten',
 HEARD_TABLE = 'next_heard'
 
 
-# 'u:' rows of learning_events are the record of a listening or speaking answer (event_service.attempt), not study of
-# their own: the activity itself already counts where it always did.
-def not_own(table, alias=''):
-    return f" AND {alias}node NOT LIKE 'u:%'" if table == 'learning_events' else ''
+# Rows of learning_events that record an answer already counted where it always was, not study of their own: 'u:' a
+# listening or speaking answer or a kept line (event_service.attempt), 'card:' a word card's (card_evidence). Every
+# count of days, minutes or questions leaves both out with this one condition.
+def not_own(table='learning_events', alias=''):
+    return f" AND {alias}node NOT LIKE 'u:%' AND {alias}node NOT LIKE 'card:%'" if table == 'learning_events' else ''
 
 
 def _heard(heard):
@@ -396,9 +397,9 @@ def _remembered(c, uid, since):
 def _answers(c, uid, lo, hi):
     """Questions answered without a hint in [lo, hi): comprehension, grammar points, mixed rounds, exam practice.
     The placement test is left out (it climbs until the learner misses, so about half is wrong by design)."""
-    right, total = c.execute("SELECT COALESCE(SUM(correct),0), COUNT(*) FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' AND correct IS NOT NULL "
+    right, total = c.execute("SELECT COALESCE(SUM(correct),0), COUNT(*) FROM learning_events WHERE user_id=? AND correct IS NOT NULL "
                              "AND evaluator='rule' AND assisted=0 AND COALESCE(context,'')!='placement' AND COALESCE(source,'') NOT LIKE 'placement:%' "
-                             'AND created>=? AND created<? AND ' + __import__('card_evidence').leave_out(), (uid, lo, hi)).fetchone()  # not word cards (G1 batch 3)
+                             'AND created>=? AND created<?' + not_own(), (uid, lo, hi)).fetchone()
     return {'right': right, 'total': total, 'rate': round(right / total * 100) if total >= MIN_ANSWERS else None}
 
 

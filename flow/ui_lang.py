@@ -438,6 +438,12 @@ ERRORS = {
     '这个词的释义正在核对': 'We are checking the definition of this word',
     '今天报告得太多了，明天再来': 'You have reached the daily limit for reports. Try again tomorrow',
     '没有这条报错': 'Report not found',
+    # say_service.py: 这句话用英语怎么说
+    '这一题已经换了，刷新一下': 'This question has changed. Refresh the page',
+    '先写一句英文': 'Write a sentence in English first',
+    '太长了，写一两句就好': 'That is too long. One or two sentences will do',
+    '请用英文写': 'Please write in English',
+    '这个操作号已经用过': 'This answer has already been sent',
     # vocab_service.py
     '评分不正确': 'That rating is not valid',
     '这一张已经不能撤销了': 'This card can no longer be undone',
