@@ -477,12 +477,17 @@ def draw(c, node, k=4, seed=None, uid=None, keep=False):
     return out
 
 
-def variant(c, node, exclude, k):
+def variant(c, node, exclude, k, uid=None):
     """Another question on the same point for a grammar mistake in review: the k-th of the others in turn, so the rule is
-    what is practised, not the memory of one item."""
+    what is practised, not the memory of one item. uid: on the 内测版 the ones the learner has had before, and a new one only
+    where there is none, half of the point's left alone: the point is named above it, so the answer is never one's own."""
     rows = c.execute("SELECT id, prompt, options FROM questions WHERE node=? AND status='published' AND id!=? ORDER BY id", (node, exclude)).fetchall()
     if not rows:
         return None
+    if uid and __import__('next_service').phase1():
+        had, contrast = seen(c, uid), _contrast(c)
+        plain = [r for r in rows if r['id'] not in contrast] or rows
+        rows = [r for r in rows if str(r['id']) in had] or plain[:max(1, len(rows) - -(-(len(rows) + 1) // 2))]
     r = rows[k % len(rows)]
     opts = json.loads(r['options'])
     order = list(range(len(opts)))
@@ -518,10 +523,12 @@ def mix_nodes(c, uid, now=None):
 
 
 def _others(node, meta, rnd):
-    """Points to hide a point's questions among: the ones easily taken for it, then its level's, then any."""
+    """Points to hide a point's questions among: the ones easily taken for it, then its level's, then any; none two levels
+    or more above it (现在完成进行时 of B2 among 完成时's of A2 is a question they have not got to)."""
     import next_service as nx, graph_links as GL
-    near = {b for b, _ in GL.confusable(node)}
-    rest = rnd.sample([n for n in meta if n != node], len(meta) - 1)
+    near, up = {b for b, _ in GL.confusable(node)}, list(nx.LEVELS)
+    rest = [n for n in meta if n != node and up.index(nx.node_level(n)) < up.index(nx.node_level(node)) + 2]
+    rnd.shuffle(rest)
     return sorted(rest, key=lambda n: 0 if n in near else 1 if nx.node_level(n) == nx.node_level(node) else 2)
 
 

@@ -375,15 +375,41 @@ class RoundTests(Db):
             self.had(self.drawn(keep=True, times=1)[0])
         self.assertEqual((len(set(map(str, ids[:4])) - GB.seen(self.c, self.uid)), len(set(map(str, ids[4:])) - GB.seen(self.c, self.uid))), (2, 3))
 
+    def test_a_mistakes_other_question_is_an_old_one_and_never_uses_up_the_new(self):
+        """G1's walk: one mistake reviewed eight times, the point named above each, had left one new question of nine."""
+        ids = self.ids(); missed, done = ids[0], set()
+        self.had([missed])
+        for k in range(8):
+            q = GB.variant(self.c, P, missed, k, self.uid)['id']
+            self.assertNotEqual(q, missed)
+            self.had([q]); done.add(q)
+        self.assertEqual(len(done), 1)  # nothing else done yet: one new question, and that one from then on
+        self.had(ids[4:7])
+        self.assertEqual({GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(8)}, done | set(ids[4:7]))  # in turn
+        self.mark(ids[1:3])
+        self.c.execute('DELETE FROM item_ledger'); self.c.commit()
+        got = [GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(12)]
+        self.assertEqual((len(set(got)), set(got) & set(ids[1:3])), (4, set()))  # half stays, the contrast ones first of all
+        self.beta.return_value = False
+        self.assertEqual([GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(9)], ids[1:])  # the 正式版: as it was
+
+    def test_the_review_asks_for_the_learners_own(self):
+        import vocab_service as vs
+        ids = self.ids(); self.answer(0, False, **{'from': None}); self.had(ids[7:8])  # missed on the point's page: into 错题
+        self.clock.return_value = NOW + 2 * DAY
+        card = next(x for x in vs.queue(self.c, self.uid, part='other')['items'] if x.get('variant'))
+        self.assertEqual(card['variant']['id'], ids[7])
+
     def test_a_round_from_a_point_hides_it_among_others(self):
         self.had(self.ids()[:7])
-        near = {b for b, _ in __import__('graph_links').confusable(P)}
+        self.assertEqual({b for b, _ in __import__('graph_links').confusable(P)}, {'tense-past', 'tense-present', 'tense-perfect-continuous'})
         for _ in range(6):
             r = self.get('mix', node=P)
             by = [x['node'] for x in r['items']]
             self.assertEqual((r['kind'], len(by), by.count(P), len(set(by)), r['note']), ('point', 6, 3, 4, None))
             self.assertEqual({x['id'] for x in r['items'] if x['node'] == P}, set(self.ids()[7:]))  # its three new ones
-            self.assertTrue(near & set(by) if len(near) < 3 else set(by) - {P} <= near)
+            self.assertLess({'tense-past', 'tense-present'}, set(by))  # the ones easily taken for it, and not the B2 one
+            self.assertNotIn('tense-perfect-continuous', by)
             self.assertEqual({x['id'] for x in r['nodes']}, set(by))
         rows = {(r[0], r[1]) for r in self.c.execute("SELECT item, surface FROM item_exposures WHERE event='issued'")}
         self.assertEqual({s for _, s in rows}, {'mix'})  # no lesson, no note: an answer there is one's own
@@ -394,6 +420,8 @@ class RoundTests(Db):
         for n in meta:
             by = [x['node'] for x in self.get('mix', node=n)['items']]
             self.assertEqual((by.count(n), len(set(by) - {n})), (3, 3), n)
+            up = ('A2', 'B1', 'B2', 'C1').index
+            self.assertLess(max(up(nx.node_level(x)) for x in by) - up(nx.node_level(n)), 2, n)
 
     def test_what_ability_sends_people_to_is_made_of_those_points(self):
         self.assertEqual([self.get('mix', set=s)['items'] for s in ('firm', 'recheck')], [[], []])
