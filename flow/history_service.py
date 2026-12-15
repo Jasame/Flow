@@ -573,7 +573,8 @@ def listing(c, uid, q):
              for _, src, r in rows[:limit]]
     for it in items:
         it.pop('items', None)  # 跟读's sentences, 单词读音's words, 听两句答一句's questions: on the record only
-    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None}, 200
+    heard = {'heard': __import__('relisten_service').heard_any(c, uid)} if nx.phase1() else {}  # 清空随身听记录, offered with or without a practice record
+    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None, **heard}, 200
 
 
 # ---------- 2. one record ----------
