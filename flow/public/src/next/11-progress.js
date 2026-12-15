@@ -26,7 +26,7 @@
       <span class="wk-head"><b>这周进步</b><span class="tiny wk-total${weeks ? ' on' : ''}">${weeks ? `已达成 ${weeks} 周` : '看明细'}<span aria-hidden="true"> ›</span></span></span>
       <span class="wk-tiles">${tile('', d.remembered.now, '记住的新词', `上周 ${d.remembered.before}`)}${tile('', d.finished.now, '学完的文章', `上周 ${d.finished.before}`)}`
       + `${tile('', acc.value, '做题正确率', acc.sub)}${tile('goal' + (hb.met ? ' met' : ''), `${hb.done}<small>/${hb.goal}天</small>`, '每周目标', hb.met ? '达成 ✓' : `还差 ${hb.goal - hb.done} 天`)}</span>
-      <span class="wk-foot"><span class="week" aria-hidden="true">${hb.days.map(x => `<span class="${x.active ? 'on' : ''}${x.today ? ' today' : ''}"></span>`).join('')}</span>
+      <span class="wk-foot"><span class="week" aria-hidden="true">${hb.days.map(x => `<span class="${x.active ? 'on' : ''}${x.heard ? ' heard' : ''}${x.today ? ' today' : ''}"></span>`).join('')}</span>
         <span class="tiny muted">${empty ? '做完今天的第一步，这里就开始记录' : '数字都来自你自己的学习记录'}</span></span></button>`;
   }
   function weekCardSlot() { return S.user ? '<div class="week-slot" data-week-card></div>' : ''; }
@@ -66,10 +66,11 @@
     const day = s => { const [, m, d] = s.split('-').map(Number); return zhEn(`${m} 月 ${d} 日`, dayMonth(s)); };
     openSheet(`<div class="stack wk-sheet"><div><h2 class="h2" id="sheetTitle">这周进步</h2><span class="small muted">${day(w.from)} – ${day(w.to)} · 数字都来自你自己的学习记录</span></div>
       <section class="wk-sec" aria-label="每周目标"><div class="row between"><b>每周目标</b><span class="small ${hb.met ? 'met' : 'muted'}">本周 ${hb.done} / ${hb.goal} 天${hb.met ? ' · 达成 ✓' : ''}</span></div>
-        <div class="wk-days">${hb.days.map((d, k) => `<span class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"><i aria-hidden="true"></i><span class="tiny">${WEEKDAYS[k]}</span><span class="sr-only">${d.active ? '学了' : '没学'}</span></span>`).join('')}</div>
+        <div class="wk-days">${hb.days.map((d, k) => `<span class="${d.active ? 'on' : ''}${d.heard ? ' heard' : ''}${d.today ? ' today' : ''}"><i aria-hidden="true"></i><span class="tiny">${WEEKDAYS[k]}</span><span class="sr-only">${d.heard ? '听过' : d.active ? '学了' : '没学'}</span></span>`).join('')}</div>
         <p class="small">${hb.weeks ? zhEn(`已经有 <b>${hb.weeks}</b> 周达成了目标。`, `You've reached your goal in <b>${hb.weeks}</b> ${hb.weeks === 1 ? 'week' : 'weeks'}. `) : zhEn('还没有达成目标的周。', 'No week has reached your goal yet. ')}${zhEn(`一周学够 ${hb.goal} 天就算达成一周；哪天、哪周没学都不会清零，只会越攒越多。`,
           `A week counts once you study ${qty(hb.goal, '天', 'day')} in it. A missed day or week never resets the count; it only grows.`)}</p>
         <p class="tiny muted">学一步材料、复习几个词、做一组练习或读一篇轻松读，都算学了这一天。</p>
+        ${hb.days.some(d => d.heard) ? '<p class="tiny muted">浅色的那天是「听过」：只听了随身听，也算学了这一天。</p>' : ''}
         <div><button class="btn small" id="wkGoal" type="button">改每周目标</button></div></section>
       <section class="wk-sec" aria-label="记住的新词"><div class="row between"><b>记住的新词</b><span class="wk-num">${r.now}</span></div>
         <p class="small muted">新词要隔天复习时还记得才算，一个词只算一次。上周 ${r.before} 个。</p>

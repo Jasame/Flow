@@ -421,7 +421,7 @@ class NudgeTests(unittest.TestCase):
         self.assertIn('setPic(true)', words[words.index('function bindPic'):])
         review = (self.SRC / '60-review.js').read_text(encoding='utf-8')
         self.assertEqual(review.count('picHTML(c) || picNudgeHTML(c, wrongHere)') + review.count('const pic = picHTML(c); return `${wordHTML()}${pic || picNudgeHTML(c, wrongHere)}'), 2)  # 简洁 and 详细
-        self.assertIn("wrongHere = how === 'forgot';", review); self.assertIn("wrongHere = r === 'again';", review)
+        self.assertIn("wrongHere = how === 'forgot';", review); self.assertIn("const r = spellRating(got, want), ok = r === 'good'", review); self.assertIn("wrongHere = !ok;", review)  # a spelling not right (hard since 12-15) still offers it
 
     def test_its_words_have_english(self):
         en = (self.SRC / '01-en-words.js').read_text(encoding='utf-8')

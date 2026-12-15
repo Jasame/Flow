@@ -44,6 +44,9 @@ class Experiments(unittest.TestCase):
         for uid in (None, self.user('child', 'u14'), self.user('unknown', None), self.user('teacher', role='teacher')):
             self.assertIsNone(ex.arm(self.c, uid, 'pictures'))
             self.assertIsNone(ex.state(self.c, uid))
+            if uid:
+                self.assertEqual(ex.set_switch(self.c, uid, {'on': False})[1], 404)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM exp_optout').fetchone()[0], 0)
         uid = self.user('adult')
         self.assertIsNone(ex.arm(self.c, uid, 'no-such'))
         self.assertIsNone(ex.arm(self.c, uid, 'pictures', self.now + 31 * DAY))  # over
