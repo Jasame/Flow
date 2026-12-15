@@ -356,8 +356,7 @@ class GrammarWrites(Db):
 class ReadingWrites(Db):
     """Batch 2, reading: a text's questions given, answered and shown with their answers, on the 内测版 only."""
 
-    PACK = 'graded-quiet-room-a2'  # a text of a family: its B1 and B2 versions are the same questions to the ledger
-    FAM = 'rf:family:graded-quiet-room'
+    PACK = 'graded-quiet-room-a2'  # a text of a family: its B1 and B2 versions ask the same questions
 
     def setUp(self):
         super().setUp()
@@ -366,6 +365,10 @@ class ReadingWrites(Db):
 
     def pack(self, pid=None):
         return json.loads(nx._pack_row(self.c, self.uid, pid or self.PACK)['content'])
+
+    def fam(self, i, pid=None):
+        import practice_service as pr
+        return pr.asked(self.pack(pid), i)
 
     def give(self, at=NOW, pid=None, **k):
         with patch('time.time', return_value=at):
@@ -393,20 +396,20 @@ class ReadingWrites(Db):
     def test_a_text_gives_its_questions_and_the_answer_is_first(self):
         self.give()
         n = len(self.pack()['questions'])
-        self.assertEqual(self.rows('issued'), [(f'rq:{self.PACK}:{i}', f'{self.FAM}:{i}', 'check', '1') for i in range(n)])
+        self.assertEqual(self.rows('issued'), [(f'rq:{self.PACK}:{i}', self.fam(i), 'check', '1') for i in range(n)])
         self.assertEqual(self.rows('revealed'), [])
         e = self.answer()
         self.assertEqual((e['support'], e['first'], e['seen_answer'], e['family'], e['format'], e['assisted'], e['created']),
-                         (0, 1, 0, f'{self.FAM}:0', 'choice', 0, NOW + 60))
-        self.assertEqual(self.rows('revealed'), [(f'rq:{self.PACK}:0', f'{self.FAM}:0', 'check', '1')])
-        led = self.led(f'{self.FAM}:0')
+                         (0, 1, 0, self.fam(0), 'choice', 0, NOW + 60))
+        self.assertEqual(self.rows('revealed'), [(f'rq:{self.PACK}:0', self.fam(0), 'check', '1')])
+        led = self.led(self.fam(0))
         self.assertEqual((led['first_issued'], led['first_attempt'], led['first_revealed'], led['max_support']), (NOW, NOW + 60, NOW + 60, 0))
-        self.assertIsNone(self.led(f'{self.FAM}:1')['first_attempt'])
+        self.assertIsNone(self.led(self.fam(1))['first_attempt'])
 
     def test_another_version_of_the_text_is_the_same_question(self):
         self.answer()
         e = self.answer(NOW + 2 * DAY, 'graded-quiet-room-b1')
-        self.assertEqual((e['family'], e['first'], e['seen_answer']), (f'{self.FAM}:0', 0, 1))
+        self.assertEqual((e['family'], e['first'], e['seen_answer']), (self.fam(0), 0, 1))
         self.assertEqual(self.answer(NOW + 2 * DAY, 'graded-quiet-room-b1', 1)['first'], 1)  # its second question is still new
 
     def test_help_and_an_older_page(self):
@@ -429,7 +432,7 @@ class ReadingWrites(Db):
         e = self.answer(NOW + 4 * DAY, at=NOW + 60)  # on the phone, on the first day, without a network until the fifth
         self.assertEqual((e['created'], e['first'], e['seen_answer']), (NOW + 60, 1, 0))
         self.assertNotIn('late', json.loads(e['details']))
-        self.assertEqual(self.led(f'{self.FAM}:0')['first_attempt'], NOW + 60)
+        self.assertEqual(self.led(self.fam(0))['first_attempt'], NOW + 60)
         later = self.c.execute("SELECT * FROM learning_events WHERE item='graded-quiet-room-b1'").fetchone()
         self.assertEqual((later['first'], later['seen_answer']), (0, 1))  # the fourth day's answer was not the first after all
         for k, at in ((0, NOW + 60 - 7.1 * DAY), (1, NOW + 2 * DAY)):  # too old, or a clock far ahead: counted when it came
@@ -445,7 +448,7 @@ class ReadingWrites(Db):
             self.answer(NOW + 1, at=at, sent=at + 1)  # answered and sent at once
             e = self.answer(NOW + 2 * DAY, 'graded-quiet-room-b1', at=at + DAY, sent=at + 2 * DAY)  # the next day, sent a day later
             self.assertEqual((e['created'], e['first'], e['seen_answer'], json.loads(e['details']).get('late')), (NOW + DAY, 0, 1, None), off)
-            self.assertEqual(self.led(f'{self.FAM}:0')['first_attempt'], NOW)
+            self.assertEqual(self.led(self.fam(0))['first_attempt'], NOW)
             for t in ('learning_events', 'next_check_answers', 'item_ledger', 'item_exposures'):
                 self.c.execute('DELETE FROM ' + t)
         for k, (at, sent) in enumerate(((True, 5), ('9', 5), (float('nan'), NOW), (-5, NOW), (10 ** 400, NOW), (None, NOW))):  # nothing to go by: now
@@ -478,12 +481,12 @@ class ReadingWrites(Db):
         """The app keeps today's texts on the phone by itself, answers and all (99-boot.js keepTodayOffline)."""
         self.assertIn('answers', self.give(offline=True))
         n = len(self.pack()['questions'])
-        self.assertEqual(self.rows('issued'), [(f'rq:{self.PACK}:{i}', f'{self.FAM}:{i}', 'offline', '1') for i in range(n)])
-        self.assertEqual((self.rows('revealed'), self.led(f'{self.FAM}:0')), ([], None))
+        self.assertEqual(self.rows('issued'), [(f'rq:{self.PACK}:{i}', self.fam(i), 'offline', '1') for i in range(n)])
+        self.assertEqual((self.rows('revealed'), self.led(self.fam(0))), ([], None))
         self.assertTrue(hs.listing(self.c, self.uid, {})[0]['marks'])  # kept all the same, so it can be deleted
         e = self.answer(NOW + 3 * DAY, at=NOW + DAY)  # answered without a network, sent two days later
         self.assertEqual((e['first'], e['seen_answer'], e['created']), (1, 0, NOW + DAY))
-        led = self.led(f'{self.FAM}:0')
+        led = self.led(self.fam(0))
         self.assertEqual((led['first_issued'], led['first_attempt'], led['first_revealed']), (None, NOW + DAY, NOW + DAY))
         self.assertEqual([r[0] for r in self.c.execute("SELECT created FROM item_exposures WHERE event='revealed'")], [NOW + DAY])
         e = self.answer(NOW + 4 * DAY, 'graded-quiet-room-b1')
@@ -503,7 +506,7 @@ class ReadingWrites(Db):
         with patch('time.time', return_value=NOW):
             self.assertEqual(nx.listen_check(self.c, self.uid, {'pack': pid, 'index': i, 'choice': 0, 'support': 0})[1], 200)
         e = self.answer(NOW + 60, pid, i)
-        self.assertEqual((e['family'], e['first'], e['seen_answer']), (f'{self.FAM}:{i}', 0, 1))
+        self.assertEqual((e['family'], e['first'], e['seen_answer']), (self.fam(i), 0, 1))
 
     def test_a_question_answered_before_the_ledger_is_not_new(self):
         self.beta.return_value = False
@@ -513,6 +516,21 @@ class ReadingWrites(Db):
         e = self.answer(NOW + DAY, 'graded-quiet-room-b1')
         self.assertEqual((e['first'], e['seen_answer']), (0, 1))
         self.assertEqual(self.answer(NOW + DAY, 'graded-club-budget-a2')['first'], 1)  # another family
+        self.assertEqual(self.answer(NOW + DAY, 'graded-deadline-a2', 1)['first'], 1)  # the same text's other question
+
+    def test_another_version_is_the_same_question_only_if_it_asks_the_same(self):
+        a2, b1, b2 = (f'graded-quiet-room-{x}-r30' for x in ('a2', 'b1', 'b2'))  # the versions on the site
+        self.assertTrue(self.fam(0, a2).startswith('rf:family:graded-quiet-room:'))
+        self.assertEqual(self.fam(0, a2), self.fam(0, b1))
+        self.assertEqual(len({self.fam(0, a2), self.fam(0, b2), *(self.fam(1, x) for x in (a2, b1, b2))}), 5)
+        for old in (True, False):  # in the records from before the ledger, then in the ledger
+            self.beta.return_value = not old
+            self.answer(NOW, a2); self.answer(NOW, a2, 1)
+            self.beta.return_value = True
+            got = [(e['first'], e['seen_answer']) for e in (self.answer(NOW + DAY, b1), self.answer(NOW + DAY, b1, 1), self.answer(NOW + DAY, b2))]
+            self.assertEqual(got, [(0, 1), (1, 0), (1, 0)], old)
+            for t in ('learning_events', 'next_check_answers', 'item_ledger', 'item_exposures'):
+                self.c.execute('DELETE FROM ' + t)
 
     def test_a_wording_whose_length_gives_the_answer_away(self):
         import practice_service as pr

@@ -1,5 +1,5 @@
 """Instructional labels, observed skill bands and explainable personalized material selection."""
-import json,re,time,math
+import hashlib,json,re,time,math
 from collections import Counter
 LEVELS=('A2','B1','B2');SKILLS=('listening','speaking','reading','writing');DAY=86400
 
@@ -12,10 +12,10 @@ def schema(c):
 def family(p):return 'family:'+p['family'] if p.get('family') else p['id']
 
 # ---- The questions of a text as items of the evidence contract (G1-events.md §2, batch 2, 2026-12-15) ----
-# Item rq:<pack>:<i>, family rf:<family>:<i>: a rewritten version of a text, and the same question answered by listening
-# (先盲听), are one family, so an answer shown in one makes it an old question in the others. Some rewritten versions ask
-# something else under the same number; they count as the same question all the same, the strict side. Its version is the
-# question's rev (content_v50: reworded wrong options count up; the family stays, so it is still an old question).
+# Item rq:<pack>:<i>, family rf:<family>:<the prompt's hash>: the same question in a rewritten version of a text, or answered
+# by listening (先盲听), is one family, so an answer shown in one makes it an old question in the others. By its prompt, not
+# its number: in none of the site's 36 families do all three versions ask the same under one number (12-15). Its version is
+# the question's rev (content_v50: reworded wrong options count up; the prompt and so the family stay: still an old question).
 _FLAWS=None
 def flaws():
  """{pack: {i: [rev, …]}}: versions whose right answer can be picked by its length alone (corpus_data/question-flaws.json, B4)."""
@@ -25,6 +25,9 @@ def flaws():
   f=app.ROOT/'corpus_data'/'question-flaws.json'
   _FLAWS=json.loads(f.read_text(encoding='utf-8'))['flaws'] if f.is_file() else {}
  return _FLAWS
+def asked(p,i):
+ prompt=' '.join(str(p['questions'][i].get('prompt') or '').split()).lower()
+ return f"rf:{family(p)}:{hashlib.sha1(prompt.encode()).hexdigest()[:8]}"
 def rev(q):return q['rev'] if type(q.get('rev')) is int else 1
 def flawed(pid,i,version):return version in flaws().get(pid,{}).get(str(i),())
 def rev_given(c,uid,p,i,now):
@@ -35,11 +38,18 @@ def rev_given(c,uid,p,i,now):
  return int(r[0]) if r and str(r[0] or '').isdigit() else rev(p['questions'][i])
 def items(p,n=None):
  """[(item, family, version)] of a text's first n questions (all of them without n), for event_service.expose and issue."""
- return [(f"rq:{p['id']}:{i}",f'rf:{family(p)}:{i}',str(rev(q))) for i,q in enumerate((p.get('questions') or [])[:n])]
+ return [(f"rq:{p['id']}:{i}",asked(p,i),str(rev(q))) for i,q in enumerate((p.get('questions') or [])[:n])]
 def _before(c,uid,p,i,now):
- """An answer to this question, or to its family's, in the records from before the ledger."""
- return bool(c.execute("SELECT 1 FROM learning_events e LEFT JOIN lab_packs k ON k.id=e.item WHERE e.user_id=? AND e.node='skill:reading' AND e.source LIKE ? "
- "AND e.created<? AND (e.item=? OR json_extract(k.content,'$.family')=?) LIMIT 1",(uid,f'next:%:q{i}',now,p['id'],p.get('family'))).fetchone())
+ """An answer to this question, or to the same one in another version of the text, in the records from before the ledger."""
+ for pid,source,content in c.execute("SELECT e.item,e.source,k.content FROM learning_events e LEFT JOIN lab_packs k ON k.id=e.item WHERE e.user_id=? "
+ "AND e.node='skill:reading' AND e.source LIKE 'next:%:q%' AND e.created<? AND (e.item=? OR json_extract(k.content,'$.family')=?)",(uid,now,p['id'],p.get('family'))):
+  j=source.rsplit(':q',1)[1]
+  if pid==p['id']:
+   if j==str(i):return True
+  else:
+   q=json.loads(content)
+   if j.isdigit() and int(j)<len(q.get('questions') or []) and asked(q,int(j))==asked(p,i):return True
+ return False
 def _reveal(c,uid,p,i,surface,now):
  """Its answer shown, in the wording they had."""
  __import__('event_service').expose(c,uid,'revealed',surface,[(*items(p)[i][:2],str(rev_given(c,uid,p,i,now)))],now)

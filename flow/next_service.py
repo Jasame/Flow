@@ -1952,7 +1952,7 @@ def listen_check(c, uid, data):
     if uid:
         # a repeat of one operation is one answer: the same source, so attempt() keeps the first
         _evidence(c, uid, 'listen:' + p['id'], 'listen:' + (key[0] or repr(time.time())), 'gist', f"lq:{p['id']}:{i}",
-                  f'rf:{_material(p)}:{i}', 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
+                  __import__('practice_service').asked(p, i), 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
                   support=ER.support_level('listen', ER.client_level(data)))
         c.commit()
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
