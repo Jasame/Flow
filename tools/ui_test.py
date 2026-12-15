@@ -4222,12 +4222,14 @@ def speak_bar_check(browser):
           y1 <= y0 - 100 and abs(y2 - y1) <= 1 and not errors, {'at the end': y0, 'after the finger': y1, 'after the answer was whole': y2, 'errors': errors[:1]})
     # The learner's own line is gone to whatever came just before: sending folds the hint in the bar, the page is
     # shorter and an iPad steps it back some 40 px with no hand on it (B8). Here the page is put back 60 px as the line
-    # is sent; and the learner reading back for real, who then sends a line, is taken to it as well.
+    # is sent, the finger having moved a little on the send key as fingers do; and the learner reading back for real,
+    # who then sends a line, is taken to it as well.
     to_end(); pg.wait_for_timeout(1300)
-    pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.evaluate('scrollTo(0, scrollY - 60)')
+    pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.')
+    pg.evaluate("document.getElementById('dlgSend').dispatchEvent(new Event('touchmove', { bubbles: true }))"); pg.click('#dlgSend'); pg.evaluate('scrollTo(0, scrollY - 60)')
     pg.wait_for_function('window.__sse', timeout=8000); pg.wait_for_timeout(1200); xa = pg.evaluate(READ); wa = pg.evaluate("document.getElementById('chat').lastElementChild.className")
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]})); pg.wait_for_timeout(900); xb = pg.evaluate(READ); finish(pg)
-    check(dev, '口语情景, a line sent and the page stepped back 60 px with no hand on it (the bar got shorter): the line and the answer after it are gone to',
+    check(dev, '口语情景, a line sent with a finger that moved on the key, and the page stepped back 60 px (the bar got shorter): the line and the answer after it are gone to',
           'dlg-wait' in wa and xa['bottom'] <= xa['bar'] + 1 and clear(xb) and not errors, {'the waiting line': (wa, xa['bottom'], xa['bar']), 'the answer': (xb['bottom'], xb['bar']), 'errors': errors[:1]})
     tries = 0; y0 = pg.evaluate('scrollY')
     while tries < 5 and pg.evaluate('scrollY') > y0 - 100:
@@ -4237,6 +4239,22 @@ def speak_bar_check(browser):
     xa = pg.evaluate(READ); finish(pg)
     check(dev, '口语情景, reading back and a line sent from there: the page goes to that line',
           y1 <= y0 - 100 and xa['bottom'] <= xa['bar'] + 1 and not errors, {'at the end': y0, 'read back to': y1, 'the waiting line': (xa['bottom'], xa['bar']), 'errors': errors[:1]})
+    # A sentence that fits on the answer's last line makes it no taller: 「有新回答」 is shown for it all the same.
+    HIGH = "document.getElementById('chat').lastElementChild.offsetHeight"
+    begin(pg); moved = go_back(); pg.wait_for_timeout(600); m0 = pg.evaluate(MORE); h0 = pg.evaluate(HIGH)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': 'OK.'})); pg.wait_for_timeout(600); m1 = pg.evaluate(MORE); h1 = pg.evaluate(HIGH); finish(pg)
+    check(dev, '口语情景, gone back to read and a short sentence is added to the answer: 「有新回答」 is shown, and was not before',
+          moved and m0 and not m0['shown'] and m1 and m1['shown'] and not errors, {'scrolled back': moved, 'key before': m0, 'key after': m1, 'the answer taller by': h1 - h0, 'errors': errors[:1]})
+    # The window made narrow while reading back (iPad side by side): the bar is no longer stuck and the page is a phone's,
+    # which has no reading back: no key left over, and its own scrolling to a new line is not held.
+    pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(1500); m3 = pg.evaluate(MORE)
+    first = pg.evaluate("document.getElementById('dlgIn').firstElementChild.className"); pg.screenshot(path=str(OUT / 'tablet-speak-820-new-reply.png'))
+    check(dev, '口语情景, reading back with 「有新回答」 shown and the screen turned upright: the key is still there, the first thing in the bar (the hint comes under it)',
+          m3 and m3['shown'] and m3['h'] >= 56 and 'dlg-new' in first and not errors, {'key': m3, 'first in the bar': first, 'errors': errors[:1]})
+    pg.set_viewport_size({'width': 500, 'height': 820}); pg.wait_for_timeout(1200)
+    stuck = pg.evaluate("getComputedStyle(document.getElementById('dlgIn')).position"); back = pg.evaluate("document.getElementById('chat').dataset.back || ''"); m2 = pg.evaluate(MORE)
+    check(dev, '口语情景, reading back and the window made narrow: nothing of the reading back is left (no key, the page scrolls to new lines as a phone does)',
+          stuck != 'sticky' and back == '' and m2 and not m2['shown'] and not errors, {'the bar': stuck, 'reading back': back, 'key': m2, 'errors': errors[:1]})
     ctx.close()
     # the screen turned upright some seconds after the learner scrolled by hand (back, and to the end again), the browser
     # throwing the page to its top first as iOS does: that jump is not the learner reading back, the last answer is in sight

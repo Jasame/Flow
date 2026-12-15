@@ -55,7 +55,7 @@
       if (w !== wide) {
         wide = w;
         if (wide) { side.appendChild(goals); side.appendChild(hint); if (useful) side.appendChild(useful); }
-        else { page.insertBefore(goals, side); if (useful) page.insertBefore(useful, side); box.insertBefore(hint, box.firstChild); }
+        else { page.insertBefore(goals, side); if (useful) page.insertBefore(useful, side); box.insertBefore(hint, box.firstChild); const k = box.querySelector('.dlg-new'); if (k) box.insertBefore(k, box.firstChild); }
       }
       fold();
     }
@@ -106,12 +106,17 @@
     //   record key, 「有新回答」). A new line does not end it: the answer come while they read an earlier line stays
     //   under the bar, and 「有新回答」 over the bar says so and goes there (news: something came or grew under the bar
     //   since they left). 46-speak.js asks chat.dataset.back before its own scrolling to a new line or to the box.
-    // - The learner's own line (and the line that says the answer is on its way) is always gone to. Sending a line also
-    //   folds the hint in the bar: the page is shorter, an iPad steps it back some 40 px, and that is not them reading
-    //   back (B8): no scroll back with no hand seen counts for 0.6 s after a key of the bar, nor just after the page got shorter.
-    let tail = null, tailH = 0, due = 0, atEnd = true, news = false, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0;
+    // - A line sent is gone to: a key of the bar puts the learner at the end. Sending also folds the hint in the bar: the
+    //   page is shorter, an iPad steps it back some 40 px, and that is not them reading back (B8): no scroll back with
+    //   no hand seen counts for 0.6 s after a key of the bar, nor just after the page got shorter. Their own line is
+    //   not gone to for being theirs: a spoken one is written in when it has been made out, a while after the key, and
+    //   by then they may be reading an earlier line. A finger that moved on the key, or the space bar that is the record
+    //   key, is no hand on the page: the key ends the moment.
+    // - 「有新回答」 goes by what is written, not by height (a short sentence fits on the last line), and a line taken
+    //   away again (a turn that failed) is nothing new. A window made narrow has no bar stuck and no reading back.
+    let tail = null, tailLen = 0, tailN = 0, due = 0, atEnd = true, news = false, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0, shrunk = null;
     const more = document.createElement('button'); more.type = 'button'; more.className = 'btn small dlg-new'; more.hidden = true;  // shown only while reading back, which a phone's page never is
-    more.textContent = zhEn('有新回答', 'New reply') + ' ↓'; box.insertBefore(more, box.firstChild);
+    more.textContent = zhEn('有新回答', 'New reply') + ' ↓'; more.setAttribute('aria-label', zhEn('有新回答', 'New reply')); box.insertBefore(more, box.firstChild);
     const mark = () => { if (atEnd) { news = false; delete chat.dataset.back; } else chat.dataset.back = '1'; more.hidden = atEnd || !news; };
     const HAND = ['touchmove', 'wheel', 'keydown', 'mousedown'];
     const vv = window.visualViewport;
@@ -126,23 +131,23 @@
       if (chat.isConnected) return false;
       removeEventListener('scroll', scrolled); removeEventListener('resize', sized); HAND.forEach(n => removeEventListener(n, hand));
       if (vv) vv.removeEventListener('resize', sized);
+      if (shrunk) shrunk.disconnect();
       return true;
     };
     const clear = () => {
       due = 0;
       if (gone()) return;
       const w = where();
-      if (!w) { tail = chat.lastElementChild; return; }
-      const fresh = w.m !== tail, h = w.m.offsetHeight;
-      if (fresh && !atEnd && (w.m.classList.contains('me') || w.m.classList.contains('dlg-wait'))) { atEnd = true; mark(); }
-      if (!atEnd && (fresh || h > tailH) && w.under > 1) news = true;
-      tail = w.m; tailH = h;
+      if (!w) { tail = chat.lastElementChild; if (!atEnd) { atEnd = true; mark(); } return; }
+      const fresh = w.m !== tail, len = w.m.textContent.length, n = chat.children.length;
+      if (!atEnd && (fresh ? n >= tailN : len > tailLen) && w.under > 1) news = true;
+      tail = w.m; tailLen = len; tailN = n;
       if (!atEnd) { mark(); return; }  // reading back
       const wait = hold - Date.now();
       if (!fresh && wait > 0) { clearTimeout(later); later = setTimeout(soon, wait + 20); return; }
       if (w.under <= 1) return;  // clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
-      if (by < 0) own = Date.now() + 700;
+      if (fresh && by < -1) own = Date.now() + 700;  // the step back it is about to make
       if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED || Date.now() < jump ? 'auto' : 'smooth' });
     };
     function soon() { if (!due) due = requestAnimationFrame(clear); }
@@ -160,12 +165,12 @@
       else if (back && atEnd && (handed || (now > jump && now > own))) { atEnd = false; left = handed ? 0 : now; mark(); }
     }
     // typing in the box is no hand on the page; the paging keys are, there too
-    function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target) || (e.type === 'keydown' && /^Page/.test(e.key || ''))) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
+    function hand(e) { if (e.type === 'keydown' && e.defaultPrevented) return; if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target) || (e.type === 'keydown' && /^Page/.test(e.key || ''))) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
     lastY = vv ? vv.pageTop : scrollY;
-    box.addEventListener('click', e => { if (!e.target.closest('button')) return; own = Math.max(own, Date.now() + 600); if (atEnd) return; atEnd = true; hold = 0; mark(); soon(); }, true);
-    if (window.ResizeObserver) { let docH = 0; new ResizeObserver(es => { const h = es[0].contentRect.height; if (h < docH - 1) own = Math.max(own, Date.now() + 300); docH = h; }).observe(document.documentElement); }
+    box.addEventListener('click', e => { if (!e.target.closest('button')) return; byHand = 0; own = Math.max(own, Date.now() + 600); if (atEnd) return; atEnd = true; hold = 0; mark(); soon(); }, true);
+    if (window.ResizeObserver) { let docH = 0; shrunk = new ResizeObserver(es => { const h = es[0].contentRect.height; if (h < docH - 1) own = Math.max(own, Date.now() + 300); docH = h; }); shrunk.observe(document.documentElement); }
     addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', sized);
     HAND.forEach(n => addEventListener(n, hand, { passive: true }));
     if (vv) vv.addEventListener('resize', sized);
