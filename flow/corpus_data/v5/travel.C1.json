@@ -169,7 +169,7 @@
         "evidence": "unlocking a scene that would otherwise fade"
       },
       {"type": "vocab", "prompt": "What does \"punch above its weight\" mean in \"can punch above its weight\"?", "options": ["weigh more than you think when you pack it", "have more effect or value than you would expect", "break easily if it is carried in a suitcase", "cost more than it should in a tourist shop"], "answer": 1, "rev": 2, "evidence": "can punch above its weight"},
-      {"type": "detail", "prompt": "According to the writer, what kind of souvenir can travel home \"in your head\"?", "options": ["A snow globe shaped like a lighthouse", "A new habit, such as an afternoon rest", "A fridge magnet from a famous view", "A carved wooden elephant"], "answer": 1, "rev": 2, "evidence": "A new habit, such as an afternoon rest or a different way of making coffee, can travel home in your head"}
+      {"type": "detail", "prompt": "According to the writer, what kind of souvenir can travel home \"in your head\"?", "options": ["A few facts learned from a tour guide", "A new habit, such as an afternoon rest", "The language you barely spoke there", "The name of a good hotel"], "answer": 1, "rev": 2, "evidence": "A new habit, such as an afternoon rest or a different way of making coffee, can travel home in your head"}
     ],
     "dictation_index": 3,
     "vocabulary": [
