@@ -415,6 +415,7 @@ flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
 flow/tests/test_evidence.py
 flow/tests/test_evidence_contract.py
+flow/tests/test_ex_zh_marks.py
 flow/tests/test_exam_mistakes.py
 flow/tests/test_exam_sprint.py
 flow/tests/test_experiments.py
