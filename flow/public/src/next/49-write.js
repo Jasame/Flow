@@ -133,7 +133,7 @@
       // 换一句 reuses the textarea and the result container for the next prompt.
       const current = () => out.isConnected && owner === snapOwner() && task.value === prompt;
       try {
-        const q = rid('wr'), mine = ta.value, x = (await api('/api/next/writing', { type: cur, text: mine, task: prompt, request_id: q })).result;
+        const mine = ta.value, q = sameRid('wr', [cur, mine, prompt]), x = (await api('/api/next/writing', { type: cur, text: mine, task: prompt, request_id: q })).result;
         if (!current()) return;
         out.innerHTML = writeResult(x) + '<div class="redo-host"></div>';
         redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js): the corrected places, written again

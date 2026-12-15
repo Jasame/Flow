@@ -573,7 +573,8 @@ def listing(c, uid, q):
              for _, src, r in rows[:limit]]
     for it in items:
         it.pop('items', None)  # 跟读's sentences, 单词读音's words, 听两句答一句's questions: on the record only
-    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None}, 200
+    heard = {'heard': __import__('relisten_service').heard_any(c, uid)} if nx.phase1() else {}  # 清空随身听记录, offered with or without a practice record
+    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None, **heard}, 200
 
 
 # ---------- 2. one record ----------
@@ -692,6 +693,13 @@ def _remove(c, uid, rows, results, mistakes):
     """Deletes these lab_jobs rows (with the disputes on them and the 周报 sentences kept from them); with mistakes, the
     mistake cards the results made, as delete_card does (their review history stays, unlinked). Returns the cards gone."""
     ids = [r['id'] for r in rows]
+    if _table(c, 'task_outcomes'):  # what these practices left as learning evidence goes with them (B6, 12-15)
+        for part in _chunks(['ai:' + r['request_id'] for r in rows if r['request_id']]):
+            q = ','.join('?' * len(part))
+            c.execute("DELETE FROM learning_events WHERE user_id=? AND node LIKE 'u:%%' AND source IN (%s)" % q, (uid, *part))
+            c.execute('DELETE FROM task_outcomes WHERE user_id=? AND attempt IN (%s)' % q, (uid, *part))
+        for job in ids:
+            c.execute('DELETE FROM task_outcomes WHERE user_id=? AND attempt LIKE ?', (uid, f'redo:{job}:%'))
     for part in _chunks(['j%d' % x for x in ids]):  # its 「让 AI 听一下」 tries (resay): they hold the learner's line
         ids += [x[0] for x in c.execute("SELECT id FROM lab_jobs WHERE user_id=? AND kind='next-resay' AND CASE WHEN json_valid(result) "
                                         "THEN json_extract(result,'$.record') END IN (%s)" % ','.join('?' * len(part)), (uid, *part))]
@@ -793,6 +801,8 @@ def delete_all(c, uid, data):
     # item is new again after this, the learner's right
     c.execute('DELETE FROM item_exposures WHERE user_id=?', (uid,))
     c.execute('DELETE FROM item_ledger WHERE user_id=?', (uid,))
+    c.execute("DELETE FROM learning_events WHERE user_id=? AND node LIKE 'u:%'", (uid,))  # listening answers have no job
+    c.execute('DELETE FROM task_outcomes WHERE user_id=?', (uid,))
     c.commit()
     return {'ok': True, 'records': records, 'mistakes': gone}, 200
 
@@ -899,6 +909,8 @@ def _note_redo(c, uid, job, i, how, ok):
     _redo_table(c)
     c.execute('INSERT INTO next_redo(user_id, job, i, how, ok, created) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id, job, i, how) '
               'DO UPDATE SET ok=excluded.ok, created=excluded.created', (uid, job, i, how, None if ok is None else int(ok), __import__('time').time()))
+    if __import__('next_service').phase1():  # 改错重做 done or not, as the learner (or the page) reports it
+        __import__('event_service').outcome(c, uid, 'redo:' + how, f'tf:redo:{job}:{i}', f'redo:{job}:{i}:{how}', ok, 'self')
 
 
 def redo(c, uid, data):

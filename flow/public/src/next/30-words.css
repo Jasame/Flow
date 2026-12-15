@@ -45,6 +45,11 @@ details.basis[open]>summary{margin-bottom:0}
 .ex .gap.open{min-width:0;color:var(--green-ink);font-weight:700;background:var(--green-soft);border-radius:4px;padding:0 3px}
 .wordbig{font-family:var(--serif);font-size:clamp(34px,9vw,46px);font-weight:700;letter-spacing:-.01em;line-height:1.1;word-break:break-word}
 .review .ph{color:var(--muted);font-family:var(--serif);display:flex;gap:8px;align-items:center;justify-content:center}
+/* 「英」 (phHTML, 00-head.js): smaller than the transcription, in its grey, on the line the transcription starts on; not copied with it */
+.ph-tag{font-family:var(--sans);font-size:max(11px,.78em);margin-right:.35em;-webkit-user-select:none;user-select:none}
+.ph-uk{white-space:nowrap}
+.ph-ipa{white-space:normal}
+[data-ph=uk] .ph-tag{display:none}
 .mean-q{font-size:calc(18px*var(--tz));line-height:1.6}
 .mean-a{font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
 .review.open-card{align-content:start;padding-top:12px}
@@ -208,7 +213,14 @@ main>h1.sr-only+*{margin-top:0}
 .wp-top>#bookSoon{margin:-4px 4px 12px}
 /* four equal tiles, the icons in ink */
 .tools.wp-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px}
-.tools.wp-tools a,.tools.wp-tools button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:76px;padding:10px 2px;border:0;border-radius:16px;background:var(--paper);color:var(--ink);font-size:var(--t-sub);text-decoration:none}
+.tools.wp-tools a,.tools.wp-tools button{display:grid;justify-items:center;align-content:start;gap:6px;min-height:76px;padding:13px 2px 10px;border:0;border-radius:16px;background:var(--paper);color:var(--ink);font-size:var(--t-sub);text-decoration:none}
+/* a long English name takes two lines inside its tile (the icons stay level); a Chinese one is never cut */
+.tools.wp-tools span{max-width:100%;white-space:normal;word-break:keep-all;text-align:center;line-height:1.3}
+/* a very narrow window (a folded phone, a split screen): two by two, so a name stays whole */
+@media (max-width:319px){
+  .tools.wp-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tools.wp-tools a,.tools.wp-tools button{min-height:64px;padding-block:8px}
+}
 .tools.wp-tools .fi{width:24px;height:24px;color:var(--ink);stroke:currentColor}  /* over .tools svg's green (91-refresh.css): the icons in ink */
 /* the stats: a fold in its place — the name in ink (D2: an entry drawn faint is hard to find), what is inside grey on the right */
 details.fold.wp-stats{background:var(--sunk);border-radius:16px;margin:0 0 12px;padding:0}
@@ -220,10 +232,11 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .wp-stats-in{padding:0 16px 16px}
 @media (prefers-reduced-motion:reduce){details.fold.wp-stats>summary::after{transition:none}}
 /* the search, and a three-way switch beside it instead of the row of chips */
-.wp-search{display:flex;align-items:center;gap:8px;margin:0 0 12px}
-.wp-search .searchrow{flex:1;min-width:0;margin:0}
+/* (the search keeps room for its words: with less than 140px left for it the switch goes below, as wide as the search) */
+.wp-search{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
+.wp-search .searchrow{flex:999 1 140px;min-width:0;margin:0}
 .wp-search .searchrow input{width:100%}
-.seg.wp-filt{flex:none;display:grid;grid-template-columns:repeat(3,auto);gap:2px;margin:0;padding:3px;border-radius:12px}
+.seg.wp-filt{flex:1 0 auto;display:grid;grid-template-columns:repeat(3,auto);gap:2px;margin:0;padding:3px;border-radius:12px}
 .seg.wp-filt button{padding:6px 12px;font-size:var(--t-body);font-weight:400;color:var(--ink2)}
 .seg.wp-filt button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
 /* one word a row: the English left (serif), the meaning grey on the right, one line each */

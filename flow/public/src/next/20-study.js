@@ -207,6 +207,9 @@
     const prev = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
     tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.step === st.step)));
     const head = view.querySelector('.study-head'); if (head) head.dataset.at = st.step;
+    // a material's four steps: on a very short sideways screen the bottom tabs step aside for the text
+    // (99-zz-study-short.css); route() takes the class off
+    document.body.classList.add('studying');
     function paintVersion() {
       const v = view.querySelector('#studyVersion');
       if (v) v.textContent = m.variant && !st.showOriginal ? ' → ' + m.variant.level : '';

@@ -97,7 +97,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.where == 'msi'
     runs-on: ubuntu-24.04
-    timeout-minutes: 27  # ci_runner.MAIN_WATCH_MINUTES (25) for main, plus a little; a pull request's watch gives up at 10
+    timeout-minutes: 30  # ci_runner.MAIN_WATCH_MINUTES (25) for main, plus its last questions (the cancel and the new run, 3 tries of 20 s timeout each); a pull request's watch gives up sooner
     permissions:
       contents: read
       actions: write
@@ -133,6 +133,24 @@ jobs:
       - name: Python 3.11 on the MSI (tools/msi-setup.sh installs it), in a venv of this job's own
         if: runner.environment == 'self-hosted'
         run: python3.11 -m venv "$RUNNER_TEMP/venv" && echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      # Some tests run the page's own script in node. The MSI's runners have no node on PATH, so those tests skipped
+      # there and the share still said ok (2026-12-15: a broken test reached main). Same version as the frontend job.
+      - name: Was node on this machine already (for the record)
+        run: command -v node || echo 'no node on PATH before setup-node'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: node is there
+        run: node --version
+      # The encrypted backup test needs age; neither machine has it. Unpacked into the job's own folder: the MSI's
+      # runners have no root.
+      - name: age (for flow/tests/test_backup_age.py)
+        run: |
+          if command -v age >/dev/null; then exit 0; fi
+          if [ "${{ runner.environment }}" != self-hosted ]; then sudo apt-get update -qq; fi
+          mkdir "$RUNNER_TEMP/age" && cd "$RUNNER_TEMP/age"
+          apt-get download -q age && dpkg -x age_*.deb .
+          echo "$RUNNER_TEMP/age/usr/bin" >> "$GITHUB_PATH"
       - name: Playwright (prints the 操作指南 PDF with the installed Chrome)
         run: python -m pip install --quiet playwright==1.49.1
       - name: The files a release builds (next.js, next.css, the guide PDF and its manifest)
@@ -207,6 +225,7 @@ jobs:
           python tools/test_history_redo.py
           python tools/test_offline_audio.py
           python tools/test_offline_tabs.py
+          python tools/test_ai_retry_charge.py
       - name: Card, start and voice layout regressions
         if: matrix.share == 2
         run: |

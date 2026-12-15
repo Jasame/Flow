@@ -32,7 +32,11 @@
 .radar-gap{margin:6px 0 0}
 .radar-about{margin:0 4px}
 .radar-page .rbar .down{color:var(--muted)}
-.rdim .tiny a.link.rgap{display:block;white-space:normal}
+/* 「差距最大：…」 under 去测 / 重测 (B8's device run, 2026-12-15): the two links' tap areas overlapped by 15 px, since each
+   small link takes taps 44 px high (99-tap.css). This one is a row of its own, 44 high, 10 px under the line above; the
+   lines of a skill sit a little further apart */
+.rdim .tiny a.link.rgap{display:flex;align-items:center;min-height:44px;margin-top:10px;padding:0;white-space:normal}
+.radar-each .rdim{gap:6px}
 @media (prefers-color-scheme:dark){.rdr .w1{fill:var(--line)}.rdr .w2{fill:var(--sunk);opacity:1}}
 .rdim{display:grid;gap:4px;padding:10px 4px}
 .rbar{display:flex;align-items:center;gap:10px}
@@ -40,6 +44,10 @@
 .rbar .up{color:var(--ok-ink);font-weight:700;font-size:var(--t-note)}
 .rbar .down{color:var(--red);font-weight:700;font-size:var(--t-note)}
 .spark{width:60px;height:20px;flex:none}
+/* 「和上次差不多」 beside the number (B8, 2026-12-15: at 280 wide it broke into three lines): always one line. Where the
+   row has no room for the bar, the number, these words and the little chart, the words and the chart go under the bar */
+.rbar>.tiny{white-space:nowrap}
+@media (max-width:339px){.rbar{flex-wrap:wrap;row-gap:2px}.rbar>.vbar{flex-basis:calc(100% - 44px)}}
 .spark polyline{fill:none;stroke:var(--green);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
 .goal-row{padding:6px 0}
 @media (prefers-reduced-motion:reduce){.rdr .cur{transition:none;transform:none;opacity:1}}

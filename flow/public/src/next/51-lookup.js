@@ -141,7 +141,7 @@
     out.innerHTML = `<section class="card lk-card stack-s">
         ${(e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
         <div class="lk-top${pic ? ' has-pic' : ''}">
-        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b><span class="lk-pron">${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}</span>${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
+        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b><span class="lk-pron">${e.phonetic ? `<span class="lk-ipa">${phHTML(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}</span>${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
         ${pic}
         <div class="lk-def stack-s">${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
         ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${definitionHTML(e, senses.map(s => `<p>${esc(s)}</p>`).join(''))}</div>${senses.length ? meanBadHTML(e.lemma || word) : ''}`}</div></div>
@@ -195,7 +195,7 @@
     const tok = lookupView.tok;
     async function ask(failed) {
       try {
-        const r = await api('/api/next/lookup/ai', { q: o.q });
+        const r = await api('/api/next/lookup/ai', { q: o.q, request_id: sameRid('lk', [o.q]) });
         if (lookupView.tok !== tok || !document.body.contains(box)) return;  // another look-up since
         if (r.held) { box.innerHTML = '<p class="small muted">这个词的 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
         lookupAi(box, o, r.ai);
@@ -217,8 +217,8 @@
     }
     lookupRemember(o.q.toLowerCase());
     const en = uiLang() === 'en';  // the answer is in the page's language: English senses get 「看中文」
-    box.innerHTML = `<div class="lk-ai stack-s"${en ? ' data-ex-block' : ''}>${aiMark()}
-        <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses"${en ? '' : ' data-zh'}>${(ai.senses || []).map(s => `<p${exEn(s) ? ' data-ex' : ''}>${esc(s)}</p>`).join('')}</div>
+    box.innerHTML = `<div class="lk-ai stack-s">${aiMark()}
+        <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses"${en ? ' data-ex-block' : ' data-zh'}>${(ai.senses || []).map(s => `<p${exEn(s) ? ' data-ex' : ''}>${esc(s)}</p>`).join('')}</div>
         <p class="small"><span lang="en">${esc(ai.example)}</span>${ai.translation ? `<br><span class="muted" data-zh>${esc(ai.translation)}</span>` : ''}</p>
         <div class="row">${lookupMine(o, o.q.toLowerCase(), (ai.senses || []).join('；'), true)}<button class="link small" type="button" id="lkWrong">这条不对</button></div></div>`;
     bindAdd();

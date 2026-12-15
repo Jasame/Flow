@@ -12,7 +12,7 @@
     view.innerHTML = `<a class="link small" href="#/sounds">← 全部</a><h1 class="h1">${esc(s.title)}</h1><div class="card sunk small stack-s"><span data-zh>${esc(s.tip)}</span>${s.listen ? `<span class="muted" data-zh>${esc(s.listen)}</span>` : ''}</div>
       <div class="section row between"><h2 class="h2">先听，再跟读</h2><button class="btn small primary" id="quiz">听辨练习</button></div>
       <p class="muted tiny">${aiVoiceNote('读音由 AI 合成。', 'span')}点 ▶ 听，点录音键读这个词（再点一次停止）；${S.user ? 'AI 会告诉你目标音发得对不对。' : '登录后 AI 会告诉你目标音发得对不对。'}</p>
-      <div class="stack-s pairs">${s.pairs.map((p, i) => `<div class="card flat pair">${p.map((w, j) => `<div class="pw"><span class="wd"><b>${esc(w.word)}</b>${w.phonetic ? `<span class="ph">${esc(w.phonetic)}</span>` : ''}</span>
+      <div class="stack-s pairs">${s.pairs.map((p, i) => `<div class="card flat pair">${p.map((w, j) => `<div class="pw"><span class="wd"><b>${esc(w.word)}</b>${w.phonetic ? `<span class="ph">${phHTML(w.phonetic)}</span>` : ''}</span>
         ${sayIcon(`data-play="${i}-${j}"`, '听 ' + w.word)}${recBtn(`r${i}-${j}`, '跟读 ' + w.word)}<span class="tiny res" id="o${i}-${j}"></span></div>`).join('')}</div>`).join('')}</div>`;
     const word = (i, j) => s.pairs[i][j];
     view.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { const [i, j] = b.dataset.play.split('-').map(Number); CLIP.word({ text: word(i, j).word, audio: word(i, j).audio }); });
@@ -42,7 +42,7 @@
     const play = () => { const r = rounds[i]; CLIP.word({ text: r.p[r.k].word, audio: r.p[r.k].audio }); };
     function show() {
       if (i >= rounds.length) {
-        if (S.user) api('/api/next/skill', { kind: 'discriminate', score: right / rounds.length }).catch(() => {});
+        if (S.user) api('/api/next/skill', { kind: 'discriminate', score: right / rounds.length, operation_id: rid('dis') }).catch(() => {});
         view.innerHTML = `<div class="card done-card enter">${doneRing}<h2 class="h2">听对了 ${right} / ${rounds.length}</h2><p class="muted small">${right >= 8 ? '耳朵已经分得清了，去跟读几遍吧。' : `再多听几遍对比。<span data-zh>${esc(s.listen || '')}</span>`}</p>
           ${missed.length ? `<div class="small">听错的：${listJoin(missed.map(x => `<b translate="no">${esc(x)}</b>`))}</div>` : ''}
           <div class="row center"><a class="btn" href="#/sounds/${esc(s.id)}">回到这组</a><button class="btn primary" id="again">再练一轮</button></div></div>`;

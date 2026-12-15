@@ -553,8 +553,8 @@
       <div><div class="text">${open === false ? gapped(e.text, e.form || c.text, false) : gapped(e.text, e.form || c.text, true)}</div>${e.zh && open !== false ? `<div class="tiny muted" data-zh>${esc(e.zh)}</div>` : ''}
       ${e.pack ? `<a class="tiny muted link" href="#/m/${encodeURIComponent(e.pack)}/read">${e.mine ? esc(e.title) : '出自《' + esc(e.title) + '》'}${e.audio ? ' · 原文录音' : ''}</a>` : e.ai ? aiTag() : `<span class="tiny muted">${esc(e.title)}</span>`}</div></div>`).join('')}</div>` : '';
   }
-  function wordHead(word, phonetic) {
-    return `<div class="wd-head" style="overflow-wrap:anywhere"><div class="word tapsay" id="sheetTitle">${esc(word)}</div><div class="ph">${esc(phonetic || '')}<button class="icon-btn say-btn" id="sayW" type="button" aria-label="播放读音（AI 朗读）">${ICON.speak}</button></div>${aiVoiceNote('读音由 AI 合成')}</div>`;
+  function wordHead(word, phonetic, more) {
+    return `<div class="wd-head" style="overflow-wrap:anywhere"><div class="word tapsay" id="sheetTitle">${esc(word)}</div><div class="ph"><span>${phHTML(phonetic)}${esc(more || '')}</span><button class="icon-btn say-btn" id="sayW" type="button" aria-label="播放读音（AI 朗读）">${ICON.speak}</button></div>${aiVoiceNote('读音由 AI 合成')}</div>`;
   }
   // 词根 · 搭配 · 反义词 (B7's checked word-extras, c.more, the 内测版; A0 12-09): B7's roots take the place of the
   // dictionary's (rootsHTML) where a word has them — its pieces, and with full the line on how they make the word and

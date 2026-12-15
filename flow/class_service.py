@@ -13,8 +13,8 @@
   of it. A member who leaves is out of every number from that moment; the teacher and 员工 accounts are never counted.
 
 学过一步 (studied a step): a row in any of progress_service.DAY_TABLES — the tables 「我的进步」 counts study days from:
-a step of a material, a word reviewed, 复听, 轻松读, a practice score, a question answered — made while a member: after
-joining, before leaving.
+a step of a material, a word reviewed, 复听, 轻松读, a practice score, a question answered; on the 内测版 随身听 too (the
+owner 2026-12-15: a day with only listening counts) — made while a member: after joining, before leaving.
 做错一个语法点: a rule-checked answer on it that was wrong (learning_events.correct = 0), or a change the AI feedback on
 writing made because of it (next_node_notes kind 'flag').
 试用人数 and 试用人次 (for 春萌结项, the console only): RULE_PEOPLE and RULE_DAYS below. 人次 counts study days with
@@ -122,16 +122,19 @@ def _username(c, uid):
 # ---------------------------------------------------------------- who studied, as a member
 
 def _tables(c):
-    import progress_service as ps  # the same tables as 「我的进步」's study days
+    import next_service as nx, progress_service as ps  # the same tables as 「我的进步」's study days, 随身听 too on the 内测版
     have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    return [t for t in ps.DAY_TABLES if t in have]
+    return [t for t in ps.DAY_TABLES + ((ps.HEARD_TABLE,) if nx.phase1() else ()) if t in have]
 
 
 def _base(t, cid, current):
     """FROM … WHERE for the study rows of table t made by members inside their membership (the teacher and 员工 left out)."""
     sql = (f'FROM class_members m JOIN users u ON u.id=m.user_id JOIN classes k ON k.id=m.class_id JOIN "{t}" s ON s.user_id=m.user_id '
            'WHERE COALESCE(u.admin,0)=0 AND u.storage_no IS NULL AND m.user_id IS NOT k.teacher AND s.created>=m.joined_at AND (m.left_at IS NULL OR s.created<m.left_at)')
+    sql += __import__('progress_service').not_own(t, 's.')  # not study of their own
     args = []
+    if t == 'next_heard':  # a 快速回想 question passed over is nothing (progress_service.study_day_kinds)
+        sql += " AND (s.kind!='recall' OR s.count>=0)"
     if cid is not None:
         sql += ' AND m.class_id=?'
         args.append(cid)

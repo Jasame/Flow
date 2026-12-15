@@ -7,7 +7,8 @@
   in the repository), and keeps it: the same on every device. None means "do it the ordinary way": no comparison running,
   no salt, not the 内测版, not signed in, a teacher, under 14 or no age on record, or 「参加效果对比」 switched off.
 - Only that one row is kept (which comparison, which group, when): 90 days past the end it goes (prune), and switching
-  off deletes the account's rows at once. Nothing else is collected, and the pages of consent, privacy, fees and AI
+  off deletes the account's rows at once. The picture comparison splits words, not accounts: its group is
+  next_reviews.pic_held (vocab_service.pic_pair), emptied at the same moment. Nothing else is collected, and the pages of consent, privacy, fees and AI
   quota are never what is compared.
 """
 import hashlib, os, time
@@ -45,7 +46,9 @@ def state(c, uid):
 
 
 def set_switch(c, uid, data):
-    """POST /api/next/experiments {on: bool}: off deletes the account's groups at once."""
+    """POST /api/next/experiments {on: bool}: off deletes the account's groups at once, the ones in its reviews too."""
+    if not offered(c, uid):  # no switch for this account (隐私和数据「谁不参加」): nothing is kept about it either
+        return {'error': '接口不存在'}, 404
     on = data.get('on')
     if type(on) is not bool:
         return {'error': '参数不正确'}, 400
@@ -54,17 +57,29 @@ def set_switch(c, uid, data):
     else:
         c.execute('INSERT OR IGNORE INTO exp_optout(user_id, created) VALUES(?,?)', (uid, time.time()))
         c.execute('DELETE FROM exp_assignments WHERE user_id=?', (uid,))
+        c.execute('UPDATE next_reviews SET pic_held=NULL WHERE user_id=? AND pic_held IS NOT NULL', (uid,))
     c.commit()
     return {'on': on}, 200
+
+
+def running(name, now=None):
+    """The entry of comparison `name` while it runs and the server has the key, else None."""
+    exp, now = EXPERIMENTS.get(name), now or time.time()
+    return exp if exp and os.getenv('FLOW_EXPERIMENT_SALT', '').strip() and exp['start'] <= now < exp['end'] else None
+
+
+def taking_part(c, uid, name, now=None):
+    """Whether the account is in comparison `name`: the same tests as arm, and nothing is written — safe inside a
+    transaction (arm commits when it first assigns a group)."""
+    return bool(running(name, now)) and offered(c, uid) and not switched_off(c, uid)
 
 
 def arm(c, uid, name, now=None):
     """The account's group in comparison `name`, or None (the ordinary way). Commits when it first assigns one."""
     now = now or time.time()
-    exp = EXPERIMENTS.get(name)
-    salt = os.getenv('FLOW_EXPERIMENT_SALT', '').strip()
-    if not exp or not salt or not exp['start'] <= now < exp['end'] or not offered(c, uid) or switched_off(c, uid):
+    if not taking_part(c, uid, name, now):
         return None
+    exp, salt = EXPERIMENTS[name], os.getenv('FLOW_EXPERIMENT_SALT', '').strip()
     r = c.execute('SELECT arm, version FROM exp_assignments WHERE user_id=? AND exp=?', (uid, name)).fetchone()
     if r and r['version'] == exp['version']:
         return r['arm']

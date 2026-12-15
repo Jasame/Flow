@@ -58,8 +58,10 @@
       ? oneRow({ ...s, href: nextHref }, k, false, true)
       : oneRow(s, k, ear, s === next)).join('');
     const hb = h.stats && h.stats.habit, recite = p.steps.find(s => s.key === 'recite');
+    // the days heard only (随身听, 「听过」) come last among the lit dots, lighter (11-progress.js draws them the same way)
+    const heard = hb ? hb.days.filter(d => d.heard).length : 0;
     const week = hb ? `<button class="one-week" type="button" id="weekCard" data-tap="home-week"><span>${esc(numGlue(`这周学了 ${hb.done} 天，目标 ${hb.goal} 天`))}</span>`
-      + `<span class="one-dots" aria-hidden="true">${Array.from({ length: hb.goal }, (_, i) => `<i class="${i < hb.done ? 'on' : ''}"></i>`).join('')}</span><span class="chev" aria-hidden="true">›</span></button>` : '';
+      + `<span class="one-dots" aria-hidden="true">${Array.from({ length: hb.goal }, (_, i) => `<i class="${i < hb.done ? 'on' : ''}${i < hb.done && i >= hb.done - heard ? ' heard' : ''}"></i>`).join('')}</span><span class="chev" aria-hidden="true">›</span></button>` : '';
     const dated = recite ? `<a class="one-dated" href="${esc(recite.href)}" data-tap="one-dated"><span>${esc(recite.title)}${recite.sub ? ' · ' + esc(recite.sub) : ''}</span><span class="chev" aria-hidden="true">›</span></a>` : '';
     const rest = first ? '<div class="one-notes"><div id="notice"></div></div>' : `${dated}<div id="recallSlot"></div><div class="one-notes">${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div></div>${trialSurveyHTML(h)}`
       + `<div class="one-links">${week}<a class="one-more" href="#/practice" data-tap="one-more">${zhEn('更多练习', 'More practice')}<span class="chev" aria-hidden="true">›</span></a></div>`;  // 这周 and 更多练习 in one block (A0 12-09)
@@ -90,7 +92,8 @@
     const placeNote = () => {
       if (!noteSlot || !view.contains(noteSlot)) { if (mm.removeEventListener) mm.removeEventListener('change', placeNote); return; }
       const main = view.querySelector('.one-main'), st = view.querySelector('.one-start'); if (!main) return;
-      if (mm.matches) main.insertBefore(noteHome, L.done ? null : st || null);  // the day done: under 再学一点 else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome);
+      if (mm.matches) main.insertBefore(noteHome, L.done ? null : st || null);  // the day done: under 再学一点
+      else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome);
     };
     placeNote(); if (mm.addEventListener) mm.addEventListener('change', placeNote);
     fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time

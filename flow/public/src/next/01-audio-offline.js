@@ -229,7 +229,7 @@
         slow: zhEn('朗读准备超时', 'Audio preparation timed out'),
         guest: zhEn('登录后可用 AI 朗读', 'Sign in for AI speech'),
         off: zhEn('AI 朗读暂不可用', 'AI speech unavailable'),
-        ai_day_full: zhEn('今天的 AI 用量已满，北京时间早上 8 点恢复', 'Daily AI allowance used up. Resets at 8 am Beijing time'),
+        ai_day_full: zhEn('今天的 AI 用量已满，北京时间 00:00 恢复', 'Daily AI allowance used up. Resets at midnight Beijing time'),
         ai_paused: zhEn('你的 AI 功能已暂停', 'AI features are paused for this account'),
         guardian: zhEn('导入文章的 AI 朗读需要监护人同意', 'AI speech for imported texts requires guardian consent'),
       }[code];
@@ -241,7 +241,7 @@
         busy: zhEn('全站导入朗读余额不够读这句，北京时间 00:00 重置', 'Not enough site import voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
         offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
         guest: `登录后能听 AI 朗读（自然人声），现在先用${v}`, off: `AI 朗读（自然人声）暂时没开，先用${v}`,
-        ai_day_full: `今天的 AI 用量已满，北京时间早上 8 点恢复；新的句子先用${v}，已经生成过的照常放`,
+        ai_day_full: `今天的 AI 用量已满，北京时间 00:00 恢复；新的句子先用${v}，已经生成过的照常放`,
         ai_paused: `你的 AI 功能暂停中，新的句子先用${v}，已经生成过的照常放`,
         guardian: `不满 14 岁：家长（或监护人）同意以后，你导入的文章才能用 AI 朗读，现在先用${v}` }[code]
         || (e && e.server) || `AI 朗读（自然人声）这次没生成出来，先用${v}`;
@@ -1788,7 +1788,7 @@
   const DECAY = -0.1542, FACTOR = Math.pow(0.9, 1 / DECAY) - 1;
   const recallAt = (s, t) => Math.pow(1 + FACTOR * Math.max(0, t) / s, DECAY);
   async function setVoice(v) {
-    S.voice = v; save('flow-next-voice', v);
+    S.voice = v; save('flow-next-voice', v); markVoice();
     if (S.user) { try { await api('/api/next/voice', { voice: v }); } catch (e) { /* keep local choice */ } }
   }
   function voiceChips(available) {

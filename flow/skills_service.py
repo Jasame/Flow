@@ -10,6 +10,7 @@ same FSRS queue as words (next_cards, source='mistake'), so errors come back on 
 """
 import datetime
 import difflib
+import hashlib
 import json
 import re
 import time
@@ -40,7 +41,24 @@ CREATE INDEX IF NOT EXISTS next_corrections_time ON next_corrections(user_id, cr
     for name, decl in (('skill', 'TEXT'), ('node', 'TEXT'), ('extra', 'TEXT')):
         if name not in cols:
             c.execute(f'ALTER TABLE next_cards ADD COLUMN {name} {decl}')
+    # op: the page's number for one answer, so the same request sent twice is one row (fp: what it said). evaluator, in
+    # the event contract's words: 'rule' the server marked it, 'self' the page reported the score; NULL not recorded
+    cols = {r[1] for r in c.execute('PRAGMA table_info(next_skill_events)')}
+    for name in ('op', 'fp', 'evaluator'):
+        if name not in cols:
+            c.execute(f'ALTER TABLE next_skill_events ADD COLUMN {name} TEXT')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS next_skill_events_op ON next_skill_events(user_id, op)')
     c.commit()
+
+
+def operation(data, *said):
+    """(op, fp) of a request: (None, None) from a page that sends no operation_id, False for one that is no number."""
+    op = data.get('operation_id')
+    if op is None:
+        return None, None
+    if not isinstance(op, str) or not 0 < len(op) <= 80:
+        return False
+    return op, hashlib.sha256(json.dumps(said, ensure_ascii=False).encode()).hexdigest()[:24]
 
 
 def _day_start(now=None):
@@ -50,14 +68,16 @@ def _day_start(now=None):
 
 # ---------- recording ----------
 
-def log(c, uid, skill, kind, score, level=None, pack=None, commit=True):
+def log(c, uid, skill, kind, score, level=None, pack=None, commit=True, op=None, fp=None, evaluator=None):
+    """One score. False: `op` was used for something else (nothing is written); a repeat of the same op is True."""
     if not uid or skill not in EVENT_SKILLS:
-        return
+        return True
     score = max(0.0, min(1.0, float(score)))
-    c.execute('INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,?,?,?,?,?,?)',
-              (uid, skill, kind, score, level if level in LEVELS else None, pack, time.time()))
+    n = c.execute('INSERT OR IGNORE INTO next_skill_events(user_id,skill,kind,score,level,pack,created,op,fp,evaluator) '
+                  'VALUES(?,?,?,?,?,?,?,?,?,?)', (uid, skill, kind, score, level if level in LEVELS else None, pack, time.time(), op, fp, evaluator)).rowcount
     if commit:
         c.commit()
+    return bool(n) or c.execute('SELECT fp FROM next_skill_events WHERE user_id=? AND op=?', (uid, op)).fetchone()[0] == fp
 
 
 def add_mistake(c, uid, kind, text, norm, meaning='', context='', skill=None, node=None, pack=None, extra=None, commit=True):
@@ -233,6 +253,8 @@ def _easier(c, uid, level, now):
     suits = getattr(nx, 'suits_goal', None)
     p = min(rows, key=lambda p: (not (suits and suits(p, goal)), hashlib.sha256(f"{day}|{p['id']}".encode()).hexdigest()))
     return {**nx._card(p, done.get(p['id'])), 'easier': down}
+# What finishes a text (学完): its comprehension questions (check). On the 正式版 an output step still counts as before.
+FINISHED_STEPS = lambda: {'check'} if nx.phase1() else {'check', 'output'}
 READ_SUB = {'glance': '只听一遍，或只读一段', 'listen-read': '听一遍，再读一遍', 'core': '听、读、做理解题'}
 
 
@@ -405,7 +427,9 @@ def daily_path(c, uid, home, now=None):
             return None
         d = json.loads(pr['content'])
         return {'id': pid, 'title': d['title'], 'words': len((d.get('body') or '').split())}
-    row = max(today_steps, key=lambda r: (r['step'] in ('check', 'output'), r['created']), default=None)
+    # A text finished today before one only begun: by the same steps that tick it below, or the tick could go away again.
+    finished = FINISHED_STEPS()
+    row = max(today_steps, key=lambda r: (r['step'] in finished, r['created']), default=None)
     if row:
         pick = material(row['pack']) or pick
     done_steps = {r['step'] for r in today_steps if pick and r['pack'] == pick['id']}
@@ -484,7 +508,9 @@ def daily_path(c, uid, home, now=None):
     if pick:
         # Today's text, in the day's mode: at 5 minutes one listen or one paragraph; with 考试小练 at 10, heard and read.
         mode = b['read_mode']
-        did = done_steps if mode == 'glance' else done_steps & {'read', 'check', 'output'} if mode == 'listen-read' else done_steps & {'check', 'output'}
+        # A text is 学完 once its comprehension questions are done (the user, 2026-12-15, on the 内测版; output alone no longer
+        # counts). The short modes are the day's lighter step, not 学完, and keep their rule.
+        did = done_steps if mode == 'glance' else done_steps & {'read', 'check', 'output'} if mode == 'listen-read' else done_steps & FINISHED_STEPS()
         easier = back and pick.get('easier')
         add({'key': 'read', 'title': '今天这篇', 'sub': pick['title'] + (f" · 低一级（{easier}），先找回状态" if easier else ''), 'href': f"#/m/{pick['id']}",
              'done': bool(did), 'mode': mode, 'mode_label': READ_SUB[mode]},
@@ -497,7 +523,7 @@ def daily_path(c, uid, home, now=None):
             other = material(row2['pack'])
         if other:
             st2 = {r['step'] for r in today_steps if r['pack'] == other['id']}
-            add({'key': 'read2', 'title': '再读一篇', 'sub': other['title'], 'href': f"#/m/{other['id']}", 'done': 'check' in st2 or 'output' in st2},
+            add({'key': 'read2', 'title': '再读一篇', 'sub': other['title'], 'href': f"#/m/{other['id']}", 'done': bool(st2 & FINISHED_STEPS())},
                 tb.read_minutes(other.get('words'), 'core'), ('read', 'other'), 8)
     if use_day and pick and not back:
         # 听两句、答一句 (r29): two neighbouring sentences of today's text, a question on them, one sentence back. The
@@ -753,18 +779,38 @@ def send_weekly(c, now=None, send=None):
 # ---------- routes ----------
 
 def post_skill(c, uid, data):
-    """Client-scored practice (dictation, sound discrimination) reports its score here."""
+    """Practice the page marks (dictation, sound discrimination). A dictated sentence of a text is marked again here when
+    the page sends what was written ('rule'); anything else is the page's own report ('self')."""
     kind = data.get('kind')
     allowed = {'dictation': 'listening', 'discriminate': 'pronunciation'}
     if kind not in allowed or not isinstance(data.get('score'), (int, float)):
         return {'error': '记录格式不正确'}, 400
     pack = data.get('pack') if isinstance(data.get('pack'), str) and len(data['pack']) <= 80 else None
-    level = None
+    typed = data['typed'][:2000] if isinstance(data.get('typed'), str) else None
+    target = data['target'][:2000] if isinstance(data.get('target'), str) else None
+    key = operation(data, kind, pack, data['score'], target, typed)
+    if key is False:
+        return {'error': '记录格式不正确'}, 400
+    level, score, evaluator = None, data['score'], 'self'
     if pack:
         row = nx._pack_row(c, uid, pack)
-        level = nx.cefr(json.loads(row['content'])) if row else None
-    log(c, uid, allowed[kind], kind, data['score'], level, pack)
+        if row:
+            p = json.loads(row['content'])
+            level = nx.cefr(p)
+            if kind == 'dictation' and typed is not None and _a_sentence_of(p, target):
+                score, evaluator = dictation_marks(target, typed)['score'], 'rule'
+    if not log(c, uid, allowed[kind], kind, score, level, pack, op=key[0], fp=key[1], evaluator=evaluator):
+        return {'error': '这个操作号已经用过'}, 409
     return {'ok': True}, 200
+
+
+def _a_sentence_of(p, target):
+    """Whether `target` is one whole sentence of the text (a speaker's name aside): only such a line is marked here."""
+    words = lambda s: [w.lower() for w in DICT_TOKEN.findall(re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', s or '').replace('’', "'"))]
+    want = words(target)
+    if not want:
+        return False
+    return any(want == words(s) for body in (p.get('body'), p.get('original')) if isinstance(body, str) for s in nx.sentences(body))
 
 
 def get(c, uid, path, q):

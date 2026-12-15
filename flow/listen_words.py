@@ -10,6 +10,7 @@ import datetime
 import hashlib
 import random
 import re
+import sqlite3
 import time
 
 import fsrs
@@ -347,9 +348,13 @@ def eligible(c, uid, now=None):
     return out
 
 
+ISSUE_WAIT_MS = 300
+
+
 def recall(c, uid, now=None):
     """GET /api/next/recall: {items: [{key, text, options}]}, up to a handful, the words heard and the ones not mixed
-    (the page does not say which). Empty when there is nothing to ask. Read only."""
+    (the page does not say which). Empty when there is nothing to ask. Changes nothing the learner sees (内测版 notes that the
+    questions were given)."""
     now = now or time.time()
     items = []
     for q in eligible(c, uid, now):
@@ -358,6 +363,21 @@ def recall(c, uid, now=None):
         got = options_for(uid, r['norm'], q['gap'], right) if right else None
         if got:
             items.append({'key': f"{q['card']}:{q['gap']}", 'text': r['text'], 'options': got[0]})
+    if items and __import__('next_service').phase1():
+        # Given today: one line per question per day, however often the page asks. This is a GET: a busy database must
+        # not cost the learner the questions, nor the 15 s the app's connections wait for their turn, so after
+        # ISSUE_WAIT_MS the record is left out and the questions go out as they are.
+        wait = c.execute('PRAGMA busy_timeout').fetchone()[0]
+        c.execute(f'PRAGMA busy_timeout={ISSUE_WAIT_MS}')
+        try:
+            for it in items:
+                __import__('event_service').issued(c, uid, 'lr:' + it['key'], 'lf:' + it['key'].split(':')[0], 'recall',
+                                                   f"recall:{_day_of(now).isoformat()}:{it['key']}")
+            c.commit()
+        except sqlite3.OperationalError:
+            c.rollback()
+        finally:
+            c.execute(f'PRAGMA busy_timeout={wait}')
     import random
     random.Random(f'{uid}:{_day_of(now)}').shuffle(items)
     return {'items': items}, 200
@@ -385,6 +405,10 @@ def recall_answer(c, uid, data, now=None):
     if not c.execute('INSERT OR IGNORE INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?)',
                      (uid, _day_of(now).isoformat(), f"{RECALL}:{gap}:{q['group']}", RECALL, str(card), r['text'], result, 0, now)).rowcount:
         return {'error': '这道题已经答过了'}, 409  # two taps at once: the first stays, and is what was shown
+    # nothing can be opened on this question (0); its answer comes back with this reply, so it is seen from now on
+    __import__('next_service')._evidence(c, uid, f'heard:{card}', f'recall:{card}:{gap}', 'recall', f'lr:{card}:{gap}',
+                                         f'lf:{card}', 'choice', 'tap', correct=None if choice is None else result == 1,
+                                         evaluator='rule', support=0, answer_shown=True)
     c.commit()
     return {'ok': True, 'correct': result == 1, 'answer': opts[at]}, 200
 

@@ -150,7 +150,7 @@
             '<dl class="kv" style="margin-top:14px"><dt>模型</dt><dd>' + esc(ai.model || '没有设置（见「AI 用量、费用和质量」）') + '</dd>' +
             '<dt>每账号每日上限</dt><dd>' + (ai.user_limit ? n(ai.user_limit) + ' 次（员工账号不受限）' : '不限') + (lim.user_limit_source === 'console' ? ' <span class="pill">后台设置</span>' : '') + '</dd>' +
             '<dt>全站每日上限</dt><dd>' + (ai.site_limit ? n(ai.site_limit) + ' 次' : '不限') + (lim.site_limit_source === 'console' ? ' <span class="pill">后台设置</span>' : '') + '</dd>' +
-            '<dt>重置时间</dt><dd>每天北京时间 08:00（UTC 0 点）</dd></dl>' +
+            '<dt>重置时间</dt><dd>每天北京时间 00:00</dd></dl>' +
             '<p><a class="btn" href="#ai">看明细' + (isAdmin() ? '、改额度' : '') + '</a></p></section>' +
           '<section class="card"><h2>备份和每日热点</h2><dl class="kv">' +
             '<dt>最近备份</dt><dd>' + (d.backup ? (d.backup.ok ? '成功 · ' : '<span class="err">失败</span> · ') + esc(when(d.backup.created)) : '还没有备份记录') + '</dd>' +
@@ -592,7 +592,7 @@
             '<td class="small">' + x.parts.map(function (pt) { return esc(pt.title) + ' ' + pt.right + '/' + pt.of; }).join('<br>') + '</td></tr>';
         }).join('') + '</tbody></table></section>' : '') +
         '<section class="card"><h3>AI 用量</h3><div class="spark" style="height:44px">' + ai.days.map(function (x) { return '<div title="' + esc(x.day + '：' + x.count + ' 次') + '" style="height:' + Math.max(3, pct(x.count, aiMax)) + '%"></div>'; }).join('') + '</div>' +
-          '<p class="muted small">近 14 天每天的次数（UTC 日）· ' + (ai.remaining == null ? '今天不限次数' : '今天还剩 ' + n(ai.remaining) + ' 次') + '</p>' +
+          '<p class="muted small">近 14 天每天的次数（北京时间的日期）· ' + (ai.remaining == null ? '今天不限次数' : '今天还剩 ' + n(ai.remaining) + ' 次') + '</p>' +
           (ai.kinds.length ? '<table class="cmp"><thead><tr><th>近 30 天</th><th class="num">成功</th><th class="num">失败</th></tr></thead><tbody>' + ai.kinds.map(function (k) {
             return '<tr><td>' + esc(k.label) + '</td><td class="num">' + n(k.complete) + '</td><td class="num">' + (k.failed ? '<span class="err">' + n(k.failed) + '</span>' : 0) + '</td></tr>'; }).join('') + '</tbody></table>' : '') + '</section>' +
         (ai.quota ? quotaCard(ai.quota) + voiceQuotaCard(ai.quota.voice) : '') +
@@ -1240,7 +1240,7 @@
       var shown = items.slice(0, CT.limit);
       var er = function (e) { var t = (e.easy || 0) + (e.ok || 0) + (e.hard || 0); return t ? '<span title="容易 / 正好 / 难">' + (e.easy || 0) + ' / ' + (e.ok || 0) + ' / ' + (e.hard || 0) + '</span>' : '<span class="muted">—</span>'; };
       main.innerHTML =
-        '<div class="head-row"><div><h1>材料</h1><p class="muted">学员在书库、今日、练习里能看到的材料。「学过的人」是做过任何一步的人数；「学完」是做到「用出来」的比例；轻松读的评价是读完后选的「容易 / 正好 / 难」。</p></div>' +
+        '<div class="head-row"><div><h1>材料</h1><p class="muted">学员在书库、今日、练习里能看到的材料。「学过的人」是做过任何一步的人数；「学完」是' + (d.done_step === 'check' ? '做完理解题' : '做到「用出来」') + '的比例；轻松读的评价是读完后选的「容易 / 正好 / 难」。</p></div>' +
         '<div class="toolbar">' + (isAdmin() ? '<a class="btn" href="' + API + '/export/materials.csv">导出 CSV</a>' : '') + '</div></div>' +
         '<div class="kpi-grid k3">' + kpi('材料', n(d.total), Object.keys(d.levels).sort().map(function (k) { return k + ' ' + d.levels[k]; }).join(' · ')) +
           kpi('有人学过', n(d.used), CT.days ? '近 ' + CT.days + ' 天' : '全部时间') + kpi('已下架', n(d.hidden), '学员的列表里看不到，已学的记录保留') + '</div>' +
@@ -1669,12 +1669,12 @@
       var PF = cs.platforms || {}, bl = PF.bailian || {};
       var envBad = cs.server_routes_problem ? '<p class="err small">服务器设置有问题，任务都没按它走：' + esc(cs.server_routes_problem) + '</p>' : '';
       var budPill = bud.level === 'over' ? '<span class="pill danger">超过预算</span>' : bud.level === 'warn' ? '<span class="pill warn">已到 80%</span>' : '';
-      // the learners' hard stop (ai_routes.stop_line, default ¥10): their AI and new AI voice wait for 08:00 Beijing
+      // the learners' hard stop (ai_routes.stop_line, default ¥10): their AI and new AI voice wait for 00:00 Beijing
       var stop = d.stop || {}, stopPill = stop.full ? ' <span class="pill danger">学员 AI 已暂停</span>' : '';
       // tonight's batch ceiling (ai_routes.batch_line, B7's #330, default ¥15): 今日一读, examples and AI voice made ahead,
       // the nightly check; they stop at the day's budget or at this, whichever comes first
       var batch = d.batch || null, batchPill = batch && batch.full ? ' <span class="pill warn">批量任务已停</span>' : '';
-      var stopLine = stop.line ? '学员硬停 ' + yuan(stop.line) + (stop.full ? '（已到，北京时间早上 8 点恢复）' : '（从早上 8 点起已花 ' + yuan(stop.spent) + '，还差 ' + yuan(Math.max(0, stop.line - stop.spent)) + '）') : '不硬停';
+      var stopLine = stop.line ? '学员硬停 ' + yuan(stop.line) + (stop.full ? '（已到，北京时间 00:00 恢复）' : '（从 00:00 起已花 ' + yuan(stop.spent) + '，还差 ' + yuan(Math.max(0, stop.line - stop.spent)) + '）') : '不硬停';
       var ev = d.evals || [], ev0 = ev[0];
       main.innerHTML =
         '<div class="head-row"><div><h1>AI 用量、费用和质量</h1><p class="muted">' + esc(d.note) + ' 费用、token 按北京时间算。</p></div>' +
@@ -1706,9 +1706,9 @@
           '<section class="card"><h2>每日预算和单价</h2><dl class="kv"><dt>每日预算</dt><dd>' + (bud.daily ? yuan(bud.daily) : '不设') + '</dd>' +
             '<dt>到预算时</dt><dd>80% 和 100% 各给管理员发一封邮件；超过后暂停例句预生成和每晚小评测，第二天恢复。学员的请求不受影响。</dd>' +
             '<dt>学员硬停线</dt><dd>' + (stop.line ? yuan(stop.line) + ' · ' + (stop.source === 'console' ? '后台设置' : '默认') : '不硬停 · 后台设置') + stopPill +
-              '<div class="muted small">从北京时间早上 8 点算起，学员自己的 AI 调用花到这条线，学员的 AI 和新的 AI 朗读就暂停到第二天早上 8 点；页面上写「今天的 AI 用量已满」，不用 AI 的练习照常。批量任务不算在这里。' + (stop.line ? '现在已花 ' + yuan(stop.spent) + '。' : '') + '</div></dd>' +
+              '<div class="muted small">从北京时间 00:00 算起，学员自己的 AI 调用花到这条线，学员的 AI 和新的 AI 朗读就暂停到第二天 00:00；页面上写「今天的 AI 用量已满」，不用 AI 的练习照常。批量任务不算在这里。' + (stop.line ? '现在已花 ' + yuan(stop.spent) + '。' : '') + '</div></dd>' +
             (batch ? '<dt>批量任务每晚上限</dt><dd>' + (batch.line ? yuan(batch.line) + ' · ' + (batch.source === 'console' ? '后台设置' : '默认') : '不设 · 后台设置') + batchPill +
-              '<div class="muted small">今日一读、例句预生成、AI 朗读预生成和每晚小评测算批量任务，从北京时间早上 8 点算到第二天 8 点。它们有两道闸：今天的每日预算和这条线，到了哪个都停。' + (batch.line ? '这一段已花 ' + yuan(batch.spent) + '。' : '') + '</div></dd>' : '') +
+              '<div class="muted small">今日一读、例句预生成、AI 朗读预生成和每晚小评测算批量任务，从北京时间早上 8 点算到第二天 8 点。这条线按一个晚上算，所以不跟学员额度一起在 00:00 重置：批量任务多在 22:00 到早上 8 点跑，在 00:00 切开，一晚就能花到两份。它们有两道闸：今天的每日预算和这条线，到了哪个都停。' + (batch.line ? '这一段已花 ' + yuan(batch.spent) + '。' : '') + '</div></dd>' : '') +
             Object.keys(PF).map(function (k) { return '<dt>' + esc(PF[k].label) + '折扣</dt><dd>' + (PF[k].discount === 1 ? '按标价' : '标价 × ' + PF[k].discount) + '</dd>'; }).join('') +
             Object.keys(cs.prices || {}).map(function (f) { var p = cs.prices[f]; return '<dt>' + esc(p.label) + '</dt><dd><code>' + esc(f) + '</code> 标价：输入 ' + p['in'] + ' · 命中缓存 ' + p.cached + ' · 输出 ' + p.out + ' 元 / 百万 token' + (p.custom ? ' <span class="pill blue">手动设置</span>' : '') + (p.note ? '<div class="muted small">' + esc(p.note) + '</div>' : '') + '</dd>'; }).join('') + '</dl>' +
             (isAdmin() ? '<form class="form" id="budF" style="margin-top:12px"><div class="row"><label><span>每日预算（元，0 = 不设）</span><input class="input" id="budD" type="number" min="0" max="100000" step="0.5" value="' + (bud.daily || 0) + '"></label>' +
@@ -1743,7 +1743,7 @@
             (lim.updated ? '<dt>上次修改</dt><dd>' + esc(when(lim.updated)) + ' · ' + esc(lim.by || '') + '</dd>' : '') + '</dl>' +
             (isAdmin() ? '<form class="form" id="limF" style="margin-top:14px"><div class="row"><label><span>每账号每天（次）</span><input class="input" id="limU" type="number" min="0" max="1000000" placeholder="服务器配置" value="' + (lim.user_limit_source === 'console' ? lim.user_limit : '') + '"></label>' +
               '<label><span>全站每天（次）</span><input class="input" id="limS" type="number" min="0" max="1000000" placeholder="服务器配置" value="' + (lim.site_limit_source === 'console' ? lim.site_limit : '') + '"></label></div>' +
-              '<p class="muted small" style="margin:0">马上生效，不用重启。0 表示不限；留空表示用服务器 /etc/flow.env 里的值。员工账号不受每账号上限限制。每天北京时间 08:00 重置。</p>' +
+              '<p class="muted small" style="margin:0">马上生效，不用重启。0 表示不限；留空表示用服务器 /etc/flow.env 里的值。员工账号不受每账号上限限制。每天北京时间 00:00 重置。</p>' +
               '<div class="row"><button class="btn primary">保存</button></div></form>' : '') + '</section>' +
           lookupLimitsCard(lim.lookup) +
           (lim.tts ? ttsCard(lim.tts) : '') +

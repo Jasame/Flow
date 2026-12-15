@@ -35,13 +35,15 @@ def _q(c, sql, *a):
 
 def activity(c, uid=None, since=0, until=None):
     """uid -> {date: [material steps, reviews, other practice, 听过]} for records in [since, until) (or one learner).
-    The same study days as the learner's own 我的进步 (progress_service.DAY_TABLES); on the 内测版 a day with only 随身听
-    counts too, and shows as 听过 (the owner 2026-12-15)."""
+    The same study days as the learner's own 我的进步 (progress_service.study_day_kinds); on the 内测版 a day with only
+    随身听 counts too, and shows as 听过 (the owner 2026-12-15)."""
     import next_service as nx, progress_service as ps
-    tables = [t for t in ps.DAY_TABLES if t != 'next_heard']
-    if nx.phase1():
-        tables.append('next_heard')
-    kind = {'next_progress': 0, 'next_reviews': 1, 'next_heard': 3}
+    # (table, which of the four numbers, extra conditions); a word card's answer is in next_reviews already, its
+    # evidence row (G1 batch 3) would count it twice
+    once = {'learning_events': [__import__('card_evidence').leave_out()]}
+    sources = [(t, {'next_progress': 0, 'next_reviews': 1}.get(t, 2), once.get(t, [])) for t in ps.DAY_TABLES]
+    if nx.phase1():  # an answer to 快速回想 is practice, one passed over is nothing, the rest of 随身听 is 听过
+        sources += [(ps.HEARD_TABLE, 2, ["kind='recall'", 'count>=0']), (ps.HEARD_TABLE, 3, ["kind!='recall'"])]
     where, args = ['created>=?'], [since]
     if until is not None:
         where.append('created<?')
@@ -50,14 +52,18 @@ def activity(c, uid=None, since=0, until=None):
         where.append('user_id=?')
         args.append(uid)
     out = {}
-    # a word card's answer is in next_reviews already; its evidence row (G1 batch 3) would count it twice
-    once = {'learning_events': [__import__('card_evidence').leave_out()]}
-    for table in tables:
+    for table, at, extra in sources:
         for u, d, n in c.execute(f'SELECT user_id, CAST((created+{ps.CN})/86400 AS INTEGER), COUNT(*) FROM {table} '
-                                 f'WHERE {" AND ".join(where + once.get(table, []))} GROUP BY 1, 2', args):
+                                 f'WHERE {" AND ".join(where + extra)}{ps.not_own(table)} GROUP BY 1, 2', args):
             cell = out.setdefault(u, {}).setdefault(ps.EPOCH + datetime.timedelta(days=d), [0, 0, 0, 0])
-            cell[kind.get(table, 2)] += n
+            cell[at] += n
     return out
+
+
+def finished_step():
+    """The step that makes a text 学完 in the console: its comprehension questions on the 内测版, as for the learner
+    (skills_service.FINISHED_STEPS); the 正式版 keeps the output step it has always counted here."""
+    return 'check' if __import__('next_service').phase1() else 'output'
 
 
 def _titles(c):
@@ -109,7 +115,7 @@ def learners(c):
     rev7 = dict(c.execute('SELECT user_id, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY user_id',
                           (now - 7 * DAY,)).fetchall())
     mats = dict(c.execute('SELECT user_id, COUNT(DISTINCT pack) FROM next_progress GROUP BY user_id').fetchall())
-    done = dict(c.execute("SELECT user_id, COUNT(DISTINCT pack) FROM next_progress WHERE step='output' GROUP BY user_id").fetchall())
+    done = dict(c.execute('SELECT user_id, COUNT(DISTINCT pack) FROM next_progress WHERE step=? GROUP BY user_id', (finished_step(),)).fetchall())
     since = (td - datetime.timedelta(days=6)).isoformat()
     ai7 = dict(c.execute('SELECT user_id, SUM(count) FROM ai_usage WHERE day>=? GROUP BY user_id', (since,)).fetchall())
     exams = dict(c.execute('SELECT user_id, COUNT(*) FROM next_exam_results GROUP BY user_id').fetchall())
@@ -316,7 +322,7 @@ def ai_people(c):
     status = tts_service.site_status(c, day, {env: limits[key] for env, key in console_ops.TTS_KEYS.items()})
     return {'items': items, 'lookup': console_ops.lookup_limits(), 'tts': limits, 'voice_status': status, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
             'factor': [ai_quota.FACTOR_MIN, ai_quota.FACTOR_MAX], 'reason_max': ai_quota.REASON_MAX,
-            'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按 UTC 日算（北京时间早上 8 点换日）。'}
+            'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按北京时间的日期算（00:00 换日）。'}
 
 
 # ---------- onboarding funnel and weekly cohorts ----------
@@ -327,9 +333,9 @@ def funnel(c, days=0):
     act = activity(c)
     prof = {r[0]: r[1] for r in c.execute('SELECT user_id, created FROM next_profiles')}
     started = {r[0] for r in c.execute('SELECT DISTINCT user_id FROM next_progress')}
-    finished = {r[0] for r in c.execute("SELECT DISTINCT user_id FROM next_progress WHERE step='output'")}
+    finished = {r[0] for r in c.execute('SELECT DISTINCT user_id FROM next_progress WHERE step=?', (finished_step(),))}
     planned = {r[0] for r in c.execute('SELECT user_id FROM next_vocab_plans')}
-    steps = [['注册', 0], ['填了水平和目标', 0], ['学了第一篇', 0], ['学完一篇（用出来）', 0], ['一周内又来学', 0], ['第二周还在学', 0]]
+    steps = [['注册', 0], ['填了水平和目标', 0], ['学了第一篇', 0], ['学完一篇（做完理解题）' if finished_step() == 'check' else '学完一篇（用出来）', 0], ['一周内又来学', 0], ['第二周还在学', 0]]
     waiting = [0, 0]
     unknown = 0
     side = {'plan': 0, 'next_day': 0, 'next_day_of': 0}
@@ -422,14 +428,14 @@ def content(c, days=0):
         s = per.get(pid, {})
         items.append({'id': pid, 'title': p.get('title') or pid, 'level': nx.cefr(p), 'theme': nx.THEMES.get(p.get('theme'), p.get('theme') or ''),
                       'origin': ('今日一读' if p.get('kind') == 'topic' else '今日热点（已停）') if row['origin'] == 'daily' else '系列' if p.get('series') else '精选' if nx.featured(p) else '材料',
-                      'learners': n, 'steps': {k: s.get(k, 0) for k in nx.STEPS}, 'completion': round(100 * s.get('output', 0) / n) if n else None,
+                      'learners': n, 'steps': {k: s.get(k, 0) for k in nx.STEPS}, 'completion': round(100 * s.get(finished_step(), 0) / n) if n else None,
                       'easy_read': easy.get(pid, {}), 'last': last.get(pid), 'hidden': pid in hidden, 'hidden_info': hidden.get(pid)})
     items.sort(key=lambda m: (-m['learners'], -(m['last'] or 0), m['title']))
     levels = {}
     for m in items:
         levels[m['level']] = levels.get(m['level'], 0) + 1
     return {'days': days, 'items': items, 'total': len(items), 'used': sum(1 for m in items if m['learners']),
-            'hidden': len(hidden), 'levels': levels}
+            'hidden': len(hidden), 'levels': levels, 'done_step': finished_step()}
 
 
 def books(c):
@@ -479,9 +485,8 @@ def exams(c):
 def ai(c, days=14, people=False):
     import console_ops
     days = 30 if int(days or 14) >= 30 else 14
-    now, td = time.time(), today()
-    utc_today = datetime.datetime.utcfromtimestamp(now).date()
-    by_day = dict(c.execute('SELECT day, SUM(count) FROM ai_usage WHERE day>=? GROUP BY day', ((utc_today - datetime.timedelta(days=days - 1)).isoformat(),)).fetchall())
+    now, td = time.time(), today()  # ai_usage's day is Beijing's too
+    by_day = dict(c.execute('SELECT day, SUM(count) FROM ai_usage WHERE day>=? GROUP BY day', ((td - datetime.timedelta(days=days - 1)).isoformat(),)).fetchall())
     kinds = {}
     for kind, status, n, wait in c.execute('SELECT kind, status, COUNT(*), AVG(updated-created) FROM lab_jobs WHERE created>? GROUP BY kind, status', (now - days * DAY,)):
         k = kinds.setdefault(kind, {'kind': kind, 'label': KIND_LABEL.get(kind, kind), 'complete': 0, 'failed': 0, 'other': 0, 'seconds': None})
@@ -496,32 +501,32 @@ def ai(c, days=14, people=False):
         tot = k['complete'] + k['failed']
         k['fail_pct'] = round(100 * k['failed'] / tot) if tot else None
     lim = console_ops.limits()
-    day = utc_today.isoformat()
+    day = td.isoformat()
     out = {
         'days': days, 'today': by_day.get(day, 0),
-        'by_day': [{'day': (utc_today - datetime.timedelta(days=i)).isoformat(), 'count': by_day.get((utc_today - datetime.timedelta(days=i)).isoformat(), 0)}
+        'by_day': [{'day': (td - datetime.timedelta(days=i)).isoformat(), 'count': by_day.get((td - datetime.timedelta(days=i)).isoformat(), 0)}
                    for i in range(days - 1, -1, -1)],
         'kinds': sorted(kinds.values(), key=lambda k: -(k['complete'] + k['failed'] + k['other'])),
         'limits': lim, 'users_at_limit': __import__('ai_quota').users_at_limit(c, day, now),
         'models': {'main': os.getenv('FLOW_AI_MODEL', ''), 'text': os.getenv('FLOW_TEXT_AI_MODEL', '')},
-        'note': '次数按 UTC 日计（北京时间早上 8 点换日），和额度重置一致；按功能的统计来自学习页面的 AI 请求。',
+        'note': '次数按北京时间的日期计（00:00 换日；改之前的旧数据是早上 8 点换日），和额度重置一致；按功能的统计来自学习页面的 AI 请求。',
     }
     if people:
         out['top'] = [{'id': r[0], 'username': r[1], 'staff': bool(r[2]), 'count': r[3]} for r in c.execute(
             'SELECT u.id, u.username, u.admin, SUM(a.count) n FROM ai_usage a JOIN users u ON u.id=a.user_id WHERE a.day>=? GROUP BY u.id ORDER BY n DESC LIMIT 15',
-            ((utc_today - datetime.timedelta(days=days - 1)).isoformat(),))]
+            ((td - datetime.timedelta(days=days - 1)).isoformat(),))]
         out['failures'] = [{'kind': KIND_LABEL.get(r[0], r[0]), 'error': (r[1] or '')[:160], 'created': r[2]} for r in c.execute(
             "SELECT kind, error, created FROM lab_jobs WHERE status='failed' AND created>? ORDER BY id DESC LIMIT 8", (now - days * DAY,))]
     import ai_routes, chat_service
     # today's site ceiling as grown with the learners (chat_service.site_limit; lim['site_limit'] is its floor), and the
-    # learners' hard stop (ai_routes.stop_line / day_full: the learners' day from 08:00 Beijing, every paid call)
+    # learners' hard stop (ai_routes.stop_line / day_full: the learners' day from 00:00 Beijing, every paid call)
     out['site_today'] = chat_service.site_limit(c)
     line = ai_routes.stop_line()
     out['stop'] = {'line': line, 'source': 'console' if console_ops.settings().get('ai_stop') is not None else 'default',
                    'spent': round(ai_routes.spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(line) and ai_routes.day_full(c)}
     bline = ai_routes.batch_line()  # tonight's batch ceiling (ai_routes.batch_line / batch_full, console key ai_batch, default ¥15)
     out['batch'] = {'line': bline, 'source': 'console' if console_ops.settings().get('ai_batch') is not None else 'default',
-                    'spent': round(ai_routes.batch_spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(bline) and ai_routes.batch_full(c)}
+                    'spent': round(ai_routes.batch_spent_since(c, ai_routes.batch_night_start()), 4), 'full': bool(bline) and ai_routes.batch_full(c)}
     out['costs'] = ai_routes.summary(c, days)
     out['evals'] = ai_routes.eval_reports()
     out['nightly'] = ai_routes.nightly_on()

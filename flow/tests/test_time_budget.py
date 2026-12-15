@@ -8,6 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, next_service as nx, progress_service as ps, skills_service as sk, time_budget as tb, vocab_service as vs  # noqa: E402
 import exam_service as ex  # noqa: E402
+import db_seed
 
 CN = datetime.timezone(datetime.timedelta(hours=8))
 at = lambda *a: datetime.datetime(*a, tzinfo=CN).timestamp()
@@ -49,7 +50,7 @@ class Db(unittest.TestCase):
                         patch.dict(os.environ, {'FLOW_COOKIE_SECURE': '0'})]
         for p in self.patches:
             p.start()
-        app.init()
+        db_seed.init()
         with app.db() as c:
             c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('lin', 'x'))
             self.uid = c.execute("SELECT id FROM users WHERE username='lin'").fetchone()[0]
@@ -310,6 +311,17 @@ class BackTests(Db):
             self.assertIsNone(self.plan(c)['back'])
             self.step(c, 'other-pack', 'listen', 1)
             self.assertIsNone(self.plan(c)['back'])
+
+    def test_days_of_only_listening_on_the_way_are_not_days_away_on_the_beta(self):
+        with app.db() as c:
+            self.step(c, self.PID, 'listen', 6)
+            c.execute('INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,?,?,?,?,?,?,?)',
+                      (self.uid, 'yesterday', 'w:1', 'words', '1', 'quiet', 1, 300, self.now - 86400))
+            c.commit()
+            with patch.object(nx, 'phase1', return_value=True):
+                self.assertIsNone(self.plan(c)['back'])
+            with patch.object(nx, 'phase1', return_value=False):
+                self.assertEqual(self.plan(c)['back']['days'], 5)
 
 
 class FiveMinuteTests(Db):

@@ -363,6 +363,7 @@ flow/state_service.py
 flow/studio_setup.py
 flow/survey_service.py
 flow/teacher_service.py
+flow/tests/db_seed.py
 flow/tests/question_flaws_1215.txt
 flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
@@ -415,6 +416,7 @@ flow/tests/test_css_vars.py
 flow/tests/test_daily_knowledge.py
 flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
+flow/tests/test_db_seed.py
 flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
 flow/tests/test_distractor_sync.py
@@ -457,6 +459,7 @@ flow/tests/test_learning_system.py
 flow/tests/test_listen_evidence.py
 flow/tests/test_listen_first.py
 flow/tests/test_listen_mix.py
+flow/tests/test_listen_speak_evidence.py
 flow/tests/test_listen_texts.py
 flow/tests/test_listen_words.py
 flow/tests/test_login.py
@@ -479,6 +482,7 @@ flow/tests/test_paragraphs.py
 flow/tests/test_pedagogy.py
 flow/tests/test_personalize.py
 flow/tests/test_phone_bar.py
+flow/tests/test_pic_holdout.py
 flow/tests/test_practice.py
 flow/tests/test_practice_hub.py
 flow/tests/test_privacy.py
@@ -501,6 +505,7 @@ flow/tests/test_rewrite_minimal.py
 flow/tests/test_say_samples.py
 flow/tests/test_search_route.py
 flow/tests/test_shadow_eval.py
+flow/tests/test_skill_operations.py
 flow/tests/test_slim.py
 flow/tests/test_slow_audio.py
 flow/tests/test_speak_rounds.py

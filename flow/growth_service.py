@@ -21,7 +21,7 @@ def schema(c):
 
 def history(c,uid):
  grouped=defaultdict(list)
- for r in c.execute('SELECT * FROM learning_events WHERE user_id=? ORDER BY created,id',(uid,)):grouped[r['node']].append(dict(r))
+ for r in c.execute("SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' ORDER BY created,id",(uid,)):grouped[r['node']].append(dict(r))
  return grouped
 
 def structured(rows):return events.checks(rows)

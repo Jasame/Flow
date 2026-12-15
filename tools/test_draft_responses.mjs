@@ -21,7 +21,7 @@ async function open(page) {
     localKey: k => k, localStorage: { getItem: k => store.has(k) ? JSON.stringify(store.get(k)) : null, removeItem: k => store.delete(k) },
     CSS: { escape: String }, zhEn: s => s, esc: String, listJoin: a => a.join(', '), toast: s => messages.push(s),
     BETA: false, navigator: {}, innerWidth: 390, innerHeight: 844, devicePixelRatio: 1, matchMedia: () => ({}),
-    STANDALONE: () => false, IN_WECHAT: false, ERRS: [], rid: () => 'id', doneRing: '', aiScoreNote: () => '',
+    STANDALONE: () => false, IN_WECHAT: false, ERRS: [], rid: () => 'id', sameRid: () => 'id', doneRing: '', aiScoreNote: () => '',
     requestAnimationFrame() {}, refreshHome: async () => {},
     api(path, body) {
       if (!body) return Promise.resolve({ question: 'Why?', items: [{ id: 'p1', title: 'Paper' }] });

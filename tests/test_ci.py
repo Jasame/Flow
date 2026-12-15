@@ -357,6 +357,107 @@ class MsiRunnerTests(unittest.TestCase):
         self.cr.watch(self.env(), api, sleep=lambda s: None, minutes=0)  # a pull request: cancelled, not re-run
         self.assertEqual([c[1] for c in calls if c[0] == 'POST'], ['actions/runs/5/cancel'])
 
+    # 2026-12-15: one 502 from GitHub made msi-watch exit with an error, and the run, with all 8 test shares green, was red:
+    # main_guard then stopped #943. The watch's own trouble must never decide a run; a real refusal still must.
+    def watch_with(self, answers, env=None, minutes=0.5):
+        """watch() against an api whose job listing answers from `answers` (an exception is raised, the last one repeats)."""
+        import urllib.error
+        calls, queue, clock = [], list(answers), [0.0]
+        self.slept = []
+
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path.startswith('actions/runs/5/jobs'):
+                a = queue.pop(0) if len(queue) > 1 else queue[0]
+                if isinstance(a, Exception):
+                    raise a
+                return {'jobs': [{'name': 'ui 1/6', 'labels': ['self-hosted', 'msi'], 'status': a}]}
+            return {}
+        old = self.cr.time.monotonic
+        self.cr.time.monotonic = lambda: clock[0]
+        try:
+            out = self.cr.watch(env or self.env(GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='main'), api,
+                                sleep=lambda s: (self.slept.append(s), clock.__setitem__(0, clock[0] + s)), minutes=minutes)
+        finally:
+            self.cr.time.monotonic = old
+        return out, calls
+
+    def http(self, code, **headers):
+        import urllib.error
+        return urllib.error.HTTPError('https://api.github.com/x', code, 'x', headers, None)
+
+    def test_a_502_once_is_asked_again_and_the_watch_goes_on(self):
+        out, calls = self.watch_with([self.http(502), 'in_progress'], minutes=5)
+        self.assertEqual(out, 'every MSI job has a machine')
+        self.assertEqual([c[0] for c in calls], ['GET', 'GET'])
+        out, calls = self.watch_with([TimeoutError('timed out'), self.http(503), 'queued', 'in_progress'], minutes=5)
+        self.assertEqual(out, 'every MSI job has a machine')
+
+    def test_an_answer_cut_off_half_way_or_garbled_is_asked_again(self):
+        import http.client
+        for broken in (http.client.IncompleteRead(b'{"jobs"'), http.client.BadStatusLine('x\x00')):
+            out, calls = self.watch_with([broken, 'in_progress'], minutes=5)
+            self.assertEqual(out, 'every MSI job has a machine')
+            out, calls = self.watch_with([broken], minutes=2)
+            self.assertIn('not asked', out)
+            self.assertEqual([c for c in calls if c[0] == 'POST'], [])
+
+    def test_a_502_every_time_ends_the_watch_without_a_verdict_and_cancels_nothing(self):
+        out, calls = self.watch_with([self.http(502)], minutes=2)
+        self.assertIn('not asked', out)
+        self.assertEqual([c for c in calls if c[0] == 'POST'], [])  # no cancel, no new run on main
+        self.assertGreater(len(calls), 2)  # it did ask again
+        out, calls = self.watch_with([OSError('network unreachable')], env=self.env(), minutes=2)
+        self.assertIn('not asked', out)
+        self.assertEqual([c for c in calls if c[0] == 'POST'], [])
+
+    def test_a_rate_limit_is_waited_out_as_long_as_github_says_and_other_403s_are_errors(self):
+        for limited in (self.http(403, **{'retry-after': '90'}), self.http(403, **{'x-ratelimit-remaining': '0'}),
+                        self.http(429)):
+            out, calls = self.watch_with([limited, 'in_progress'], minutes=10)
+            self.assertEqual(out, 'every MSI job has a machine', limited.headers)
+        # the pause is what GitHub asked for, not 20 s again and again
+        import urllib.error
+        out, calls = self.watch_with([self.http(403, **{'retry-after': '90'}), 'in_progress'], minutes=10)
+        self.assertEqual(len([c for c in calls if c[0] == 'GET']), 2)
+        self.assertEqual(sum(self.slept), 90)
+        out, calls = self.watch_with([self.http(502), 'in_progress'], minutes=10)
+        self.assertEqual(self.slept, [20])
+        self.assertEqual(self.cr.retry_in(self.http(403, **{'retry-after': '90'})), 90)
+        self.assertEqual(self.cr.retry_in(self.http(403, **{'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1060'}), now=1000), 60)
+        self.assertEqual(self.cr.retry_in(self.http(429)), self.cr.RETRY_SECONDS)
+        self.assertEqual(self.cr.retry_in(self.http(403, **{'retry-after': '5'})), self.cr.RETRY_SECONDS)  # never faster than 20 s
+        # a 403 with no limit header, or with some left, is the setup's mistake
+        for plain in (self.http(403), self.http(403, **{'x-ratelimit-remaining': '4999'})):
+            self.assertIsNone(self.cr.retry_in(plain))
+            with self.assertRaises(urllib.error.HTTPError):
+                self.watch_with([plain], minutes=5)
+
+    def test_a_rate_limit_longer_than_the_watch_has_ends_it_without_asking_again(self):
+        out, calls = self.watch_with([self.http(403, **{'retry-after': '4000'}), 'in_progress'], minutes=5)
+        self.assertIn('not asked', out)
+        self.assertIn('longer wait', out)
+        self.assertEqual([c[0] for c in calls], ['GET'])  # asked once; not again while the limit runs
+        out, calls = self.watch_with([self.http(429, **{'retry-after': '4000'})], env=self.env(), minutes=5)
+        self.assertEqual([c[0] for c in calls], ['GET'])
+        self.assertIn('not asked', out)
+
+    def test_a_refusal_is_still_an_error(self):
+        for code in (401, 403, 404):
+            with self.assertRaises(Exception) as caught:
+                self.watch_with([self.http(code)], minutes=5)
+            self.assertEqual(caught.exception.code, code)
+
+    def test_a_machine_that_is_really_gone_is_still_cancelled_even_after_a_502(self):
+        out, calls = self.watch_with([self.http(502), 'queued'], minutes=2)
+        self.assertIn('run cancelled', out)
+        self.assertIn(('POST', 'actions/runs/5/cancel', None), calls)
+        self.assertIn(('POST', 'actions/workflows/tests.yml/dispatches', {'ref': 'main'}), calls)
+        # but not when the last question was the one GitHub did not answer: it cannot be told that the MSI is gone
+        out, calls = self.watch_with(['queued', self.http(502)], minutes=2)
+        self.assertIn('not asked', out)
+        self.assertEqual([c for c in calls if c[0] == 'POST'], [])
+
     def test_only_the_shares_can_go_to_the_msi_and_nothing_secret_goes_with_them(self):
         for job in ('backend-share', 'ui-share'):
             # a fork's pull request never reaches the MSI, whatever ci_runner.py (the pull request's own copy) printed
@@ -536,6 +637,24 @@ class BetaReleaseTests(unittest.TestCase):
             self.assertTrue(any(c.lower() in n.lower() for n in br.pdf_fonts(f) for c in br.CHINESE_FONTS))
             f.write_bytes(pdf(b'DejaVuSans'))
             self.assertFalse(any(c.lower() in n.lower() for n in br.pdf_fonts(f) for c in br.CHINESE_FONTS))
+
+
+class SkippedTestsTests(unittest.TestCase):
+    """2026-12-15: the MSI had no node, 45 website tests skipped there and the share said ok."""
+
+    def test_a_skip_for_a_missing_tool_is_told_apart_from_other_skips(self):
+        out = ("test_a (x.T.test_a) ... skipped 'no node'\n"
+               "test_b (x.T.test_b) ... skipped 'requires Node.js'\n"
+               "test_c (x.T.test_c) ... skipped 'numpy is not installed (CI is stdlib only)'\n"
+               """test_d (x.T.test_d) ... skipped "the editor's copy only"\n""")
+        reasons = rt.skip_reasons(out)
+        self.assertEqual(len(reasons), 4)
+        self.assertEqual([r for r in reasons if rt.MISSING_TOOL.search(r)], ['no node', 'requires Node.js'])
+
+    def test_backend_shares_set_up_the_node_the_frontend_job_uses(self):
+        jobs = (ROOT / '.github/workflows/tests.yml').read_text().split('\n  backend-share:\n', 1)[1]
+        backend = jobs.split('\n  backend:\n', 1)[0]
+        self.assertIn("uses: actions/setup-node@v4\n        with:\n          node-version: '22'", backend)
 
 
 class QuietBrowserTests(unittest.TestCase):

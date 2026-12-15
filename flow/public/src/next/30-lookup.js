@@ -34,7 +34,7 @@
     const here = mt && (mt.vocabulary || []).find(v => { const t = v.term.toLowerCase(); return t === word.toLowerCase() || (e && t === e.lemma); });
     if (e && mt) { (mt._looked = mt._looked || new Map()).set(e.lemma, { word: e.lemma, meaning: meaning.split('；').slice(0, 2).join('；').slice(0, 40), sentence }); if (mt._onLook) mt._onLook(); }
     openSheet(`<div class="stack">
-      ${wordHead(e ? e.word : word, (e ? e.phonetic : '') + (e && e.lemma !== word.toLowerCase() ? ' · 原形 ' + e.lemma : ''))}
+      ${wordHead(e ? e.word : word, e ? e.phonetic : '', e && e.lemma !== word.toLowerCase() ? ' · 原形 ' + e.lemma : '')}
       ${e && (e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
       ${here && !(e && e.meaning_en && definitionLang() === 'en') ? `<div class="here"><span class="pill green">在这篇里</span> <span data-zh>${esc(here.meaning)}</span></div>` : ''}
       ${e && e.meaning_held ? (here ? '' : heldHTML(e)) : `<div class="mean${here ? ' dict' : ''}"${e ? ' data-zh' : ''}>${e ? definitionHTML(e, esc(meaning).replace(/；|;/g, '<br>')) : '<span class="muted">词典里没有这个词，可以先收藏，复习时再查。</span>'}</div>${e && meaning ? meanBadHTML(e.lemma) : ''}`}
@@ -67,7 +67,7 @@
     if (!S.user) return needLogin('登录后可以让 AI 解释这个词在这句里的意思。');
     const b = box.querySelector('#senseAsk'); b.disabled = true; b.innerHTML = '<span class="spin"></span> AI 正在看这一句…';
     try {
-      const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null });
+      const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null, request_id: sameRid('ls', [word, sentence, pack || null]) });
       if (r.held) { box.innerHTML = '<p class="small muted">这条 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
       const x = r.sense, en = r.lang === 'en', zh = en ? ' lang="en" data-ex' : ' data-zh';  // an English page's explanation is English: 「看中文」 under it
       box.innerHTML = `<div class="card sunk stack-s"${en ? ' data-ex-block' : ''}>${aiMark()}

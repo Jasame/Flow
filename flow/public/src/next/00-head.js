@@ -15,6 +15,14 @@
   // Pre-upgrade devices may still have a full profile in the anonymous slot.
   if (S.guest && typeof S.guest === 'object') { delete S.guest.identity; delete S.guest.grade; }
   const VOICE_LABELS = { 'us-f': '美音 · 女', 'us-m': '美音 · 男', 'uk-f': '英音 · 女', 'uk-m': '英音 · 男' };
+  // 音标前的「英」: the dictionary's transcriptions are all British (tools/audit_phonetics.py), so with an American voice —
+  // the default — a small 「英」 in front says the two differ. The voice is kept on <html> (data-ph), and 30-words.css takes the mark
+  // away for a British one: a change of voice, or the account's voice arriving late, needs no redraw.
+  const markVoice = () => document.documentElement.setAttribute('data-ph', String(S.voice).slice(0, 2));
+  markVoice();
+  function phHTML(p) {
+    return p ? `<span class="ph-uk"><span class="ph-tag" role="img" aria-label="${zhEn('英式音标', 'British pronunciation')}">${zhEn('英', 'UK')}</span><span class="ph-ipa" lang="en">${esc(p)}</span></span>` : '';
+  }
   const STEP = { listen: '听', read: '读', check: '理解', output: '用出来' };
   const STEPS = Object.keys(STEP);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,6 +49,27 @@
   function load(k) { k = localKey(k); try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { k = localKey(k); try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   function rid(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+  // A request whose reply never came keeps its request_id: when the reply is lost on the way back and the learner taps
+  // again, the server returns the finished job instead of asking the AI and counting a use a second time (A2 2026-12-15).
+  // Once a reply has come (answered), the id is let go: tapping again, even with the very same words (再练一次), is a new
+  // practice, counted and recorded as one (A0/Q1 12-15). Any change in what is sent (text, history, recording, the
+  // learner's level where the server uses it) is a new request too. Keyed by a hash, so recordings stay small.
+  const SAME_RID = new Map();
+  function sameRid(prefix, body) {
+    const s = uiLang() + JSON.stringify(body);  // an English page's request is another request on the server (ai_lang)
+    // a recording is up to ~2 MB of base64: about 64k characters of it, spread over the whole, are enough. Two recordings that
+    // still met would be one id with another fingerprint on the server: 409 request_reused, and api() sends a new id
+    const step = Math.max(1, Math.floor(s.length / 65536));
+    let a = 0x811c9dc5, b = 5381;
+    for (let i = 0; i < s.length; i += step) { const ch = s.charCodeAt(i); a = Math.imul(a ^ ch, 16777619); b = (Math.imul(b, 33) + ch) | 0; }
+    const k = prefix + ':' + s.length + ':' + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+    let id = SAME_RID.get(k);
+    if (!id) { id = rid(prefix); SAME_RID.set(k, id); if (SAME_RID.size > 40) SAME_RID.delete(SAME_RID.keys().next().value); }
+    return id;
+  }
+  function dropRid(id) { for (const [k, v] of SAME_RID) if (v === id) SAME_RID.delete(k); }
+  // a reply came for this request (an answer or a replay of one): its id is not reused
+  function answered(body) { if (body && typeof body.request_id === 'string') dropRid(body.request_id); }
   // .up: the review card's first-time guide is on screen; its text is where a toast would be, so the toast goes to the top
   function toast(msg, source = '') {
     toast.source = source;
@@ -79,16 +108,16 @@
   // Each account's AI calls of the day (ai_quota.header, 语流 B7 #405): an AI answer says "<remaining>/<limit>/<level>".
   // Once a day, when under a fifth is left (low) or the last one was just used (out), one line says so; 「我的 → 设置 →
   // AI 用量」 has the rest. A refused call says its own words (the error), so nothing more then.
-  const AIQ = { told: '' };
+  const AIQ = { told: '' }, bjDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
   function aiQuotaSeen(h, ok) {
     const m = /^(\d*)\/(\d*)\/(ok|low|out)$/.exec(h || '');
     if (!m || !ok || !m[2] || m[3] === 'ok') return;
-    const mark = new Date().toISOString().slice(0, 10) + ':' + m[3];  // the count's day starts at 00:00 UTC (08:00 Beijing)
+    const mark = bjDay() + ':' + m[3];  // the count's day starts at 00:00 Beijing (ai_quota._today)
     let told = AIQ.told; try { told = localStorage.getItem('flow.aiQuotaTold') || told; } catch (e) { /* the memory copy */ }
     if (told === mark) return;
     AIQ.told = mark; try { localStorage.setItem('flow.aiQuotaTold', mark); } catch (e) { /* the memory copy */ }
-    setTimeout(() => toast(m[3] === 'out' ? `今天的 ${m[2]} 次 AI 用完了，北京时间早上 8 点重置；学材料、背单词和做题照常能用`
-      : `今天的 AI 还剩 ${m[1]} 次，北京时间早上 8 点重置`), 800);  // after the answer is on the page
+    setTimeout(() => toast(m[3] === 'out' ? `今天的 ${m[2]} 次 AI 用完了，北京时间 00:00 重置；学材料、背单词和做题照常能用`
+      : `今天的 AI 还剩 ${m[1]} 次，北京时间 00:00 重置`), 800);  // after the answer is on the page
   }
   // One request to the server: an error becomes a message the page can show, and a session that ended asks to sign in
   // again (not for a preload: quiet). Returns the answer parsed (j) and as text (t, for the data layer to share).
@@ -145,9 +174,9 @@
         request.held = Date.now();
         setTimeout(() => { dataForget(); S.home = null; route(); }, 0);
       }
-      // the day's AI stop (ai_routes.day_full: 429 code ai_day_full, back at 08:00 Beijing): also what still works.
+      // the day's AI stop (ai_routes.day_full: 429 code ai_day_full, back at 00:00 Beijing): also what still works.
       // AI voice says its own line (01-audio-offline.js).
-      if (j.code === 'ai_day_full' && !path.startsWith('/api/next/tts')) e.message = (j.error || '今天的 AI 用量已满，北京时间早上 8 点恢复。') + zhEn('学材料、背单词、复习和做题照常能用。', ' Texts, words, review and exercises still work.');
+      if (j.code === 'ai_day_full' && !path.startsWith('/api/next/tts')) e.message = (j.error || '今天的 AI 用量已满，北京时间 00:00 恢复。') + zhEn('学材料、背单词、复习和做题照常能用。', ' Texts, words, review and exercises still work.');
       throw e;
     }
     return { j, t };
@@ -156,11 +185,11 @@
   // one used says so, once a day, as aiQuotaSeen does
   function aiQuotaLeft(n) {
     if (n !== 0) return;
-    const mark = new Date().toISOString().slice(0, 10) + ':out';
+    const mark = bjDay() + ':out';
     let told = AIQ.told; try { told = localStorage.getItem('flow.aiQuotaTold') || told; } catch (e) { /* the memory copy */ }
     if (told === mark) return;
     AIQ.told = mark; try { localStorage.setItem('flow.aiQuotaTold', mark); } catch (e) { /* the memory copy */ }
-    setTimeout(() => toast('今天的 AI 次数用完了，北京时间早上 8 点重置；学材料、背单词和做题照常能用'), 800);
+    setTimeout(() => toast('今天的 AI 次数用完了，北京时间 00:00 重置；学材料、背单词和做题照常能用'), 800);
   }
   // A POST the server may answer as a stream of events (口语提速, 2026-12-09: /api/next/dialog on a scene, FLOW_DIALOG_STREAM):
   // `event: heard|sentence|audio|result|error` + `data: {json}`, each call of on(name, data) as it arrives; resolves to the
@@ -168,7 +197,8 @@
   // answers with plain JSON (switch off or an old server), a stream breaks before its result, or the first answer is an error:
   // the same request goes again as an ordinary one (same request_id: the server gives a kept answer again, no second charge).
   const CAN_STREAM = typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined' && typeof fetch === 'function';
-  async function requestStream(path, body, on) {
+  async function requestStream(path, body, on) { const j = await streamOnce(path, body, on); answered(body); return j; }
+  async function streamOnce(path, body, on) {
     if (!CAN_STREAM) return (await request(path, body)).j;
     await DATA.ready;
     const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'flow', Accept: 'text/event-stream' };
@@ -230,9 +260,16 @@
     catch (e) {
       // A caller may create a fresh body for offline replay. Never attribute a late failure to the next account.
       if (e.network && owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
-      throw e;
+      // the kept request_id (sameRid) met content the server reads itself and that changed since (an edited 背稿): a new id, once
+      if (e.code !== 'request_reused' || !body || typeof body.request_id !== 'string') throw e;
+      if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));  // never resent for the next account
+      dropRid(body.request_id);
+      body = { ...body, request_id: rid(body.request_id.split('-')[0] || 'rq') };
+      OUTBOX.owners.set(body, owner);
+      reply = await request(path, body, false, signal);
     }
     const { j } = reply;
+    answered(body);
     dataForget();
     return j;
   }

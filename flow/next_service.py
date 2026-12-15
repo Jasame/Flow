@@ -41,7 +41,7 @@ def _beta():
 
 def phase1_use(cookie_value=''):
     """This request's switch (app.py, before each GET and POST)."""
-    _PHASE1.on = _beta() or bool(PHASE1_TEST_COOKIE and cookie_value == '1')
+    _PHASE1.on = bool(PHASE1_TEST_COOKIE and cookie_value == '1') or None  # None: the channel decides, asked each time
 
 
 def phase1():
@@ -60,7 +60,7 @@ _IELTS = threading.local()
 
 def ielts_use(cookie_value=''):
     """This request's 雅思备考 switch (app.py, before each GET and POST)."""
-    _IELTS.on = _beta() or bool(IELTS_TEST_COOKIE and cookie_value == '1')
+    _IELTS.on = bool(IELTS_TEST_COOKIE and cookie_value == '1') or None  # as phase1_use
 
 
 def ielts():
@@ -1306,9 +1306,12 @@ def node_answer(c, uid, data):
         details = {'choice': choice, 'from': surface if surface != 'review-retry' else 'review'}
         if kinds:
             details['support'] = kinds
-        level = ER.support_level(surface, ER.client_level(data))
+        # the help it had goes by where the server gave the question out, not by what the page says (G1, 2026-12-15)
+        given = __import__('event_service').surface_of(c, uid, GB.keys(q['id'])[0], surface) if phase1() else surface
+        level = ER.support_level(given, ER.client_level(data))
         __import__('event_service').record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
-                                           int(correct), ER.assisted(assisted, level), 'rule', details, now, support=level if phase1() else None)
+                                           int(correct), ER.assisted(assisted, level), 'rule', details, now,
+                                           **GB.answered(c, uid, q['id'], given, level, now))
         if not correct and surface == 'node-page':  # the rounds (review, mix, exam) already reschedule the point
             __import__('skills_service').add_mistake(c, uid, 'question', q['prompt'], f"gq:{q['id']}", '', '', 'grammar', node=q['node'],
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
@@ -1352,9 +1355,11 @@ def node(c, uid, nid, level=None):
     l1 = GL.L1.get(nid)
     related = {'confusable': [{'id': o, 'title': meta[o]['title'], 'how': how, 'status': states_all[o]['status']} for o, how in GL.confusable(nid) if o in meta],
                'together': [{'id': o, 'title': meta[o]['title'], 'materials': k, 'status': states_all[o]['status']} for o, k in together(c, nid) if o in meta]}
+    drill = practice(c, nid)
+    __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': practice(c, nid), 'review': GB.review_of(c, uid, nid),
+            'practice': drill, 'review': GB.review_of(c, uid, nid),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
@@ -1627,7 +1632,9 @@ def stats(c, uid):
     week = [_day(now - i * 86400) for i in range(6, -1, -1)]
     # the last 7 days, each studied or not by the one rule 今日's 这周, 我的, 我的进步 and 班级 all count by
     # (progress_service.study_days: anything learned; signing in or saving a word is not studying)
-    days = {d.isoformat() for d in __import__('progress_service').study_days(c, uid, now - 8 * 86400)}
+    days = {d.isoformat(): k for d, k in __import__('progress_service').study_day_kinds(c, uid, now - 8 * 86400).items()}
+    # 内测版: a day with only 随身听 counts and says so (「听过」, the user 2026-12-15); the 正式版's days have no such key
+    mark = (lambda d: {'heard': days.get(d) == 'heard'}) if phase1() else (lambda d: {})
     import vocab_service
     vocab_service.introduce(c, uid, now)  # today's new words from the learner's word book, so home shows the real task
     # words only (单词 and its badge); 其他复习 apart (练习's badge, review-split-plan.md). Today's share under the word
@@ -1646,7 +1653,7 @@ def stats(c, uid):
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
         'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND ' + __import__('vocab_service').CARD_REVIEW,
                                   (uid, week_start)).fetchone()[0],
-        'week': [{'day': d, 'active': d in days} for d in week],
+        'week': [{'day': d, 'active': d in days, **mark(d)} for d in week],
         'habit': habit(c, uid, ((profile(c, uid) or {}).get('weekly_goal')) or 4, now),
         'progress': __import__('progress_service').week(c, uid, now),  # 这周进步 at the top of 今日 (r27)
     }
@@ -1662,8 +1669,11 @@ def habit(c, uid, goal, now=None):
     D = datetime.timedelta
     today = datetime.datetime.fromtimestamp(now, TZ).date()
     monday = today - D(days=today.weekday())
-    days = PS.study_days(c, uid)
+    kinds = PS.study_day_kinds(c, uid)
+    days = set(kinds)
     count = lambda mon: sum(1 for k in range(7) if mon + D(days=k) in days)
+    # 内测版: 随身听 alone counts as a day, marked 「听过」 (progress_service.study_day_kinds)
+    mark = (lambda d: {'heard': kinds.get(d) == 'heard'}) if phase1() else (lambda d: {})
     done, last = count(monday), count(monday - D(weeks=1))
     streak, w = 0, monday - D(weeks=1)
     while streak < 52 and count(w) >= goal:
@@ -1677,7 +1687,8 @@ def habit(c, uid, goal, now=None):
         lower = {'goal': max(2, w1, w2), 'weeks': [w2, w1]}
     return {'goal': goal, 'done': done, 'met': done >= goal, 'streak': streak + (done >= goal), 'monday': monday.isoformat(),
             'weeks': PS.weeks_reached(c, uid, goal, days, monday),
-            'days': [{'day': (monday + D(days=k)).isoformat(), 'active': monday + D(days=k) in days, 'today': monday + D(days=k) == today} for k in range(7)],
+            'days': [{'day': (monday + D(days=k)).isoformat(), 'active': monday + D(days=k) in days, 'today': monday + D(days=k) == today,
+                      **mark(monday + D(days=k))} for k in range(7)],
             'last_week': {'done': last, 'met': last >= goal}, 'lower': lower}
 
 
@@ -1909,6 +1920,16 @@ def listen_questions(p):
     return pick[:2]
 
 
+def _evidence(c, uid, node, source, kind, item, family, format, channel, **more):
+    """A listening or speaking answer as learning evidence (event_service.attempt), 内测版 only, as 隐私和数据 says."""
+    if uid and phase1():
+        __import__('event_service').attempt(c, uid, 'u:' + node, source, kind, item, family, format, channel, **more)
+
+
+def _material(p):
+    return __import__('practice_service').family(p)
+
+
 def listen_check(c, uid, data):
     row = _pack_row(c, uid, str(data.get('pack', '')))
     if not row:
@@ -1920,8 +1941,18 @@ def listen_check(c, uid, data):
         return {'error': '题目或选项不正确'}, 400
     q = qs[i]
     correct = choice == q['answer']
+    skills = __import__('skills_service')
+    key = skills.operation(data, 'gist', p['id'], i, choice)
+    if key is False:
+        return {'error': '记录格式不正确'}, 400
+    if uid and not skills.log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False, op=key[0], fp=key[1], evaluator='rule'):
+        return {'error': '这个操作号已经用过'}, 409
     if uid:
-        __import__('skills_service').log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'])
+        # a repeat of one operation is one answer: the same source, so attempt() keeps the first
+        _evidence(c, uid, 'listen:' + p['id'], 'listen:' + (key[0] or repr(time.time())), 'gist', f"lq:{p['id']}:{i}",
+                  f'rf:{_material(p)}:{i}', 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
+                  support=ER.support_level('listen', ER.client_level(data)))
+        c.commit()
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
 
 
@@ -2508,6 +2539,10 @@ def shadow(c, uid, data):
         decorate(r)
         import skills_service as sk
         sk.log(c, uid, 'speaking', 'shadow', r['matched'] / max(1, len(r['words'])), lvl, pid, commit=False)
+        # the sentence is on the screen while it is read: the text was seen (level 2), a page that says more is believed
+        key = f'{pid}:{i}' if pid else f'quote:{i}'
+        _evidence(c, uid, 'speak:' + (pid or 'quote'), 'ai:' + rid, 'shadow', 'sp:shadow:' + key,
+                  f'sf:{_material(p) if pid else "quote"}:{i}', 'speak', 'speech', support=max(2, ER.client_level(data) or 0))
         if r['score']:
             sk.log(c, uid, 'pronunciation', 'shadow-pron', r['score']['total'] / 100, lvl, pid, commit=False)
         # 错题本 only for what the transcript shows went wrong (the word missed or misread there). On right readings the model
@@ -2728,7 +2763,9 @@ def get(c, uid, path, q):
     if path == '/api/next/node':
         return node(c, uid, one('id'), one('level'))
     if path == '/api/next/placement':
-        return GB.placement_items(c), 200
+        out = GB.placement_items(c)
+        __import__('event_service').issue(c, uid, 'placement', [GB.keys(x['id']) for x in out['items']])
+        return out, 200
     if path == '/api/next/series':
         return series(c, uid, one('id'))
     if path == '/api/next/easy':
@@ -2888,8 +2925,14 @@ def two_check(c, uid, data):
             return
         pid = str(data.get('pack', ''))
         row = _pack_row(c, uid, pid)
+        p = json.loads(row['content']) if row else None
         __import__('skills_service').log(c, uid, 'speaking' if data.get('audio') else 'writing', 'two', 1.0 if r.get('met') == 'met' else 0.4,
-                                         cefr(json.loads(row['content'])) if row else None, pid, commit=False)
+                                         cefr(p) if p else None, pid, commit=False)
+        family = 'tf:two:' + (_material(p) if p else '-')
+        _evidence(c, uid, 'two:' + (pid if p else '-'), 'ai:' + rid, 'two', 'sp:two:' + (pid if p else '-'), family,
+                  'speak' if data.get('audio') else 'write', 'speech' if data.get('audio') else 'type', support=ER.client_level(data))
+        if uid and phase1() and r.get('met') in ('met', 'not_yet'):
+            __import__('event_service').outcome(c, uid, 'two:' + (pid if p else '-'), family, 'ai:' + rid, r['met'] == 'met', 'ai')
 
     return tl.check(c, uid, data, on_complete=save_records)
 

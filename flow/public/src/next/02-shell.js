@@ -323,6 +323,7 @@
   // guest's level and themes in the query, so asking before S.user is known gives the same answer.
   // The home data: who is signed in, today's plan and counts. Kept on the phone for the next visit (05-data.js).
   // Says whether anything changed since the copy the page was drawn from.
+  const SIGNED_IN = 'flow-signed-in';  // this device has signed in at least once (openLogin's first tab)
   async function refreshHome() {
     const home = await api('/api/next/home' + guestQuery(true, true));
     // Stop the old owner's playback before a background refresh changes the session.
@@ -337,6 +338,7 @@
     const before = S.home ? JSON.stringify(S.home) : '', previousOwner = snapOwner();
     S.home = home;
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
+    if (S.user && !load(SIGNED_IN)) save(SIGNED_IN, 1);  // this device has signed in: the sign-in sheet opens on 登录 from now on
     if (previousOwner !== snapOwner()) S.placed = '';
     if (S.user) {
       // Never use a previous visitor's identity, grade or exam to fill an account.
@@ -348,7 +350,7 @@
     S.homeFromSnap = false; DATA.ok();
     const changed = before !== JSON.stringify(S.home);
     if (changed) snapHome();
-    if (S.home.profile && S.home.profile.voice) { S.voice = S.home.profile.voice; save('flow-next-voice', S.voice); }
+    if (S.home.profile && S.home.profile.voice) { S.voice = S.home.profile.voice; save('flow-next-voice', S.voice); markVoice(); }
     if (S.user && S.home.profile) accentFromAccount(S.home.profile);  // 主题色 kept with the account (07-accent.js)
     if (S.user && S.home.profile) langFromAccount(S.home.profile);  // and 界面语言 (07-lang.js)
     if (S.user && S.home.profile) prefsFromAccount(S.home.profile);  // and the rest of 使用习惯 (07-prefs.js)
@@ -491,6 +493,22 @@
   // Device preferences may survive a reload. They are not proof of who chose
   // them. Only transfer choices and test answers made in this guest document.
   let guestProgress = {}, pendingGuestLogin = null;
+  // Which tab the sheet opens on when the caller names none (a 「登录 / 注册」 button, an AI feature for a guest): 注册 on a
+  // device that has never signed in, 登录 on one that has (handoff 5.15: new learners landed on 登录 and looked for a way
+  // in). The mark is set whenever the server says someone is signed in (refreshHome), so a device signed in before the
+  // mark existed gets it on its next visit; 退出登录 with 「也清掉这台设备上的学习设置」 clears it (81-me.js). A button
+  // that says only 登录 asks for 'pw'.
+  // A device signed out before the mark existed (Q1 on #904): what an account left here that signing out keeps (a
+  // listening position, 每周目标 lowered) says so too. Failing those, the accounts remembered for 切换账号 (on the server,
+  // 81-switch.js) are asked for in the background while 注册 shows: any there sets the mark for the next time (the sheet
+  // does not jump under the learner's finger).
+  function authTabFirst() {
+    let seen = !!load(SIGNED_IN);
+    if (!seen) try { seen = load('flow-goal-lower') != null || Object.keys(localStorage).some(k => /^flow-progress:u\d/.test(k)); } catch (e) { /* private mode */ }
+    if (seen) { save(SIGNED_IN, 1); return 'pw'; }
+    if (navigator.onLine !== false) request('/api/account/list', undefined, true).then(x => { if (x.j && Array.isArray(x.j.items) && x.j.items.length) save(SIGNED_IN, 1); }).catch(() => {});
+    return 'reg';
+  }
   async function openLogin(reason, tab, opts) {
     let quickAllowed = true;
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
@@ -508,7 +526,7 @@
     // opts.add: 切换账号 → 添加账号 (81-switch.js): the account in use stays on this device (account_switch.py)
     const mail = await mailOn(), teacher = opts && opts.teacher, invite = !teacher && await inviteOn(), add = !!(opts && opts.add);
     const more = add ? { add: true } : {};
-    tab = teacher ? 'reg' : tab || 'pw'; if (!mail && (tab === 'code' || tab === 'reset')) tab = 'pw';
+    tab = teacher ? 'reg' : tab || authTabFirst(); if (!mail && (tab === 'code' || tab === 'reset')) tab = 'pw';
     // 注册 and 登录 side by side, one level (the owner on WeChat, 2026-11-25: 「注册一般和登录是一级的」); 密码 or 验证码 is
     // a choice inside 登录, a link under its form
     const tabs = [['reg', '注册', 'reg'], ['pw', '登录', 'pw code']];
@@ -929,7 +947,7 @@
       setTimeout(() => resetByLink(token), 0);
     }
     checkOpenStudy = null;
-    stopPageMedia(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    stopPageMedia(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus', 'studying'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');

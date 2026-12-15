@@ -57,7 +57,7 @@
     const t = a.voice;
     return !t.enabled ? zhEn('AI 朗读暂未开启', 'AI voice is off')
       : a.paused ? zhEn('账号已暂停使用 AI', 'AI is paused on this account')
-      : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，北京时间 08:00 恢复', 'Site AI budget reached until 08:00 Beijing time')
+      : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，北京时间 00:00 恢复', 'Site AI budget reached until midnight Beijing time')
       : t.site_full ? zhEn('全站朗读额度已用完', 'Site voice allowance used up')
       : t.limit === 0 ? zhEn('此账号未分配每日朗读额度', 'No daily voice allowance for this account')
       : !t.remaining ? zhEn('个人朗读额度已用完', 'Personal voice allowance used up')
@@ -596,7 +596,7 @@
       `<div class="mv-card${S.voice === k ? ' on' : ''}"><button class="chip small" role="radio" data-voice="${k}" aria-checked="${S.voice === k}" aria-pressed="${S.voice === k}">${l}</button><span class="mv-now tb-only" aria-hidden="true">正在用</span>${
         SV.on() ? `<button class="link mv-try tb-only" type="button" data-try="${k}" aria-label="试听${l}">${fi('voice')}<span>试听</span></button>` : ''}</div>`).join('')}</div>`;
     meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">朗读声音</h2>${cards}${aiVoiceNote('AI 合成')}
-      <p class="muted small">语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。学一篇材料时，也可以在「听」这一步随时切换声音。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
+      <p class="muted small">语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。学一篇材料时，也可以在「听」这一步随时切换声音。</p><p class="muted small">词典里的音标是英式的。选美音时，音标前面会标一个「英」。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
       card.querySelectorAll('[data-voice]').forEach(b => b.onclick = async () => {
         await setVoice(b.dataset.voice);
         card.querySelectorAll('[data-voice]').forEach(x => { x.setAttribute('aria-pressed', String(x === b)); x.setAttribute('aria-checked', String(x === b)); x.parentNode.classList.toggle('on', x === b); });
@@ -799,7 +799,7 @@
   // 退出登录 and 退出所有设备 ask first, and whether this device's learning settings go too (handoff 5.14: on a shared phone
   // the next person, signed out, saw the last one's 学习目标 and 水平). Unticked it is as before; ticked, clearStudyHere().
   function signOutSheet(all) {
-    const what = zhEn('学习目标和水平、每天多久、没登录时选的话题、口音和界面语言', 'your learning goal and level, minutes a day, and the topic, accent and language chosen while signed out')
+    const what = zhEn('学习目标和水平、每天多久、没登录时选的话题、口音和界面语言、这台设备登录过的记号（下次打开登录框停在「注册」）', 'your learning goal and level, minutes a day, the topic, accent and language chosen while signed out, and the mark that this device has signed in (the sign-in box opens on Sign up next time)')
       + (appNotifyHere() ? zhEn('，还有这台设备上 App 的复习提醒', ', and the app\'s review reminders on this device') : '');
     meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${all ? '退出所有设备？' : zhEn('退出登录？', 'Sign out?')}</h2>
       <p class="small">${all ? '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。' : zhEn('这台设备会退出登录。学习记录不会丢，重新登录就回来了。', 'This device will sign out. Your learning records stay; sign in again and they\'re back.')}</p>
@@ -820,7 +820,7 @@
   function clearStudyHere() {
     S.guest = null; S.placed = '';
     ['flow-next-guest', 'flow-next-lib-theme', 'flow-accent-guest', 'flow-lang-guest', 'flow-level-hint-later', 'flow-next-review-cache', 'flow-next-review-other',
-      'flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats'].forEach(k => save(k, null));
+      'flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats', 'flow-signed-in'].forEach(k => save(k, null));
     try { ['flow-next-review-cache', 'flow-next-review-other'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
     if (appNotifyHere()) {
       try { const n = FlowApp.notify; Promise.resolve(typeof n.off === 'function' ? n.off() : n.sync(null)).catch(() => { /* the app's own business */ }); }

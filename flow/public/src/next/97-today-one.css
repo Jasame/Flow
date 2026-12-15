@@ -37,14 +37,22 @@
 /* 这周 and 更多练习: one white block */
 .one-links{margin-top:12px;background:var(--paper);border-radius:16px;padding:2px 6px}
 .one-links .one-week,.one-links .one-more{margin:0;min-height:48px}
-/* phone: the button at the foot of the screen even when the page is short (the user's pick, 12-09) */
-@media (max-width:599px){
+/* phone: the button at the foot of the screen even when the page is short (the user's pick, 12-09); a phone held sideways
+   too (up to 500 high), where the column's own button fell under the fold */
+@media (max-width:599px),(max-width:959px) and (max-height:500px){
   .one-foot{position:fixed;left:0;right:0;bottom:calc(60px + var(--sab,0px));margin:0;padding-bottom:18px}  /* its foot tucked under the tabs: nothing shows between */
   .one-cols.has-foot{padding-bottom:118px}  /* room for it under the last block */
   /* above the mini player (今日好句, a reading going on) and the docked player bar, like .selbar and .toast */
   body.playing .one-foot{bottom:calc(134px + var(--sab,0px))}
   body.docked .one-foot{bottom:calc(214px + var(--sab,0px))}
 }
+@media (max-width:959px) and (max-height:500px) and (orientation:landscape){  /* the sideways tabs are 48 high (70-input-devices.css), the mini player sits lower too */
+  .one-foot{bottom:calc(44px + var(--sab,0px));padding-top:8px}
+  .one-foot .one-go{min-height:48px;font-size:18px}
+  body.playing .one-foot{bottom:calc(114px + var(--sab,0px))}
+  body.playing{--mp-foot:44px}
+}
+@media (max-width:959px) and (max-height:270px){.one-foot .one-line{display:none}}
 @media (max-width:359px){.one-step .chev{display:none}}
 
 /* 横屏 / 平板 (B8's today-L; body.wide-one): the one-main column holds the text for today and the button at its foot */
@@ -65,9 +73,9 @@
 .ow span{font-size:var(--t-note);line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}  /* two lines of meaning, then … */
 /* 今天这一件 and its minutes: a tablet's title (the phone says the minutes under its button) */
 .one-head{display:none}
-@media (max-width:599px){.one-main{display:block;margin-top:12px}.one-main .one-start{display:none}}
+@media (max-width:599px),(max-width:959px) and (max-height:500px){.one-main{display:block;margin-top:12px}.one-main .one-start{display:none}}
 .one-start{display:grid;place-items:center;min-height:60px;margin-top:16px;padding:0 28px;border-radius:18px;background:var(--fill);color:var(--on-fill);font:600 20px/1.2 var(--sans);text-decoration:none}
-@media (min-width:600px) and (max-width:959px){
+@media (min-width:600px) and (max-width:959px) and (min-height:500.1px){
   .one-foot .one-go,.one-foot .one-line{display:none}.one-foot{position:static;margin:0;padding:0;background:none}
   /* portrait iPad: the button at the foot of the screen even when the page is short (a flex column as tall as the screen), sticky when it is long */
   .one-cols{display:flex;flex-direction:column;min-height:calc(100vh - 150px)}
@@ -98,6 +106,11 @@
   .one-head h1{margin:0;font:600 28px/1.2 var(--sans);color:var(--ink)}
   .one-head span{font-size:var(--t-sub);color:var(--muted)}
   .one-prev{flex:1}  /* down to the notes and the button: no empty column under it */
+}
+@media (min-width:600px) and (max-width:959px) and (max-height:500px){  /* sideways: as wide as the text; the minutes are beside the title */
+  .one-foot{width:min(100%,640px);margin-inline:auto}
+  .one-foot .one-line{display:none}
+  .one-cols.has-foot{padding-bottom:76px}
 }
 /* 学完了 (the day done): the button's place says so, 再学一点 under the steps (A0 12-09) */
 .one-go.one-fin,.one-start.one-fin{background:var(--green-soft);color:var(--green-ink);cursor:default}

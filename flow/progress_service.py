@@ -11,7 +11,7 @@
 Every number comes from the learner's own records. Where there is too little to say anything (a few questions only),
 it says how many there were instead of a percentage.
 """
-import datetime, json, os, re, secrets, time, uuid
+import datetime, json, os, re, secrets, sqlite3, time, uuid
 from collections import Counter
 
 import next_service as nx
@@ -34,6 +34,9 @@ MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 
 def schema(c):
     c.execute('CREATE TABLE IF NOT EXISTS next_goal_weeks(user_id INTEGER NOT NULL REFERENCES users(id), monday TEXT NOT NULL, '
               'goal INTEGER NOT NULL, PRIMARY KEY(user_id, monday))')
+    # the finished weeks that reached their goal, by their Monday (weeks_reached): nothing of what was studied
+    c.execute('CREATE TABLE IF NOT EXISTS next_weeks_reached(user_id INTEGER NOT NULL REFERENCES users(id), monday TEXT NOT NULL, '
+              'PRIMARY KEY(user_id, monday))')
     cols = {r[1] for r in c.execute('PRAGMA table_info(next_weekly)')}  # skills_service: the Sunday mail's last day
     for name, decl in (('off', 'INTEGER NOT NULL DEFAULT 0'), ('token', 'TEXT'), ('mailed', 'TEXT')):
         if name not in cols:
@@ -76,16 +79,46 @@ def _bounds(now):
 # What makes a study day, for 每周目标 and for 我的进步's 学习天数 alike: anything learned. A step of a material (the
 # first time or again), a review, a relisten, easy reading, a scored practice (dictation, speaking, writing ...) or an answered question.
 DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten', 'next_easy_reads', 'next_skill_events', 'learning_events', 'next_recite_tries')
+# 随身听 (relisten_service.next_heard): on the 内测版 a day with only listening counts too, marked 「听过」 (the user, 2026-12-15:
+# 「只用了随身听的那天也算，标成『听过』」). Its rows are kept HEARD_DAYS (180 days), so an older such day drops out.
+HEARD_TABLE = 'next_heard'
 
 
-def study_days(c, uid, since=0, until=None):
-    """China-time dates in [since, until) on which the learner studied anything (DAY_TABLES)."""
-    out = set()
+# 'u:' rows of learning_events are the record of a listening or speaking answer (event_service.attempt), not study of
+# their own: the activity itself already counts where it always did.
+def not_own(table, alias=''):
+    return f" AND {alias}node NOT LIKE 'u:%'" if table == 'learning_events' else ''
+
+
+def _heard(heard):
+    """Whether 随身听 counts: as asked, else on the 内测版 only (the 正式版 keeps the days it always had)."""
+    return nx.phase1() if heard is None else bool(heard)
+
+
+def _days_in(c, t, uid, since, until, where=''):
+    sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '') + where
+    return [EPOCH + D(days=d) for (d,) in c.execute(sql, (uid, since, until) if until else (uid, since))]
+
+
+def study_day_kinds(c, uid, since=0, until=None, heard=None):
+    """China-time dates in [since, until) on which the learner studied: {date: 'studied' | 'heard'}. 'heard' is a day
+    with nothing but 随身听 (counted only when _heard(heard)). An answer to 快速回想 is kept in the same table (kind
+    'recall', listen_words; count -1 is a question passed over), and answering is studying, as any question is (G1)."""
+    out = {}
     for t in DAY_TABLES:
-        sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '')
-        for (d,) in c.execute(sql, (uid, since, until) if until else (uid, since)):
-            out.add(EPOCH + D(days=d))
+        for d in _days_in(c, t, uid, since, until, not_own(t)):
+            out[d] = 'studied'
+    if _heard(heard) and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (HEARD_TABLE,)).fetchone():
+        for d in _days_in(c, HEARD_TABLE, uid, since, until, " AND kind='recall' AND count>=0"):
+            out[d] = 'studied'
+        for d in _days_in(c, HEARD_TABLE, uid, since, until, " AND kind!='recall'"):
+            out.setdefault(d, 'heard')
     return out
+
+
+def study_days(c, uid, since=0, until=None, heard=None):
+    """China-time dates in [since, until) on which the learner studied anything (DAY_TABLES; 随身听 too on the 内测版)."""
+    return set(study_day_kinds(c, uid, since, until, heard))
 
 
 def _history(c, uid):
@@ -111,9 +144,55 @@ def goal_changed(c, uid, old, new, now=None):
 
 
 def weeks_reached(c, uid, goal, days, monday):
-    """Weeks (Monday to Sunday) that reached the weekly goal, this one included once it does. Only counts up."""
+    """Weeks (Monday to Sunday) that reached the weekly goal, this one included once it does. Only counts up: some of
+    the records a day rests on go after 180 days or when the learner clears them (随身听, 背诵), so on the 内测版 a
+    finished week that reached it is kept by its Monday (next_weeks_reached; A0 and B6, 2026-12-15)."""
+    done = _reached(c, uid, goal, days, monday)
+    this = monday.isoformat() in done
+    done.discard(monday.isoformat())
+    if nx.phase1():
+        kept = {r[0] for r in c.execute('SELECT monday FROM next_weeks_reached WHERE user_id=?', (uid,))}
+        if done - kept:
+            _keep(c, uid, done - kept)
+        done |= {m for m in kept if m < monday.isoformat()}
+    return len(done) + this
+
+
+def _reached(c, uid, goal, days, monday):
+    """The Mondays (ISO) of the weeks up to this one that the days still on record show at their goal."""
     history, per = _history(c, uid), Counter(d - D(days=d.weekday()) for d in days)
-    return sum(1 for mon, n in per.items() if mon <= monday and n >= (goal if mon == monday else _goal_for(history, mon.isoformat(), goal)))
+    return {mon.isoformat() for mon, n in per.items() if mon <= monday and n >= (goal if mon == monday else _goal_for(history, mon.isoformat(), goal))}
+
+
+def _keep(c, uid, mondays):
+    """Saved at once when a page is only being read; inside a change, with it. A busy database costs the learner
+    nothing: the next look keeps them."""
+    reading = not c.in_transaction
+    try:
+        c.executemany('INSERT OR IGNORE INTO next_weeks_reached VALUES(?,?)', [(uid, m) for m in sorted(mondays)])
+        if reading:
+            c.commit()
+    except sqlite3.OperationalError:
+        if reading:
+            c.rollback()
+
+
+def keep_weeks(c, uid, now=None):
+    """Before records that make study days go (随身听 cleared or past 180 days, a 背诵稿 deleted): the finished weeks they
+    helped to reach are written down. The caller commits, the deletion with it."""
+    if not uid or not nx.phase1():
+        return
+    row = c.execute('SELECT weekly_goal FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    monday = _bounds(now or time.time())[1]
+    done = _reached(c, uid, (row and row[0]) or 4, study_days(c, uid), monday) - {monday.isoformat()}
+    c.executemany('INSERT OR IGNORE INTO next_weeks_reached VALUES(?,?)', [(uid, m) for m in sorted(done)])
+
+
+def keep_weeks_before(c, table, cutoff, now=None):
+    """keep_weeks for every learner whose rows of table are older than cutoff, before a daily clean-up takes them."""
+    if nx.phase1():
+        for (uid,) in c.execute(f'SELECT DISTINCT user_id FROM {table} WHERE created<?', (cutoff,)).fetchall():
+            keep_weeks(c, uid, now)
 
 
 # ---------- 这周的一次进步 (r29): written evidence and points that keep coming back ----------
@@ -189,7 +268,7 @@ def count_returns(c, now=None):
     before = day - D(days=1)
     by = {}
     for t in DAY_TABLES:
-        for uid, d in c.execute(f'SELECT DISTINCT user_id, CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE created>=? AND created<?',
+        for uid, d in c.execute(f'SELECT DISTINCT user_id, CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE created>=? AND created<?{not_own(t)}',
                                 (_start(before), _start(day + D(days=1)))):
             by.setdefault(uid, set()).add(EPOCH + D(days=d))
     old = {r[0] for r in c.execute('SELECT user_id FROM next_profiles WHERE created<?', (_start(day),))}
@@ -317,7 +396,7 @@ def _remembered(c, uid, since):
 def _answers(c, uid, lo, hi):
     """Questions answered without a hint in [lo, hi): comprehension, grammar points, mixed rounds, exam practice.
     The placement test is left out (it climbs until the learner misses, so about half is wrong by design)."""
-    right, total = c.execute("SELECT COALESCE(SUM(correct),0), COUNT(*) FROM learning_events WHERE user_id=? AND correct IS NOT NULL "
+    right, total = c.execute("SELECT COALESCE(SUM(correct),0), COUNT(*) FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' AND correct IS NOT NULL "
                              "AND evaluator='rule' AND assisted=0 AND COALESCE(context,'')!='placement' AND COALESCE(source,'') NOT LIKE 'placement:%' "
                              'AND created>=? AND created<? AND ' + __import__('card_evidence').leave_out(), (uid, lo, hi)).fetchone()  # not word cards (G1 batch 3)
     return {'right': right, 'total': total, 'rate': round(right / total * 100) if total >= MIN_ANSWERS else None}
@@ -330,12 +409,14 @@ ACTIVE_GAP = 600
 
 
 def active_minutes(c, uid, since, until=None):
-    """Minutes studied in [since, until)."""
+    """Minutes studied in [since, until). 随身听 is not among them, though its day counts (study_day_kinds): a lesson
+    leaves one time, not its length, and this number also says 「剩下的可以留到明天」, which listening on the way should not
+    (G1, 2026-12-15)."""
     until = until or time.time() + 1
     spans = []
     for t in DAY_TABLES + ('next_assess',):
         try:
-            spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?', (uid, since, until))]
+            spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?{not_own(t)}', (uid, since, until))]
         except Exception:  # a table a fresh database has not made yet
             pass
     try:
