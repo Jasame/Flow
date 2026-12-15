@@ -367,7 +367,9 @@ class RoundTests(Db):
 
     def test_contrast_questions_are_asked_and_half_of_them_kept(self):
         ids = self.ids(); self.mark(ids[:4])
-        self.assertTrue(all(set(x) & set(ids[:4]) for x in self.drawn(k=2, times=20)))
+        two = [len(set(x) & set(ids[:4])) for x in self.drawn(k=2, times=30)]
+        self.assertEqual(set(two), {1, 2})  # always one, and no more than chance brings
+        self.assertEqual({len(set(x) & set(ids[:4])) for x in self.drawn(k=1, times=30)}, {0, 1})  # a single question: no rule
         for _ in range(8):  # however often the page is opened and done
             self.had(self.drawn(keep=True, times=1)[0])
         self.assertEqual((len(set(map(str, ids[:4])) - GB.seen(self.c, self.uid)), len(set(map(str, ids[4:])) - GB.seen(self.c, self.uid))), (2, 3))
