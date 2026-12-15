@@ -246,6 +246,32 @@ class HeardTests(Db):
             self.assertEqual(rl.heard_clear(c, self.uid), ({'ok': True, 'removed': 1}, 200))
             self.assertEqual([r[0] for r in c.execute('SELECT user_id FROM next_heard')], [other])
 
+    def test_the_history_page_offers_to_clear_them_even_with_no_practice_record(self):
+        import event_service as ev, history_service as hs
+        listing = lambda c: hs.listing(c, self.uid, {})[0]
+        with app.db() as c, patch.object(nx, 'phase1', return_value=True) as beta:
+            self.assertEqual((listing(c)['total'], listing(c)['heard']), (0, False))
+            rl.heard_record(c, self.uid, {'lesson': self.LESSON, 'items': [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]}, self.now)
+            self.assertEqual((listing(c)['total'], listing(c)['heard']), (0, True))
+            beta.return_value = False  # the 正式版 keeps none of this and says nothing of it
+            self.assertNotIn('heard', listing(c))
+            beta.return_value = True
+            rl.heard_clear(c, self.uid)
+            for node in ('u:heard:7', 'u:listen:x', 'skill:reading'):  # 回想小测's answer goes with them; a text's own answers do not
+                ev.record(c, self.uid, node, 's', 'recall', 'lr:7:1', correct=1)
+            c.execute("INSERT INTO users(username,password) VALUES('ma','x')")
+            other = c.execute('SELECT last_insert_rowid()').fetchone()[0]
+            ev.record(c, other, 'u:heard:7', 's', 'recall', 'lr:7:1', correct=1)
+            self.assertTrue(listing(c)['heard'])  # the 听过 rows past their 180 days, the answers still kept
+            rl.heard_clear(c, self.uid)
+            self.assertFalse(listing(c)['heard'])
+            self.assertEqual([r[0] for r in c.execute('SELECT node FROM learning_events WHERE user_id=? ORDER BY id', (self.uid,))], ['u:listen:x', 'skill:reading'])
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM learning_events WHERE user_id=?', (other,)).fetchone()[0], 1)  # nobody else's
+            c.execute("INSERT INTO next_listen_texts(id,user_id,day,created) VALUES('t1',?,'2026-12-15',1)", (self.uid,))
+            self.assertTrue(listing(c)['heard'])  # only a text written for them: it goes too, so it is offered too
+            rl.heard_clear(c, self.uid)
+            self.assertFalse(listing(c)['heard'])
+
     def test_the_routes_are_there_only_with_the_beta_switch(self):
         data = {'lesson': self.LESSON, 'items': [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]}
         with app.db() as c:

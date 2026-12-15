@@ -186,6 +186,7 @@ def paper(c, uid, exam):
                'reading': [{'pack': p['id'], 'answer': q['answer'], 'evidence': q.get('evidence', '')} for p in reading for q in p['questions'][:READING_Q]],
                'minutes': minutes}
     c.execute('INSERT INTO next_exam_papers(id,user_id,exam,content,created) VALUES(?,?,?,?,?)', (pid, uid, exam, json.dumps(content, ensure_ascii=False), now))
+    __import__('event_service').expose(c, uid, 'issued', 'exam', [GB.keys(q['id']) for q in grammar], now)
     c.commit()
     parts = [{'key': 'vocab', 'title': '词汇', 'hint': '选出单词的中文意思', 'items': [{k: v[k] for k in ('word', 'phonetic', 'options')} for v in vocab]},
              {'key': 'grammar', 'title': '语法', 'hint': '选出最合适的一项', 'items': grammar}]
@@ -242,7 +243,7 @@ def submit(c, uid, data):
         now = time.time()
         c.execute('INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(?,?,?,?,?,?,?,?)',
                   (uid, exam, pid, score, total, json.dumps(parts, ensure_ascii=False), seconds, now))
-        ev, sk = __import__('event_service'), __import__('skills_service')
+        ev, sk, ER = __import__('event_service'), __import__('skills_service'), __import__('evidence_rules')
         def log_miss(*args, **kwargs):
             mistakes['attempted_wrong'] += 1
             if sk.add_mistake(c, uid, 'question', *args, **kwargs, commit=False) is not None:
@@ -251,8 +252,11 @@ def submit(c, uid, data):
         day = int(now // 86400)
         for g in grammar:
             if g['choice'] is None:
+                ev.expose(c, uid, 'revealed', 'exam', [GB.keys(g['id'])], now)  # its answer is on the result page all the same
                 continue  # left blank under time pressure: no evidence either way
-            ev.record(c, uid, g['node'], f"next-exam:{g['id']}:{day}", 'choice', str(g['id']), 'exam:' + exam, int(g['correct']), 0, 'rule', {'choice': g['choice'], 'from': 'exam'})
+            level = ER.support_level('exam')
+            ev.record(c, uid, g['node'], f"next-exam:{g['id']}:{day}", 'choice', str(g['id']), 'exam:' + exam, int(g['correct']), ER.assisted(0, level), 'rule',
+                      {'choice': g['choice'], 'from': 'exam'}, **GB.answered(c, uid, g['id'], 'exam', level, now))
             GB.schedule(c, uid, g['node'], g['correct'], now)
             if not g['correct']:
                 log_miss(g['prompt'], f"gq:{g['id']}", '', '', 'grammar', node=g['node'],

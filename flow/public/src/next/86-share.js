@@ -18,7 +18,7 @@
     g.strokeStyle = '#fff'; g.lineWidth = 8; g.lineCap = 'round';
     [[101, 37, 79], [117, 21, 95], [133, 29, 87], [149, 37, 71]].forEach(([x, a, b]) => { g.beginPath(); g.moveTo(x, H - 260 + a); g.lineTo(x, H - 260 + b); g.stroke(); });
     g.fillStyle = '#1b1d1a'; g.font = shareFont(40, 700); g.fillText('语流 Flow', 184, H - 222);
-    g.fillStyle = '#6f7369'; g.font = shareFont(28, 400); g.fillText(zhEn('每天一篇，学了就能用'), 184, H - 180);
+    g.fillStyle = '#6f7369'; g.font = shareFont(28, 400); g.fillText(zhEn('每天一篇短文，把英语用起来'), 184, H - 180);
     if (note) { g.fillStyle = green; g.font = shareFont(28, 600); g.fillText(note, 80, H - 110); }
     QR.draw(g, SHARE_URL, W - 300, H - 300, 220, '#13261b', '#ffffff');
     g.fillStyle = '#6f7369'; g.font = shareFont(24, 400); g.textAlign = 'center'; g.fillText(zhEn('扫码一起学', 'Scan to join'), W - 190, H - 52); g.textAlign = 'left';

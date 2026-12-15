@@ -97,7 +97,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.where == 'msi'
     runs-on: ubuntu-24.04
-    timeout-minutes: 27  # ci_runner.MAIN_WATCH_MINUTES (25) for main, plus a little; a pull request's watch gives up at 10
+    timeout-minutes: 30  # ci_runner.MAIN_WATCH_MINUTES (25) for main, plus its last questions (the cancel and the new run, 3 tries of 20 s timeout each); a pull request's watch gives up sooner
     permissions:
       contents: read
       actions: write

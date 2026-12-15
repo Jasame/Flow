@@ -92,7 +92,8 @@
     const placeNote = () => {
       if (!noteSlot || !view.contains(noteSlot)) { if (mm.removeEventListener) mm.removeEventListener('change', placeNote); return; }
       const main = view.querySelector('.one-main'), st = view.querySelector('.one-start'); if (!main) return;
-      if (mm.matches) main.insertBefore(noteHome, L.done ? null : st || null);  // the day done: under 再学一点 else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome);
+      if (mm.matches) main.insertBefore(noteHome, L.done ? null : st || null);  // the day done: under 再学一点
+      else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome);
     };
     placeNote(); if (mm.addEventListener) mm.addEventListener('change', placeNote);
     fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time

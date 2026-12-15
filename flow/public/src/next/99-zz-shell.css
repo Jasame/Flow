@@ -96,6 +96,11 @@
 @media (min-width:600px) and (max-width:699px) and (max-aspect-ratio:7/4){
   .bar .brand span{display:none}
 }
+/* 内测版 in English: 语流 Flow, the 「Beta」 mark and the English row (wider than the Chinese one) do not fit side by side
+   under 800 (B8, 2026-12-15: the mark lay 7 px under the row at 768 wide, 16 at 700): the logo and the mark, without the name */
+@media (min-width:700px) and (max-width:799px) and (max-aspect-ratio:7/4){
+  html[data-channel=beta][lang=en] .bar .brand span:not(.beta-pill){display:none}
+}
 /* 还有 N 条没上传 (06-pending.js): a grey count by 我的's icon, never red; the row at the top of 我的 */
 [data-nav="me"]{position:relative}
 .nav-up{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--line2);color:var(--ink);font-size:var(--t-tag);font-weight:600;line-height:18px;text-align:center;pointer-events:none}

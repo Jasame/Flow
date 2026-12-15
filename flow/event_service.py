@@ -1,10 +1,10 @@
 """Append-only learning evidence. Rule checks, self ratings and AI opinions stay distinct."""
-import json,time
+import json,sqlite3,time
 DAY=86400
 # G1's evidence contract (handoff-1215/G1-events.md §1, batch 1): what an answer was like, beside whether it was right.
 # support 0–3 (evidence_rules.support_level), first (the learner's first answer to the item), family (rewrites of one
 # question are one family), format, channel (tap|type|speech), ms (time to answer) and seen_answer (its answer shown
-# before). NULL is unknown, never 0. Written on the 内测版 only (next_service.phase1()); batch 2 fills them in.
+# before). NULL is unknown, never 0. Written on the 内测版 only (next_service.phase1()).
 # item_exposures: an item given, help opened, an answer shown (180 days); item_ledger: each family's firsts, kept.
 ATTEMPT_COLUMNS=(('support','INTEGER'),('first','INTEGER'),('family','TEXT'),('format','TEXT'),('channel','TEXT'),('ms','INTEGER'),('seen_answer','INTEGER'))
 
@@ -43,6 +43,63 @@ def exposures_prune(c,now=None):
  c.commit()
  return n
 
+def _note(c,uid,family,column,at,level=None):
+ """One family's line in item_ledger: the earliest time of column (first_issued|first_revealed|first_attempt) and the
+ most help it ever had. An answer sent late from a phone can move a first back, never forward."""
+ c.execute(f'INSERT INTO item_ledger(user_id,family,{column},max_support) VALUES(?,?,?,?) ON CONFLICT(user_id,family) DO UPDATE SET '
+ f'{column}=MIN(COALESCE({column},excluded.{column}),excluded.{column}),'
+ 'max_support=CASE WHEN excluded.max_support IS NULL THEN max_support ELSE MAX(COALESCE(max_support,0),excluded.max_support) END',(uid,family,at,level))
+
+def expose(c,uid,event,surface,items,now=None,version=None,level=None):
+ """items [(item, family)] given (issued), helped (support, with its level) or shown with the answer (revealed) on a
+ surface: one row per item, surface, event and China-time day, and the family's first. An answer shown again the same day
+ moves that row to the later time: "within 24 hours" goes by the last one (G1-events §3.4). 内测版 only, as 隐私和数据 says."""
+ if not uid or not items or not __import__('next_service').phase1():return
+ now=now or time.time();op=f'{surface}:{int((now+8*3600)//DAY)}'
+ for item,family in items:
+  c.execute('INSERT INTO item_exposures(user_id,item,family,event,level,surface,version,op,created) VALUES(?,?,?,?,?,?,?,?,?) '
+  "ON CONFLICT(user_id,op,item,event) DO UPDATE SET created=excluded.created WHERE event='revealed' AND excluded.created>created",
+  (uid,item,family,event,level,surface,version,op,now))
+  if event!='support':_note(c,uid,family,'first_'+event,now)
+
+ISSUE_WAIT=300
+def issue(c,uid,surface,items,version=None):
+ """expose(issued) for a GET: saved at once. A busy database must not cost the learner the page, nor the 15 seconds the
+ app's connections wait for their turn: after ISSUE_WAIT ms it is left out."""
+ if not uid or not items or not __import__('next_service').phase1():return
+ wait=c.execute('PRAGMA busy_timeout').fetchone()[0];c.execute(f'PRAGMA busy_timeout={ISSUE_WAIT}')
+ try:
+  expose(c,uid,'issued',surface,items,version=version);c.commit()
+ except sqlite3.OperationalError:c.rollback()
+ finally:c.execute(f'PRAGMA busy_timeout={wait}')
+
+def surface_of(c,uid,item,claimed):
+ """Where an item was given, from the server's own records: the page's word counts only for a surface the item was
+ given on, so a page cannot lower the help an answer had. Nothing recorded (an older page, the 正式版): the page's word."""
+ rows=[r[0] for r in c.execute("SELECT surface FROM item_exposures WHERE user_id=? AND item=? AND event='issued' ORDER BY created DESC,id DESC",(uid,item))]
+ return claimed if not rows or claimed in rows else rows[0]
+
+def answered_before(c,uid,family,now):
+ """An answer to the family from before now in learning_events itself. 删除全部记录 empties item_ledger and leaves those
+ rows, so a question answered once stays an old one (G1-events §2, NEW-11); a page opened since may have given it again."""
+ return bool(c.execute('SELECT 1 FROM learning_events WHERE user_id=? AND family=? AND created<? LIMIT 1',(uid,family,now)).fetchone())
+
+def firsts(c,uid,family,level,now,before=False):
+ """(first, seen_answer) for an answer to a family at now, then the answer goes into item_ledger. before: an answer to
+ it is in the records from before the ledger (its answer was shown then). An answer that arrives after a later one
+ (kept on a phone offline) takes the first from it. 内测版 only: (None, None) elsewhere."""
+ if not uid or not __import__('next_service').phase1():return None,None
+ r=c.execute('SELECT first_attempt,first_revealed FROM item_ledger WHERE user_id=? AND family=?',(uid,family)).fetchone()
+ tried=bool(r and r['first_attempt'] is not None and r['first_attempt']<now)
+ before=not tried and (before or answered_before(c,uid,family,now))
+ tried=tried or before
+ seen=before or bool(r and r['first_revealed'] is not None and r['first_revealed']<now)
+ _note(c,uid,family,'first_attempt',now,level)
+ if not tried:
+  c.execute('UPDATE learning_events SET first=0,seen_answer=CASE WHEN seen_answer IS NULL THEN NULL ELSE 1 END WHERE user_id=? AND family=? AND created>? AND first=1',
+  (uid,family,now))
+ return int(not tried),int(seen)
+
 def record(c,uid,node,source,kind,item,context='',correct=None,assisted=None,evaluator='rule',details=None,created=None,
  support=None,first=None,family=None,format=None,channel=None,ms=None,seen_answer=None):
  n=lambda x:None if x is None else int(x)
@@ -56,28 +113,23 @@ def record(c,uid,node,source,kind,item,context='',correct=None,assisted=None,eva
 def attempt(c,uid,node,source,kind,item,family,format,channel,support=None,correct=None,evaluator='ai',context='',
  answer_shown=False,created=None):
  """One answer: the row in learning_events and the family's line in item_ledger, in the caller's transaction. first:
- no earlier answer to this family; seen_answer (only for questions with an answer, answer_shown): the answer had been
- given away before. Scores are not kept here: correct is None for anything a model or the learner judged."""
+ no earlier answer to this family; seen_answer (only for questions with an answer, answer_shown: the reply shows it, so
+ it is on record as shown, G1-events §3.4): the answer had been given away before. Scores are not kept here: correct is
+ None for anything a model or the learner judged."""
  now=time.time() if created is None else created
  if c.execute('SELECT 1 FROM learning_events WHERE user_id=? AND node=? AND source=?',(uid,node,source)).fetchone():return
- r=c.execute('SELECT first_attempt,first_revealed FROM item_ledger WHERE user_id=? AND family=?',(uid,family)).fetchone()
- first=int(not r or r[0] is None);seen=int(bool(r and r[1] is not None)) if answer_shown else None
+ first,seen=firsts(c,uid,family,support,now)
+ if not answer_shown:seen=None
  record(c,uid,node,source,kind,item,context,correct,1 if seen or (support or 0)>=1 else None if support is None else 0,evaluator,created=now,
   support=support,first=first,family=family,format=format,channel=channel,seen_answer=seen)
- shown=now if answer_shown else None
- c.execute('INSERT INTO item_ledger(user_id,family,first_attempt,first_revealed,max_support) VALUES(?,?,?,?,?) '
-  'ON CONFLICT(user_id,family) DO UPDATE SET first_attempt=COALESCE(first_attempt,excluded.first_attempt),'
-  'first_revealed=COALESCE(first_revealed,excluded.first_revealed),'
-  'max_support=CASE WHEN excluded.max_support IS NULL THEN max_support ELSE MAX(COALESCE(max_support,0),excluded.max_support) END',
-  (uid,family,now,shown,support))
+ if answer_shown:expose(c,uid,'revealed','listen' if kind=='gist' else kind,[(item,family)],now)
 
 def issued(c,uid,item,family,surface,op):
  """A question given to the learner (item_exposures), once per op; the family's first time in item_ledger."""
  now=time.time()
  if not c.execute('INSERT OR IGNORE INTO item_exposures(user_id,item,family,event,surface,op,created) VALUES(?,?,?,?,?,?,?)',
   (uid,item,family,'issued',surface,op,now)).rowcount:return
- c.execute('INSERT INTO item_ledger(user_id,family,first_issued) VALUES(?,?,?) '
-  'ON CONFLICT(user_id,family) DO UPDATE SET first_issued=COALESCE(first_issued,excluded.first_issued)',(uid,family,now))
+ _note(c,uid,family,'first_issued',now)
 
 def outcome(c,uid,task,family,attempt,goal_met,evaluator,unit=None):
  """Did the task do its job (task_outcomes)? One row per attempt and judge; a later judgement replaces the earlier."""

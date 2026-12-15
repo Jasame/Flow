@@ -621,7 +621,7 @@
       const pr = m._prHidden ? [] : (m.preread || []);
       return pr.length ? `<details class="fold preread"><summary data-tap="listen-preread"><b class="small">读前先认识这 ${pr.length} 个词</b><span class="tiny muted">${pr.map(w => esc(w.word)).join(' · ')}</span></summary>
           <div class="stack-s"><div class="pr-list">${pr.map((w, k) => `<div class="pr"><button class="icon-btn" data-prsay="${k}" aria-label="朗读 ${esc(w.word)}">${ICON.speak}</button>
-            <div><b>${esc(w.word)}</b> <span class="ph">${esc(w.phonetic)}</span><div class="tiny muted" data-zh>${esc(w.meaning)}</div></div></div>`).join('')}</div>
+            <div><b>${esc(w.word)}</b> <span class="ph">${phHTML(w.phonetic)}</span><div class="tiny muted" data-zh>${esc(w.meaning)}</div></div></div>`).join('')}</div>
           <div class="row"><button class="btn small primary" id="prAdd">全部加入复习</button><span class="muted tiny">加入后会在文章里标出来</span></div></div></details>` : '';
     }
     function modeTabs() {
@@ -679,8 +679,9 @@
     async function shadowMode() {
       const wanted = parts()[3] === 'shadow' && parts()[4];
       if (wanted) {
-        if (wanted === 'original' || wanted === m.shadow_version) st.showOriginal = !!m.original;
-        else if (m.variant && wanted === m.variant.shadow_version) st.showOriginal = false;
+        const named = x => wanted === x.shadow_version || (x.shadow_alias || []).includes(wanted);  // the number the text had before its paragraphs too
+        if (wanted === 'original' || named(m)) st.showOriginal = !!m.original;
+        else if (m.variant && named(m.variant)) st.showOriginal = false;
         else {
           pane.innerHTML = `<p role="status">${zhEn('这次练习的版本已过期，请重新选择材料版本。', 'This version has expired. Choose a version again.')}</p>
             <a class="btn" href="#/m/${encodeURIComponent(id)}/read">${zhEn('去阅读', 'Open reading')}</a>`;

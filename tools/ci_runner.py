@@ -27,7 +27,7 @@ run on main, which finds the MSI gone and uses GitHub's machines.
 Only the run's own token is used (actions: read and write, in jobs on GitHub's machines). No secret is involved, and
 nothing reaches the MSI but the code under test.
 """
-import datetime, json, os, sys, time, urllib.error, urllib.request
+import datetime, http.client, json, os, sys, time, urllib.error, urllib.request
 
 HOSTED = 'ubuntu-24.04'
 MSI = ['self-hosted', 'msi']  # tests.yml's runs-on for the shares that go there
@@ -162,31 +162,94 @@ def decide(env, api, sleep=time.sleep):
                                       f'({busy} jobs of other runs on it, {room}); the rest to GitHub\'s machines')
 
 
+RETRY_SECONDS = 20  # between two questions when GitHub did not say how long to wait
+TOO_LONG = 'GitHub asked for a longer wait than there is time'
+
+
+def retry_in(e, now=None):
+    """Seconds to wait before asking again after the error `e`, or None when asking again cannot help.
+    An answer GitHub did not give (a 5xx, a timeout, no network, a half-sent or garbled body, bad JSON): RETRY_SECONDS.
+    A rate limit (429, or a 403 that carries retry-after or x-ratelimit-remaining: 0): as long as GitHub says
+    (retry-after, else x-ratelimit-reset), at least RETRY_SECONDS. Any other refusal (401, 403, 404 …) is a mistake in
+    the setup and stays an error."""
+    if isinstance(e, urllib.error.HTTPError):
+        h = e.headers or {}
+        after, remaining, reset = h.get('retry-after'), h.get('x-ratelimit-remaining'), h.get('x-ratelimit-reset')
+        if e.code >= 500:
+            return RETRY_SECONDS
+        if e.code in (429, 403) and (after or (remaining is not None and str(remaining).strip() == '0') or e.code == 429):
+            try:
+                wait = float(after) if after else float(reset) - (now if now is not None else time.time())
+            except (TypeError, ValueError):
+                wait = RETRY_SECONDS
+            return max(RETRY_SECONDS, wait)
+        return None
+    return RETRY_SECONDS if isinstance(e, (urllib.error.URLError, OSError, ValueError, http.client.HTTPException)) else None
+
+
+def ask(api, method, path, body=None, tries=1, sleep=time.sleep, until=None):
+    """api(...), asked again when GitHub gave no answer, after the wait it asked for (RETRY_SECONDS otherwise); None
+    when it still gave none after `tries`. TOO_LONG when it asked for a wait that would end after `until` (a time of
+    time.monotonic()): it is not asked in the meantime, since that only lengthens a limit."""
+    for k in range(tries):
+        try:
+            return api(method, path, body)
+        except Exception as e:  # noqa: BLE001 - what cannot be asked again is raised again below
+            wait = retry_in(e)
+            if wait is None:
+                raise
+            if until is not None and time.monotonic() + wait > until:
+                return TOO_LONG
+            if k + 1 < tries:
+                sleep(wait)
+            elif wait > RETRY_SECONDS:
+                sleep(wait - RETRY_SECONDS)  # the caller's own pause follows
+    return None
+
+
 def watch(env, api, sleep=time.sleep, minutes=WATCH_MINUTES):
     """Wait until every job of this run sent to the MSI has started; past `minutes`, cancel the run (and for main, ask
-    for a new Tests run there). Returns what it did."""
+    for a new Tests run there). Returns what it did.
+    The watch only guards against a lost MSI, so its own trouble never decides a run: when GitHub gives no answer (a
+    502 on 2026-12-15 turned a green main red) it asks again until its time is up, and if the last question got none,
+    it ends and says so, without cancelling anything. A refusal (401, 403 …) is still an error."""
     run = env['GITHUB_RUN_ID']
     if is_main(env) and minutes == WATCH_MINUTES:
         minutes = MAIN_WATCH_MINUTES  # main may wait in the MSI's queue (decide): give it longer before calling the MSI gone
     start = time.monotonic()
     deadline = start + minutes * 60
+    unanswered = 0
     while True:
-        jobs = [j for j in api('GET', f'actions/runs/{run}/jobs?per_page=100').get('jobs', []) if on_msi(j)]
-        waiting = [j['name'] for j in jobs if j.get('status') in ('queued', 'waiting', 'pending', 'requested')]
-        if jobs and not waiting:
-            return 'every MSI job has a machine'
-        if not jobs and time.monotonic() - start > 60:
-            return 'no job of this run went to the MSI'
+        answer = ask(api, 'GET', f'actions/runs/{run}/jobs?per_page=100', sleep=sleep, until=deadline)
+        if answer == TOO_LONG:
+            return (f'not asked: GitHub asked for a longer wait than the watch has ({minutes} min), so it ends without a '
+                    f'verdict (nothing cancelled; the tests decide this run)')
+        if answer is None:
+            unanswered += 1
+            waiting = None
+        else:
+            jobs = [j for j in answer.get('jobs', []) if on_msi(j)]
+            waiting = [j['name'] for j in jobs if j.get('status') in ('queued', 'waiting', 'pending', 'requested')]
+            if jobs and not waiting:
+                return 'every MSI job has a machine'
+            if not jobs and time.monotonic() - start > 60:
+                return 'no job of this run went to the MSI'
         if time.monotonic() >= deadline:
             break
-        sleep(20)
+        sleep(RETRY_SECONDS)
+    if waiting is None:
+        return (f'not asked: GitHub gave no answer to the last of {unanswered} questions in {minutes} min, so the watch '
+                f'ends without a verdict (nothing cancelled; the tests decide this run)')
     if env.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch') and env.get('GITHUB_REF_NAME') == (env.get('DEFAULT_BRANCH') or 'main'):
-        api('POST', f"actions/workflows/{env.get('WORKFLOW_FILE', 'tests.yml')}/dispatches", {'ref': env.get('GITHUB_REF_NAME')})
-        again = 'a new Tests run on main was asked for'
+        again = ('a new Tests run on main was asked for'
+                 if ask(api, 'POST', f"actions/workflows/{env.get('WORKFLOW_FILE', 'tests.yml')}/dispatches",
+                        {'ref': env.get('GITHUB_REF_NAME')}, tries=3, sleep=sleep, until=time.monotonic() + 120) not in (None, TOO_LONG) else
+                 'a new Tests run on main could not be asked for (GitHub gave no answer)')
     else:
         again = 'run it again: the next one finds the MSI gone'
-    api('POST', f'actions/runs/{run}/cancel')
-    return f'MSI jobs {waiting or "(none listed)"} found no machine in {minutes} min: run cancelled; {again}'
+    cancelled = ask(api, 'POST', f'actions/runs/{run}/cancel', tries=3, sleep=sleep, until=time.monotonic() + 120) not in (None, TOO_LONG)
+    return (f'MSI jobs {waiting or "(none listed)"} found no machine in {minutes} min: '
+            + ('run cancelled' if cancelled else 'run NOT cancelled (GitHub gave no answer)') + f'; {again}')
 
 
 def main(argv):
