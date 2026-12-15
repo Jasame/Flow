@@ -322,6 +322,8 @@ FLOW_FILES=(
   reference_service.py
   relisten_service.py
   requirements-vertex.txt
+  say_grade.py
+  say_service.py
   scenarios.py
   search_eval.py
   seed.py

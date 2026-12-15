@@ -351,6 +351,8 @@ flow/recite.py
 flow/reference_service.py
 flow/relisten_service.py
 flow/requirements-vertex.txt
+flow/say_grade.py
+flow/say_service.py
 flow/scenarios.py
 flow/search_eval.py
 flow/seed.py
@@ -505,6 +507,7 @@ flow/tests/test_request_size.py
 flow/tests/test_review_summary.py
 flow/tests/test_rewrite_minimal.py
 flow/tests/test_say_samples.py
+flow/tests/test_say_service.py
 flow/tests/test_search_route.py
 flow/tests/test_shadow_eval.py
 flow/tests/test_skill_operations.py
