@@ -68,13 +68,13 @@ def _day_start(now=None):
 
 # ---------- recording ----------
 
-def log(c, uid, skill, kind, score, level=None, pack=None, commit=True, op=None, fp=None, evaluator=None):
+def log(c, uid, skill, kind, score, level=None, pack=None, commit=True, op=None, fp=None, evaluator=None, at=None):
     """One score. False: `op` was used for something else (nothing is written); a repeat of the same op is True."""
     if not uid or skill not in EVENT_SKILLS:
         return True
     score = max(0.0, min(1.0, float(score)))
     n = c.execute('INSERT OR IGNORE INTO next_skill_events(user_id,skill,kind,score,level,pack,created,op,fp,evaluator) '
-                  'VALUES(?,?,?,?,?,?,?,?,?,?)', (uid, skill, kind, score, level if level in LEVELS else None, pack, time.time(), op, fp, evaluator)).rowcount
+                  'VALUES(?,?,?,?,?,?,?,?,?,?)', (uid, skill, kind, score, level if level in LEVELS else None, pack, at or time.time(), op, fp, evaluator)).rowcount
     if commit:
         c.commit()
     return bool(n) or c.execute('SELECT fp FROM next_skill_events WHERE user_id=? AND op=?', (uid, op)).fetchone()[0] == fp

@@ -147,6 +147,7 @@ FLOW_FILES=(
   corpus_data/pilot/pilot-001-audio.json
   corpus_data/pron-scorer.json
   corpus_data/pron-vocab.json
+  corpus_data/question-flaws.json
   corpus_data/revised-packs.json
   corpus_data/say_samples.json
   corpus_data/shadow-eval.json

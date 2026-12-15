@@ -79,14 +79,18 @@ def set_goals(c, uid, data):
 
 # ---------------------------------------------------------------- evidence
 
+VOCAB_POINTS = ((0, 0), (1000, 20), (2000, 40), (4000, 60), (7000, 80), (10000, 100))
+
+
 def vocab_index(size):
     """Vocabulary size to the index, on the same lines as the word-book levels (2000 B1, 4000 B2, 7000 C1)."""
-    if not size:
-        return None
-    pts = ((0, 0), (1000, 20), (2000, 40), (4000, 60), (7000, 80), (10000, 100))
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+    return round(_vocab_at(size), 1) if size else None
+
+
+def _vocab_at(size):
+    for (x0, y0), (x1, y1) in zip(VOCAB_POINTS, VOCAB_POINTS[1:]):
         if size <= x1:
-            return round(y0 + (y1 - y0) * (size - x0) / (x1 - x0), 1)
+            return y0 + (y1 - y0) * (max(size, 0) - x0) / (x1 - x0)
     return 100.0
 
 
@@ -292,6 +296,174 @@ def weakest(c, uid, now=None):
     return furthest(c, uid, now, ('listening', 'reading', 'speaking', 'writing'))
 
 
+# ---------------------------------------------------------------- 能力页新版: level ranges (G1-rules.md §6.3)
+# A skill is told as a range of levels and how much it rests on, never as a number out of 100. The range is the tests'
+# estimate ± 1.96 standard errors; practice is not in it (what one practises is chosen and helped, not a measurement).
+
+MIN_HALF = 5        # a range is at least this much each way: all right or all wrong is not certainty
+OLD_HALF = 10       # each way, for a test kept without its counts
+GOAL_RIGHT = .75    # 已到: this much right at the goal itself (what 15 points into a level was on the first radar)
+FAKE_MAX = 0.2      # more made-up words 「认识」 than this and a vocabulary test does not count (the results page's line too)
+TEST_ORDER = ('vocab', 'grammar', 'reading', 'listening', 'speaking', 'writing')  # what to test first: marked by rule, then the short ones
+
+
+def _bounds(idx, half):
+    lo, hi = clamp(idx - half), clamp(idx + half)
+    return {'lo': lo, 'hi': hi, 'range': [level_of(lo), level_of(max(lo, hi - 0.01))]}
+
+
+def _wide(r):
+    return BANDS.index(r['range'][1]) - BANDS.index(r['range'][0]) >= 2  # three levels or more say nothing
+
+
+def _levels_range(tests):
+    """阅读、听力、语法: (bounds, {level: [right, of]}) of these tests' counts together."""
+    per = {}
+    for x in tests:
+        for b, r in x['detail']['levels'].items():
+            s = per.setdefault(b, [0, 0])
+            s[0] += r['right']; s[1] += r['of']
+    var = sum(p * (1 - p) / n for p, n in (((r + .5) / (n + 1), n) for r, n in per.values()))
+    return _bounds(ladder_index({b: r / n for b, (r, n) in per.items()}), max(MIN_HALF, 1.96 * 20 * var ** .5)), per
+
+
+def _vocab_counts(x):
+    """A vocabulary test that counts: too many made-up words 「认识」 and the real ones say nothing either."""
+    said, asked = x['detail']['fake']
+    return bool(asked) and said / asked <= FAKE_MAX
+
+
+def _vocab_range(tests):
+    """词汇: (bounds, {list: [known, asked]}) of these tests together, the lists as long as in the latest."""
+    per, sizes = {}, tests[-1]['detail']['sizes']
+    for x in tests:
+        for k, (y, n) in x['detail']['per'].items():
+            s = per.setdefault(k, [0, 0])
+            s[0] += y; s[1] += n
+    fa = sum(x['detail']['fake'][0] for x in tests) / sum(x['detail']['fake'][1] for x in tests)
+    size = var = 0
+    for k, (y, n) in per.items():
+        if n:
+            p = y / n
+            size += max(0, (p - fa) / (1 - fa)) * sizes[k]
+            var += sizes[k] ** 2 * p * (1 - p) / n / (1 - fa) ** 2
+    half, mid = 1.96 * var ** .5, _vocab_at(size)
+    return _bounds(mid, max(MIN_HALF, mid - _vocab_at(size - half), _vocab_at(size + half) - mid)), per
+
+
+def _words(idx):
+    """_vocab_at the other way, to the nearest hundred."""
+    (x0, y0), (x1, y1) = next(p for p in zip(VOCAB_POINTS, VOCAB_POINTS[1:]) if idx <= p[1][1])
+    return int(round(x0 + (x1 - x0) * (idx - y0) / (y1 - y0), -2))
+
+
+def skill_range(skill, tests, now, practice=None):
+    """One skill as 能力 shows it. tests: its next_assess rows, oldest first, detail read. practice: {level, count}, what
+    they have been practising, told only where there is no test to go by. lo and hi are for change() and stay on the server."""
+    out = {'state': 'untested', 'why': None, 'range': None, 'basis': None, 'n': None, 'unit': None, 'tests': None, 'assessed': None,
+           'age': None, 'due': False, 'by_band': None, 'size': None, 'practice': practice}
+    if not tests:
+        return out
+    last = tests[-1]
+    days = lambda x: int((now - x['created']) // DAY)
+    out.update(assessed=last['created'], age=days(last))
+    if days(last) > KEEP:
+        return {**out, 'state': 'expired'}
+    recent = [x for x in tests if days(x) <= KEEP]
+    out.update(state='ok', practice=None, basis='test', tests=1, due=days(last) > FRESH)
+    near = [x for x in recent if last['created'] - x['created'] <= FRESH * DAY]
+    if skill in AI_JUDGED:
+        got = sorted((x['detail'].get('level') or x['level'] for x in recent), key=BANDS.index)
+        b = {'range': [got[0], got[-1]]}
+        out.update(basis='ai', n=len(got), unit='time')
+    elif last['detail'].get('levels') or last['detail'].get('per'):
+        words = skill == 'vocab'
+        work, kind, counts = (_vocab_range, 'per', _vocab_counts) if words else (_levels_range, 'levels', lambda x: True)
+        out['unit'] = 'word' if words else 'item'
+        if not counts(last):
+            return {**out, 'state': 'wide', 'why': 'fake', 'n': sum(n for _, n in last['detail']['per'].values()), 'due': False}
+        b, per = work([last])
+        near = [x for x in near if x['detail'].get(kind) and counts(x)]
+        if _wide(b) and len(near) > 1:  # one test is too little: with the ones shortly before it
+            b, per = work(near)
+            out['tests'] = len(near)
+        out['n'] = sum(n for _, n in per.values())
+        if not words:
+            out['by_band'] = [{'band': k, 'right': per[k][0], 'n': per[k][1]} for k in BANDS if k in per]
+    else:  # from before the counts were kept
+        b = _bounds(last['idx'], OLD_HALF)
+        out['basis'] = 'old'
+    if _wide(b):
+        return {**out, 'state': 'wide', 'due': False}
+    if out['unit'] == 'word':
+        out['size'] = {'lo': _words(b['lo']), 'hi': None if b['hi'] >= 100 else _words(b['hi'])}
+    return {**out, **b}
+
+
+def _goal_shown(dim, goal):
+    """A range says which level they are in, not that they can answer it: all of B1 and half of B2 right is B2 already. 已到
+    also takes GOAL_RIGHT at the goal or at one level above it; a test that starts above the goal, half at its lowest level.
+    What was kept before the counts cannot show it; 词汇 goes by its size alone."""
+    if dim['basis'] == 'ai':
+        return dim['n'] > 1  # one judgement alone does not settle it
+    if not dim.get('by_band'):
+        return dim['basis'] == 'test'
+    up = [(r['band'], r['right'] / r['n']) for r in dim['by_band'] if BANDS.index(r['band']) >= BANDS.index(goal)]
+    return any(p >= GOAL_RIGHT for _, p in up) or bool(up) and up[0][0] != goal and up[0][1] >= .5
+
+
+def goal_status(dim, goal):
+    """已到 (the whole range is at the goal or over, and _goal_shown), 可能已到 (it reaches into it), 还没到; None without a range."""
+    if not dim['range']:
+        return None
+    lo, hi = (BANDS.index(b) for b in dim['range'])
+    if lo >= BANDS.index(goal):
+        return 'reached' if _goal_shown(dim, goal) else 'maybe'
+    return 'maybe' if hi >= BANDS.index(goal) else 'not_yet'
+
+
+def range_change(prev, cur):
+    """'up' or 'down' only when the two tests' ranges do not meet, else 'same'; None when either has none, and for the
+    skills the AI judges (one judgement a level apart can be the judge, not the learner)."""
+    if not prev or not prev['range'] or not cur['range'] or 'ai' in (prev['basis'], cur['basis']):
+        return None
+    return 'up' if cur['lo'] > prev['hi'] else 'down' if cur['hi'] < prev['lo'] else 'same'
+
+
+def focus_of(dims, goal):
+    """The skill to work on and why: no range yet (in TEST_ORDER) → not at its goal, the furthest first → maybe there →
+    there but due again. None when all is well. dims: {skill: skill_range()}."""
+    ranked = []
+    for i, k in enumerate(k for k, _ in DIMS if k in dims):
+        d, st = dims[k], goal_status(dims[k], goal[k])
+        if st is None:
+            ranked.append((0, TEST_ORDER.index(k), k, d['state']))
+        elif st == 'not_yet':
+            ranked.append((1, (BANDS.index(d['range'][1]) - BANDS.index(goal[k])) * 10 + i, k, st))
+        elif st == 'maybe' or d['due']:
+            ranked.append((2 if st == 'maybe' else 3, i, k, st if st == 'maybe' else 'due'))
+    return {'dim': min(ranked)[2], 'why': min(ranked)[3]} if ranked else None
+
+
+def next_steps(dims, goal, firm=0, recheck=0):
+    """下一步, three at most and one test at most: a skill to test → grammar points to firm up (or, with none, old ones to
+    check again) → a skill to practise → the rest of the old ones → a skill to test again. [(kind, skill, count)]"""
+    known = {k: d for k, d in dims.items() if d['range']}
+    first, work = focus_of(dims, goal), focus_of(known, goal)
+    test = bool(first) and first['dim'] not in known
+    out = [('test', first['dim'], None)] if test else []
+    if firm or recheck:
+        out.append(('firm', 'grammar', firm) if firm else ('recheck', 'grammar', recheck))
+    if work and work['why'] != 'due':
+        out.append(('practice', work['dim'], None))
+    if firm and recheck:
+        out.append(('recheck', 'grammar', recheck))
+    due = next((k for k in TEST_ORDER if k in known and known[k]['due']), None)
+    if due and not test:
+        out.append(('retest', due, None))
+    return out[:3]
+
+
 # ---------------------------------------------------------------- reading and listening checks
 
 def _passage(c, uid, kind, level, rnd, nq, avoid=()):
@@ -305,6 +477,7 @@ def _passage(c, uid, kind, level, rnd, nq, avoid=()):
     if not fresh:
         return None
     p = rnd.choice(fresh)
+    __import__('event_service').issue(c, uid, 'assess', __import__('practice_service').items(p, nq))
     return {'pack': p['id'], 'level': level, 'title': p.get('title_en') or p['title'], 'body': p['body'],
             'audio': {'voices': voices.get(p['id'], []), 'version': version},
             'questions': [{'i': k, 'prompt': q['prompt'], 'options': q['options']} for k, q in enumerate(p['questions'][:nq])]}
@@ -409,6 +582,8 @@ def comprehension_score(c, uid, data):
     out = {'index': idx, 'level': level_of(idx), 'levels': {lv: {'right': r[0], 'of': r[1]} for lv, r in per.items()},
            'results': [{'pack': a['pack'], 'i': a['i'], 'answer': packs[a['pack']]['questions'][a['i']]['answer']} for a in answers]}
     if uid:
+        for a in answers:
+            __import__('practice_service').shown(c, uid, packs[a['pack']], a['i'], 'assess', a.get('choice') is not None, time.time())
         out['recorded'] = record(c, uid, kind, idx, {'levels': out['levels'], 'pack': answers[0]['pack']})
         if nx.phase1():
             out['use_level'] = use_level(c, uid, out['level'], len(answers))

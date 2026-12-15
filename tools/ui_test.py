@@ -2777,6 +2777,7 @@ def learner_run(pw):
             if pg.get_attribute('#keepOff', 'class').find(' on') < 0:
                 pg.click('#keepOff')
             pg.wait_for_selector('.offk.on', timeout=8000); go(pg, '#/')
+            late = []; pg.on('request', lambda r: late.append(r.post_data_json) if r.url.endswith('/api/next/check') else None)
             ctx.set_offline(True); pg.wait_for_timeout(300)
             go(pg, f'#/m/{other}/check')
             shown = pg.query_selector('#pane .q .ans') is not None
@@ -2784,10 +2785,12 @@ def learner_run(pw):
                 pg.click('#pane .q .ans'); pg.wait_for_timeout(400)
             graded = pg.query_selector('#pane .q .ans.right') is not None
             waiting = pg.evaluate("JSON.parse(localStorage.getItem('flow-next-outbox:' + JSON.parse(localStorage.getItem('flow-snap')).owner) || '[]').filter(x => x.path === '/api/next/check').length")
-            ctx.set_offline(False); pg.wait_for_timeout(1500)
+            late.clear(); ctx.set_offline(False); pg.wait_for_timeout(1500)
             sent = pg.evaluate("JSON.parse(localStorage.getItem('flow-next-outbox:' + JSON.parse(localStorage.getItem('flow-snap')).owner) || '[]').length")
             check(dev, '存到手机: a kept material opens and is graded offline, and the answer is sent once back online',
                   shown and graded and waiting >= 1 and sent == 0, (shown, graded, waiting, sent))
+            waited = late[0]['sent'] - late[0]['at'] if late and 'sent' in late[0] else None  # both by this device's clock (next_service._answered_at)
+            check(dev, '存到手机: the answer sent later says when it was tapped and when it was sent', waited is not None and 0.3 < waited < 30, late)
         else:
             check(dev, '存到手机: a second material to keep', False, 'no other material in the library')
         # 复听: from 今日, the text hidden at first; the answer to 听懂了多少 shows it and says whether it comes back

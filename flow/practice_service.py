@@ -1,5 +1,5 @@
 """Instructional labels, observed skill bands and explainable personalized material selection."""
-import json,re,time,math
+import hashlib,json,re,time,math
 from collections import Counter
 LEVELS=('A2','B1','B2');SKILLS=('listening','speaking','reading','writing');DAY=86400
 
@@ -10,6 +10,68 @@ def schema(c):
  c.execute("INSERT OR IGNORE INTO migrations VALUES('3.0-pedagogy')")
 
 def family(p):return 'family:'+p['family'] if p.get('family') else p['id']
+
+# ---- The questions of a text as items of the evidence contract (G1-events.md §2, batch 2, 2026-12-15) ----
+# Item rq:<pack>:<i>, family rf:<family>:<the prompt's hash>: the same question in a rewritten version of a text, or answered
+# by listening (先盲听), is one family, so an answer shown in one makes it an old question in the others. By its prompt, not
+# its number: in none of the site's 36 families do all three versions ask the same under one number (12-15). Its version is
+# the question's rev (content_v50: reworded wrong options count up; the prompt and so the family stay: still an old question).
+# A prompt reworded on the site names the family it had in the question's "fam", or a question already done would be new again.
+# A text of no family (a learner's own import) goes by the number: nothing is made out of what the learner brought.
+_FLAWS=None
+def flaws():
+ """{pack: {i: [rev, …]}}: versions whose right answer can be picked by its length alone (corpus_data/question-flaws.json, B4)."""
+ global _FLAWS
+ if _FLAWS is None:
+  import app
+  f=app.ROOT/'corpus_data'/'question-flaws.json'
+  _FLAWS=json.loads(f.read_text(encoding='utf-8'))['flaws'] if f.is_file() else {}
+ return _FLAWS
+def asked(p,i):
+ if not p.get('family'):return f"rf:{p['id']}:{i}"
+ q=p['questions'][i];prompt=' '.join(re.findall(r'\w+',str(q.get('prompt') or '').lower()))
+ return q.get('fam') or f"rf:{family(p)}:{hashlib.sha1(prompt.encode()).hexdigest()[:8]}"
+def rev(q):return q['rev'] if type(q.get('rev')) is int else 1
+def flawed(pid,i,version):return version in flaws().get(pid,{}).get(str(i),())
+def rev_given(c,uid,p,i,now):
+ """The wording the learner had: the one last given to them (a page or a copy on the phone from before a rewording goes
+ on with the old one), else today's."""
+ r=c.execute("SELECT version FROM item_exposures WHERE user_id=? AND item=? AND event='issued' AND created<=? ORDER BY created DESC,id DESC LIMIT 1",
+ (uid,items(p)[i][0],now)).fetchone()
+ return int(r[0]) if r and str(r[0] or '').isdigit() else rev(p['questions'][i])
+def items(p,n=None):
+ """[(item, family, version)] of a text's first n questions (all of them without n), for event_service.expose and issue."""
+ return [(f"rq:{p['id']}:{i}",asked(p,i),str(rev(q))) for i,q in enumerate((p.get('questions') or [])[:n])]
+def _before(c,uid,p,i,now):
+ """An answer to this question, or to the same one in another version of the text, in the records from before the ledger."""
+ for pid,source,content in c.execute("SELECT e.item,e.source,k.content FROM learning_events e LEFT JOIN lab_packs k ON k.id=e.item WHERE e.user_id=? "
+ "AND e.node='skill:reading' AND e.source LIKE 'next:%:q%' AND e.created<? AND (e.item=? OR json_extract(k.content,'$.family')=?)",(uid,now,p['id'],p.get('family'))):
+  j=source.rsplit(':q',1)[1]
+  if pid==p['id']:
+   if j==str(i):return True
+  else:
+   q=json.loads(content)
+   if j.isdigit() and int(j)<len(q.get('questions') or []) and asked(q,int(j))==asked(p,i):return True
+ return False
+def _reveal(c,uid,p,i,surface,now):
+ """Its answer shown, in the wording they had."""
+ __import__('event_service').expose(c,uid,'revealed',surface,[(*items(p)[i][:2],str(rev_given(c,uid,p,i,now)))],now)
+def shown(c,uid,p,i,surface,tried,now):
+ """Its answer shown on a result page that keeps no learning_events row for it (the exam's reading, 考试小练, the
+ starting checks): only the ledger knows, so the question is an old one from here on. tried: not left blank."""
+ if tried:__import__('event_service').firsts(c,uid,items(p)[i][1],None,now)
+ _reveal(c,uid,p,i,surface,now)
+def answered(c,uid,p,i,surface,level,now):
+ """One answer to a text's question, in the caller's transaction: its answer is shown with the reply. The columns for
+ learning_events; {} on the 正式版, where nothing of this is kept."""
+ if not uid or not __import__('next_service').phase1():return {}
+ fam=items(p)[i][1]
+ led=c.execute('SELECT first_attempt FROM item_ledger WHERE user_id=? AND family=?',(uid,fam)).fetchone()
+ known=bool(led and led[0] is not None and led[0]<now)  # the older records are read only until the ledger has an answer
+ first,seen=__import__('event_service').firsts(c,uid,fam,level,now,not known and _before(c,uid,p,i,now))
+ _reveal(c,uid,p,i,surface,now)
+ return {'support':level,'first':first,'family':fam,'format':'choice','seen_answer':seen}
+
 def metadata(p):
  parts=__import__('next_service').sentences(p['body']);words=re.findall(r"[A-Za-z]+(?:'[a-z]+)?",p['body'])
  return {'band':p['level'],'family':p.get('family',p['id']),'words':len(words),'sentences':len(parts),'mean_sentence_words':round(len(words)/max(1,len(parts)),1),'max_sentence_words':max((len(re.findall(r"[A-Za-z]+(?:'[a-z]+)?",s)) for s in parts),default=0),'targets':len(p.get('vocabulary',[])),'grammar':p.get('grammar',[]),'rationale':p.get('grading_basis',{}).get('rationale','沿用教学编排的练习难度，结合实际表现继续校准。'),'label':'教学建议分级 · 非认证','source':'authored' if p.get('grading_basis') else 'existing-label','minutes':max(4,3+math.ceil(len(words)/65))}
