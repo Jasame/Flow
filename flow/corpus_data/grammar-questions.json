@@ -1,5 +1,5 @@
 {
- "note": "More questions for the grammar points (B4, 2026-12-15; rules: G1). Written by hand, AI 辅助编写. answer: the right option; wrong: the other three, each with the rule it breaks. kind: gap, context (two or three sentences), meaning; band: low, level, high, against the level of the point. contrast (12 points where one form answers most questions): 1 when the right answer is the other form, else 0; first_ten lists the 1s among the questions that were there before. A published batch is not edited here: grammar_bank.install_more adds each batch once.",
+ "note": "More questions for the grammar points (B4, 2026-12-15; rules: G1). Written by hand, AI 辅助编写. answer: the right option; wrong: the other three, each with the rule it breaks. kind: gap, context (two or three sentences), meaning; band: low, level, high, against the level of the point. contrast (13 points where one form answers most questions): 1 when the right answer is the other form, else 0; first_ten lists the 1s among the questions that were there before. A published batch is not edited here: grammar_bank.install_more adds each batch once.",
  "contrast": {
   "nodes": [
    "agreement-head",
@@ -13,7 +13,8 @@
    "nonfinite-infinitive",
    "tense-perfect-continuous",
    "subjunctive-past",
-   "voice-basic"
+   "voice-basic",
+   "voice-causative"
   ],
   "first_ten": {
    "agreement-head": [
@@ -7140,6 +7141,718 @@
         }
        ],
        "explanation": "hadn't sent：其实发了，后悔发了。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "batch": 4,
+   "points": [
+    {
+     "node": "clause-nondefining",
+     "uses": [
+      "逗号后用 who、which、whose、where，不用 that",
+      "which 指前面整件事",
+      "both / most of whom、which",
+      "介词 + whom",
+      "有没有逗号意思不同"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "where 指地点",
+       "prompt": "My aunt's village, ____ we spend every summer, is near the sea.",
+       "answer": "where",
+       "wrong": [
+        {
+         "text": "which",
+         "why": "spend every summer 后面缺的是地点，要用 in which"
+        },
+        {
+         "text": "that",
+         "why": "逗号后不用 that"
+        },
+        {
+         "text": "what",
+         "why": "what 不能接在名词后面"
+        }
+       ],
+       "explanation": "我们在那里过夏天，指地点用 where。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "who 指人",
+       "prompt": "I'd like you to meet Dr Han, ____ taught me chemistry.",
+       "answer": "who",
+       "wrong": [
+        {
+         "text": "whom",
+         "why": "whom 不能作主语"
+        },
+        {
+         "text": "which",
+         "why": "which 不指人"
+        },
+        {
+         "text": "he",
+         "why": "两个句子不能只用逗号连接"
+        }
+       ],
+       "explanation": "补充说明 Dr Han，作 taught 的主语，用 who。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "both of whom",
+       "prompt": "She has two brothers, both of ____ are pilots.",
+       "answer": "whom",
+       "wrong": [
+        {
+         "text": "them",
+         "why": "用 them 时两个句子不能只用逗号连接"
+        },
+        {
+         "text": "who",
+         "why": "介词 of 后用 whom"
+        },
+        {
+         "text": "which",
+         "why": "which 不指人"
+        }
+       ],
+       "explanation": "of 后指人用 whom，连接两个句子。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "most of which",
+       "prompt": "The school bought fifty laptops, most of ____ broke within a year.",
+       "answer": "which",
+       "wrong": [
+        {
+         "text": "them",
+         "why": "用 them 时两个句子不能只用逗号连接"
+        },
+        {
+         "text": "whom",
+         "why": "whom 只指人"
+        },
+        {
+         "text": "what",
+         "why": "what 不能接在名词后面"
+        }
+       ],
+       "explanation": "of 后指物用 which，连接两个句子。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "whose",
+       "prompt": "Last week I met Rosa Chen, ____ novels I've loved for years.",
+       "answer": "whose",
+       "wrong": [
+        {
+         "text": "who",
+         "why": "后面有名词 novels，要表示“谁的”"
+        },
+        {
+         "text": "whom",
+         "why": "后面有名词 novels，要表示“谁的”"
+        },
+        {
+         "text": "which",
+         "why": "which 不指人"
+        }
+       ],
+       "explanation": "novels 是她的，用 whose。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "限制性的 that",
+       "prompt": "The only bus ____ goes to the village leaves at six.",
+       "answer": "that",
+       "wrong": [
+        {
+         "text": "what",
+         "why": "what 不能接在名词后面"
+        },
+        {
+         "text": "it",
+         "why": "句子里已有动词 leaves，这里要用关系词"
+        },
+        {
+         "text": "where",
+         "why": "goes 缺少主语，where 不能作主语"
+        }
+       ],
+       "explanation": "没有逗号，说明是哪一班车，用 that。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "which 指整件事",
+       "prompt": "\"Did Ken like his surprise party?\" \"He left after ten minutes, ____ made us all feel terrible.\"",
+       "answer": "which",
+       "wrong": [
+        {
+         "text": "that",
+         "why": "逗号后不用 that"
+        },
+        {
+         "text": "what",
+         "why": "what 不能指前面整件事"
+        },
+        {
+         "text": "it",
+         "why": "两个句子不能只用逗号连接"
+        }
+       ],
+       "explanation": "which 指“他十分钟就走了”这件事。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "介词 + whom",
+       "prompt": "We stayed at the Harbour Hotel. The manager, to ____ we had written the week before, gave us the best room.",
+       "answer": "whom",
+       "wrong": [
+        {
+         "text": "who",
+         "why": "介词后用 whom"
+        },
+        {
+         "text": "that",
+         "why": "介词后不用 that"
+        },
+        {
+         "text": "which",
+         "why": "which 不指人"
+        }
+       ],
+       "explanation": "介词 to 后指人用 whom。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "有没有逗号",
+       "prompt": "Which sentence means that he has only one daughter?",
+       "answer": "His daughter, who is a nurse, lives in Wuhan.",
+       "wrong": [
+        {
+         "text": "His daughter who is a nurse lives in Wuhan.",
+         "why": "没有逗号：是当护士的那个，还有别的女儿"
+        },
+        {
+         "text": "The daughter who lives in Wuhan is a nurse.",
+         "why": "说明是哪一个女儿，还有别的女儿"
+        },
+        {
+         "text": "One of his daughters, who is a nurse, lives in Wuhan.",
+         "why": "one of 说明不止一个"
+        }
+       ],
+       "explanation": "有逗号只是补充说明，女儿就这一个。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "有没有逗号",
+       "prompt": "Which sentence suggests that some of the tickets were expensive?",
+       "answer": "The tickets that were cheap sold out.",
+       "wrong": [
+        {
+         "text": "The tickets, which were cheap, sold out.",
+         "why": "有逗号：票都便宜"
+        },
+        {
+         "text": "The tickets sold out, which was no surprise.",
+         "why": "没有说价钱"
+        },
+        {
+         "text": "All the tickets, which were cheap, sold out.",
+         "why": "有逗号：票都便宜"
+        }
+       ],
+       "explanation": "没有逗号：只有便宜的那些卖完，说明还有贵的。"
+      }
+     ]
+    },
+    {
+     "node": "nonfinite-clause",
+     "uses": [
+      "-ing 表示主动、同时",
+      "过去分词表示被动",
+      "having done 表示先做完",
+      "not 放在分词前",
+      "when + -ing",
+      "as 等连词 + 完整从句"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "-ing 表示主动",
+       "prompt": "____ along the beach, we found a silver ring.",
+       "answer": "Walking",
+       "wrong": [
+        {
+         "text": "Walked",
+         "why": "过去分词表示被动"
+        },
+        {
+         "text": "Walk",
+         "why": "后面已有主句，不用动词原形"
+        },
+        {
+         "text": "Being walked",
+         "why": "变成了我们被遛"
+        }
+       ],
+       "explanation": "我们边走边发现，主动，用 Walking。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "过去分词表示被动",
+       "prompt": "____ by heavy snow, the village had no visitors for a week.",
+       "answer": "Cut off",
+       "wrong": [
+        {
+         "text": "Cutting off",
+         "why": "村子是被隔断的"
+        },
+        {
+         "text": "To cut off",
+         "why": "村子是被隔断的"
+        },
+        {
+         "text": "Having cut off",
+         "why": "村子是被隔断的"
+        }
+       ],
+       "explanation": "村子被大雪隔断，用过去分词。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "not + 分词",
+       "prompt": "____ anything since breakfast, she was very hungry.",
+       "answer": "Not having eaten",
+       "wrong": [
+        {
+         "text": "Not eaten",
+         "why": "是她没吃，主动"
+        },
+        {
+         "text": "Not to eat",
+         "why": "说的是已经发生的事"
+        },
+        {
+         "text": "Didn't eat",
+         "why": "没有主语，不能用变位的动词"
+        }
+       ],
+       "explanation": "先没吃、后来饿：not having done。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "-ing 表示结果",
+       "prompt": "The storm hit the coast, ____ hundreds of trees.",
+       "answer": "destroying",
+       "wrong": [
+        {
+         "text": "destroyed",
+         "why": "两个动词之间缺少 and"
+        },
+        {
+         "text": "destroys",
+         "why": "两个动词之间缺少 and"
+        },
+        {
+         "text": "was destroying",
+         "why": "两个动词之间缺少 and"
+        }
+       ],
+       "explanation": "暴风带来的结果，主动，用 destroying。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "when + -ing",
+       "prompt": "Always look both ways when ____ the road.",
+       "answer": "crossing",
+       "wrong": [
+        {
+         "text": "crossed",
+         "why": "过马路是主动的"
+        },
+        {
+         "text": "cross",
+         "why": "when 后没有主语，不用动词原形"
+        },
+        {
+         "text": "to cross",
+         "why": "when 后不接 to do"
+        }
+       ],
+       "explanation": "when 后省略主语，主动用 -ing。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "连词 + 完整从句",
+       "prompt": "As ____ home last night, it began to snow.",
+       "answer": "he was walking",
+       "wrong": [
+        {
+         "text": "walking",
+         "why": "下雪的不是走路的人，as 后要有主语"
+        },
+        {
+         "text": "walked",
+         "why": "缺少主语"
+        },
+        {
+         "text": "having walked",
+         "why": "下雪的不是走路的人，as 后要有主语"
+        }
+       ],
+       "explanation": "主句主语是 it，所以从句要有自己的主语 he。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "过去分词表示被动",
+       "prompt": "\"Tell me about the new stadium.\" \"It's huge. ____ four years ago, it can hold 60,000 people.\"",
+       "answer": "Completed",
+       "wrong": [
+        {
+         "text": "Completing",
+         "why": "体育场是被建成的"
+        },
+        {
+         "text": "Having completed",
+         "why": "体育场是被建成的"
+        },
+        {
+         "text": "To complete",
+         "why": "体育场是被建成的，而且已经建成"
+        }
+       ],
+       "explanation": "体育场是被建成的，用过去分词。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "having done",
+       "prompt": "The two friends hadn't met since school. ____ the whole evening talking, they missed the last train home.",
+       "answer": "Having spent",
+       "wrong": [
+        {
+         "text": "Spent",
+         "why": "是他们花时间，主动"
+        },
+        {
+         "text": "To spend",
+         "why": "错过火车不是聊天的目的"
+        },
+        {
+         "text": "Being spent",
+         "why": "是他们花时间，主动"
+        }
+       ],
+       "explanation": "先聊了一晚上，再错过火车，用 having done。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "分词的主语",
+       "prompt": "Which sentence means that Mia was waiting for the bus?",
+       "answer": "Waiting for the bus, Mia saw an old friend.",
+       "wrong": [
+        {
+         "text": "Mia saw an old friend waiting for the bus.",
+         "why": "等车的是老朋友"
+        },
+        {
+         "text": "An old friend waiting for the bus saw Mia.",
+         "why": "等车的是老朋友"
+        },
+        {
+         "text": "Mia saw an old friend who was waiting for the bus.",
+         "why": "等车的是老朋友"
+        }
+       ],
+       "explanation": "句首的分词说的是主句主语 Mia。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "having done",
+       "prompt": "Which sentence means that he checked the doors first?",
+       "answer": "Having checked the doors, he went to bed.",
+       "wrong": [
+        {
+         "text": "Having gone to bed, he checked the doors.",
+         "why": "先上了床"
+        },
+        {
+         "text": "He went to bed without checking the doors.",
+         "why": "没有检查"
+        },
+        {
+         "text": "He went to bed before checking the doors.",
+         "why": "先睡觉，后检查"
+        }
+       ],
+       "explanation": "having checked：先检查完，再睡觉。"
+      }
+     ]
+    },
+    {
+     "node": "voice-causative",
+     "uses": [
+      "have / get + 物 + 过去分词",
+      "have + 人 + 动词原形",
+      "get + 人 + to do",
+      "自己做不用这个结构",
+      "疑问和否定用 do"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "have + 物 + 过去分词",
+       "prompt": "I must have this coat ____. The zip is broken.",
+       "answer": "repaired",
+       "wrong": [
+        {
+         "text": "repair",
+         "why": "大衣是被修的"
+        },
+        {
+         "text": "repairing",
+         "why": "大衣是被修的"
+        },
+        {
+         "text": "to repair",
+         "why": "大衣是被修的"
+        }
+       ],
+       "explanation": "大衣是被修的，用过去分词。",
+       "contrast": 0
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "自己做",
+       "prompt": "My brother is a mechanic, so he always ____ his own car.",
+       "answer": "repairs",
+       "wrong": [
+        {
+         "text": "has it repaired",
+         "why": "后面已有 his own car，不再加 it"
+        },
+        {
+         "text": "gets repaired",
+         "why": "变成了他被修"
+        },
+        {
+         "text": "is repaired",
+         "why": "变成了他被修"
+        }
+       ],
+       "explanation": "他自己修，直接用 repairs。",
+       "contrast": 1
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "have + 人 + 动词原形",
+       "prompt": "Our teacher had us ____ the poem by heart.",
+       "answer": "learn",
+       "wrong": [
+        {
+         "text": "to learn",
+         "why": "have + 人后不加 to"
+        },
+        {
+         "text": "learned",
+         "why": "是我们背诗，主动"
+        },
+        {
+         "text": "be learned",
+         "why": "是我们背诗，主动"
+        }
+       ],
+       "explanation": "have + 人 + 动词原形：让某人做。",
+       "contrast": 1
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "get + 人 + to do",
+       "prompt": "I finally got my son ____ his room.",
+       "answer": "to tidy",
+       "wrong": [
+        {
+         "text": "tidy",
+         "why": "get + 人后要有 to"
+        },
+        {
+         "text": "tidied",
+         "why": "是儿子收拾，主动"
+        },
+        {
+         "text": "tidies",
+         "why": "get + 人后不接变位的动词"
+        }
+       ],
+       "explanation": "get + 人 + to do：说服某人做。",
+       "contrast": 1
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "疑问",
+       "prompt": "How often ____ your hair cut?",
+       "answer": "do you have",
+       "wrong": [
+        {
+         "text": "have you",
+         "why": "这里的 have 不是助动词"
+        },
+        {
+         "text": "you have",
+         "why": "疑问句要用 do 提问"
+        },
+        {
+         "text": "are you",
+         "why": "缺少 have"
+        }
+       ],
+       "explanation": "have something done 的疑问句用 do 提问。",
+       "contrast": 0
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "否定",
+       "prompt": "She didn't ____ her ears pierced until she was thirty.",
+       "answer": "have",
+       "wrong": [
+        {
+         "text": "had",
+         "why": "didn't 后用动词原形"
+        },
+        {
+         "text": "has",
+         "why": "didn't 后用动词原形"
+        },
+        {
+         "text": "having",
+         "why": "didn't 后用动词原形"
+        }
+       ],
+       "explanation": "didn't 后用动词原形 have。",
+       "contrast": 0
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "过去时",
+       "prompt": "\"Your kitchen looks great!\" \"Thanks. We ____ it painted last month. The painter was excellent.\"",
+       "answer": "had",
+       "wrong": [
+        {
+         "text": "have",
+         "why": "有 last month，说的是过去"
+        },
+        {
+         "text": "did",
+         "why": "这个结构用 have 或 get，不用 do"
+        },
+        {
+         "text": "were",
+         "why": "这个结构用 have 或 get，不用 be"
+        }
+       ],
+       "explanation": "上个月请人刷的，用 had it painted。",
+       "contrast": 0
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "自己做",
+       "prompt": "Don't pay anyone to put up those shelves. I've got all my tools here, so I can ____ myself this afternoon.",
+       "answer": "put them up",
+       "wrong": [
+        {
+         "text": "have them put up",
+         "why": "变成了请人装"
+        },
+        {
+         "text": "get them put up",
+         "why": "变成了请人装"
+        },
+        {
+         "text": "be put up",
+         "why": "变成了我被装上去"
+        }
+       ],
+       "explanation": "我自己动手，不用“请人做”的结构。",
+       "contrast": 1
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "请人做",
+       "prompt": "Which sentence means that someone else cut Zoe's hair?",
+       "answer": "Zoe had her hair cut.",
+       "wrong": [
+        {
+         "text": "Zoe had cut her hair.",
+         "why": "她自己剪了"
+        },
+        {
+         "text": "Zoe cut her own hair.",
+         "why": "她自己剪的"
+        },
+        {
+         "text": "Zoe has just cut her hair.",
+         "why": "她自己刚剪了"
+        }
+       ],
+       "explanation": "had her hair cut：请别人剪。",
+       "contrast": 0
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "自己做",
+       "prompt": "Which sentence means that Dan did the work himself?",
+       "answer": "Dan had built the wall by May.",
+       "wrong": [
+        {
+         "text": "Dan had the wall built by May.",
+         "why": "请人砌的"
+        },
+        {
+         "text": "Dan got the wall built by May.",
+         "why": "请人砌的"
+        },
+        {
+         "text": "Dan had someone build the wall.",
+         "why": "请人砌的"
+        }
+       ],
+       "explanation": "had built 是过去完成时，墙是他自己砌的。",
+       "contrast": 1
       }
      ]
     }
