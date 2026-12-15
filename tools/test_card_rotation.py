@@ -93,7 +93,10 @@ def exercise(browser, lang, defs, pic, word, batch=2, remaining=0):
     pg.evaluate("window.originalPic = document.querySelector('.wpic-hi')")
     if word is READING and pic:
         shallow_checks(pg)
-    if word is LONG_READING:
+    if word is COMMON:
+        narrow_checks(pg, pic)
+        failures = []
+    elif word is LONG_READING:
         if pic:
             feedback_checks(pg, lang, batch, remaining)
         else:
@@ -253,6 +256,25 @@ def feedback_checks(pg, lang, batch, remaining):
         assert pg.locator('.wordbig').first.inner_text() == LONG['text']
 
 
+def narrow_checks(pg, pic):
+    # B8 2026-12-15: at 280 wide the picture and its caption left the phonetics 60px, and they broke inside the brackets;
+    # on a text card the count beside the grades broke 记错了 onto two lines. Widths, not lines: the IPA font differs by system.
+    for w, h in [(280, 320), (280, 280), (320, 280), (360, 290), (460, 290)]:
+        pg.set_viewport_size(dict(width=w, height=h))
+        pg.wait_for_timeout(225)
+        got = pg.evaluate("""() => {""" + HIT + """
+          scrollTo(0,0);
+          const q = s => document.querySelector(s).getBoundingClientRect();
+          const grades = [...document.querySelectorAll('[data-rate]')], share = q('.ractions').width * .24;
+          return {phonetics: q('.ph').width, count: q('.rfoot').top >= grades[0].getBoundingClientRect().bottom - 2,
+                  wide: grades.every(b => b.getBoundingClientRect().width >= share),
+                  hits: grades.every(hit) && hit(document.querySelector('#sayW')) &&
+                    (!document.querySelector('.wpic-bad') || hit(document.querySelector('.wpic-bad')))};
+        }""")
+        print('narrow', 'pic' if pic else 'plain', w, h, got, flush=True)
+        assert got['count'] and got['wide'] and got['hits'] and (not pic or got['phonetics'] >= 120), (w, h, got)
+
+
 TALL_IPA = """
       @font-face{font-family:CardTall;src:local("DejaVu Serif"),local("Liberation Serif"),
         local("Times New Roman"),local("Georgia"),local("Noto Serif CJK SC");
@@ -325,6 +347,7 @@ READING = dict(CARD, meaning_en=(
               dict(text='During internationalization, the designer checked longer labels on a small screen and made sure '
                         'every important button was still easy to reach after the screen was rotated.')])
 
+COMMON = dict(CARD, text='commute', phonetic='[kəˈmjuːt]', meaning='v. 通勤，上下班往返', meaning_en='v. to travel to work and back')
 LONG_READING = dict(READING, text=LONG['text'], phonetic=LONG['phonetic'])
 
 TARGET = """word => {""" + HIT + """
@@ -448,6 +471,7 @@ if __name__ == '__main__':
             failures.extend(exercise(chrome, *args))
         for pic in (True, False):
             failures.extend(exercise(chrome, 'en', 'both', pic, READING))
+            failures.extend(exercise(chrome, 'zh', 'both', pic, COMMON, batch=10))
         for lang in ('en', 'zh'):
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING))
             failures.extend(exercise(chrome, lang, 'en' if lang == 'en' else 'both', True, LONG_READING, batch=40))
@@ -457,4 +481,4 @@ if __name__ == '__main__':
                                      LONG_READING, batch=40, remaining=9999))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES) + 13} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, twelve speaker taps and fourteen grades passed')
+        print(f'{4 * len(SIZES) + 13} layout checks, 25 reading checks, two scroll overrides, 44 feedback taps, twelve speaker taps, ten narrow windows and sixteen grades passed')

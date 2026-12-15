@@ -50,7 +50,7 @@ def project(node,rows):
 
 def grouped(c,uid,prefix=None):
  out={}
- q='SELECT * FROM learning_events WHERE user_id=?'+(' AND node NOT LIKE ? AND node NOT LIKE ? AND node NOT LIKE ?' if prefix=='grammar' else '')+' ORDER BY created,id'
+ q="SELECT * FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%'"+(' AND node NOT LIKE ? AND node NOT LIKE ? AND node NOT LIKE ?' if prefix=='grammar' else '')+' ORDER BY created,id'
  args=(uid,'sense:%','skill:%','lesson:%') if prefix=='grammar' else (uid,)
  for r in c.execute(q,args):out.setdefault(r['node'],[]).append(dict(r))
  return out

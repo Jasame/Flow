@@ -18,11 +18,12 @@ class JsTests(unittest.TestCase):
         self.assertEqual(before, after)  # every string, template and regular expression exactly as written
         self.assertEqual(out.count('\n'), src.count('\n'))  # an error's line number is still the line in next.js
         self.assertLess(len(gzip.compress(out.encode())), len(gzip.compress(src.encode())) * 0.9)
-        if shutil.which('node'):
-            with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as f:
-                f.write(out)
-            r = subprocess.run(['node', '--check', f.name], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr[:500])
+        if not shutil.which('node'):
+            self.skipTest('no node: the shortened script was not parsed')
+        with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as f:
+            f.write(out)
+        r = subprocess.run(['node', '--check', f.name], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[:500])
 
     def test_tricky_pieces(self):
         cases = {

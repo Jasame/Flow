@@ -538,6 +538,24 @@ class BetaReleaseTests(unittest.TestCase):
             self.assertFalse(any(c.lower() in n.lower() for n in br.pdf_fonts(f) for c in br.CHINESE_FONTS))
 
 
+class SkippedTestsTests(unittest.TestCase):
+    """2026-12-15: the MSI had no node, 45 website tests skipped there and the share said ok."""
+
+    def test_a_skip_for_a_missing_tool_is_told_apart_from_other_skips(self):
+        out = ("test_a (x.T.test_a) ... skipped 'no node'\n"
+               "test_b (x.T.test_b) ... skipped 'requires Node.js'\n"
+               "test_c (x.T.test_c) ... skipped 'numpy is not installed (CI is stdlib only)'\n"
+               """test_d (x.T.test_d) ... skipped "the editor's copy only"\n""")
+        reasons = rt.skip_reasons(out)
+        self.assertEqual(len(reasons), 4)
+        self.assertEqual([r for r in reasons if rt.MISSING_TOOL.search(r)], ['no node', 'requires Node.js'])
+
+    def test_backend_shares_set_up_the_node_the_frontend_job_uses(self):
+        jobs = (ROOT / '.github/workflows/tests.yml').read_text().split('\n  backend-share:\n', 1)[1]
+        backend = jobs.split('\n  backend:\n', 1)[0]
+        self.assertIn("uses: actions/setup-node@v4\n        with:\n          node-version: '22'", backend)
+
+
 class QuietBrowserTests(unittest.TestCase):
     """The owner's rule (2026-11-25): what runs in the background makes no sound. Every tool that starts a browser calls
     quiet.silent(pw) once: Chrome gets --mute-audio, and every context and page gets MUTE_JS (media and Web Audio at volume

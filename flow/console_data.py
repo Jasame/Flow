@@ -54,7 +54,7 @@ def activity(c, uid=None, since=0, until=None):
     once = {'learning_events': [__import__('card_evidence').leave_out()]}
     for table in tables:
         for u, d, n in c.execute(f'SELECT user_id, CAST((created+{ps.CN})/86400 AS INTEGER), COUNT(*) FROM {table} '
-                                 f'WHERE {" AND ".join(where + once.get(table, []))} GROUP BY 1, 2', args):
+                                 f'WHERE {" AND ".join(where + once.get(table, []))}{ps.not_own(table)} GROUP BY 1, 2', args):
             cell = out.setdefault(u, {}).setdefault(ps.EPOCH + datetime.timedelta(days=d), [0, 0, 0, 0])
             cell[kind.get(table, 2)] += n
     return out
