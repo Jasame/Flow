@@ -1085,6 +1085,42 @@ def introduce(c, uid, now=None):
     return added
 
 
+TAG_BOOKS = ('zk', 'gk', 'cet4', 'cet6', 'ky', 'tem4', 'tem8', 'ielts', 'toefl', 'gre')  # the 详细 front's exam tags (60-review.js TAGS)
+
+
+def _goal_tag(c, uid):
+    """The exam the learner studies for, as a tag: the plan's book when it is an exam's (考试词书 first), else the exam in
+    the profile (考试冲刺); None without one."""
+    p = plan(c, uid)
+    if p and p.get('book') in TAG_BOOKS:
+        return p['book']
+    exam = (nx.profile(c, uid) or {}).get('exam')
+    book = (__import__('exam_service').EXAMS.get(exam) or {}).get('book') if exam else None
+    return book if book in TAG_BOOKS else None
+
+
+def _goal_first(c, uid, items):
+    """A2 5.6 (0039): the 详细 front shows the first three exam tags of a word, so the learner's own exam could fall off
+    (dairy: 四级 · 六级 · 考研, its 雅思 fifth). Theirs goes first; 专四 and 专八 are not ECDICT tags, so a word of those
+    books gets the tag from the book itself."""
+    goal = _goal_tag(c, uid)
+    if not goal:
+        return items
+    inbook = None
+    for it in items:
+        tags = it.get('tags')
+        if tags is None or it.get('kind') != 'word':
+            continue
+        if goal in tags:
+            it['tags'] = [goal] + [t for t in tags if t != goal]
+        elif goal in ('tem4', 'tem8'):
+            if inbook is None:
+                inbook = {w for _, w in book_words().get(goal, ())}
+            if (it.get('text') or '').lower() in inbook:
+                it['tags'] = [goal] + list(tags)
+    return items
+
+
 def queue(c, uid, limit=BATCH, more=False, part='words'):
     """Today's session: items most at risk of being forgotten first, then ones still in learning steps, then new words.
     Under a cap (word_cap), only today's share; more=True (继续复习, 再学 10 个): everything due, as before r28.
@@ -1106,10 +1142,10 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
     cap = None if more else word_cap(c, uid, now)
     if cap is None:
         picked = (reviews + steps + new)[:limit]
-        return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
+        return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
     n = counts(c, uid, now, cap)
     picked = ((reviews + steps)[:n['due']] + new[:n['new']])[:limit]
-    return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **n, 'more': False, 'veteran': _veteran(c, uid)}
+    return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **n, 'more': False, 'veteran': _veteran(c, uid)}
 
 
 KNOW_MOVED = datetime.datetime(2026, 11, 26, tzinfo=nx.TZ).timestamp()  # 「认识」 moved to the right (60-review.js)

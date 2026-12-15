@@ -211,7 +211,7 @@
   // and patterns. Older snapshots without word_cards show the texts only.
   function meTotals(st, days) {
     const words = st.word_cards;
-    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : ` · 单词本 ${words} 个`}`;
+    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : ` · 单词本现有 ${words} 个`}`;
   }
   // 我的 on a tablet (the user's tablet design, 2026-12-09; 99-zz-tablet-b5.css): like the iPad's own 设置, the grouped list on
   // the left and the row tapped opened in the column on the right (#mePane), sideways and upright. What a row opens as a
@@ -535,7 +535,7 @@
       fillSwitchRow();  // 切换账号 (81-switch.js)
       pendingShow();  // 还有 N 条没上传 (06-pending.js)
       // 退出登录: only this account; with others remembered here, they are offered (none is opened by itself)
-      document.getElementById('out').onclick = e => logoutHere(e.currentTarget, false, true);
+      document.getElementById('out').onclick = () => signOutSheet(false);
       paneSetup(kept);  // a tablet: the column on the right
     }
   }
@@ -752,7 +752,7 @@
     } catch (e) { /* private mode */ }
   }
   // A lost phone, a shared computer: end the account's sessions everywhere, this one included.
-  async function logoutHere(button, all, offerSwitch) {
+  async function logoutHere(button, all, offerSwitch, clear) {
     if (button.disabled) return;
     button.disabled = true;
     const owner = snapOwner();
@@ -767,16 +767,43 @@
       toast(err.message); return;
     } finally { button.disabled = false; }
     snapClear(); S.user = null; S.csrf = ''; S.home = null; closeSheet(); accountChanged();
-    toast(all ? '已在所有设备上退出' : '已退出');
+    if (clear) clearStudyHere();
+    toast(clear ? (all ? zhEn('已在所有设备上退出，这台设备上的学习设置也清掉了', 'Signed out everywhere. This device\'s learning settings are cleared too')
+      : zhEn('已退出，这台设备上的学习设置也清掉了', 'Signed out. This device\'s learning settings are cleared too')) : all ? '已在所有设备上退出' : '已退出');
     await route();
     if (offerSwitch && !S.user) switchSheet(true);
   }
-  function signOutEverywhere() {
-    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">退出所有设备？</h2>
-      <p class="small">所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。</p>
-      <button class="btn primary" id="soAll" type="button">退出所有设备</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
-      card.querySelector('#soAll').onclick = e => logoutHere(e.currentTarget, true, false);
+  function signOutEverywhere() { signOutSheet(true); }
+  // 退出登录 and 退出所有设备 ask first, and whether this device's learning settings go too (handoff 5.14: on a shared phone
+  // the next person, signed out, saw the last one's 学习目标 and 水平). Unticked it is as before; ticked, clearStudyHere().
+  function signOutSheet(all) {
+    const what = zhEn('学习目标和水平、每天多久、没登录时选的话题、口音和界面语言', 'your learning goal and level, minutes a day, and the topic, accent and language chosen while signed out')
+      + (appNotifyHere() ? zhEn('，还有这台设备上 App 的复习提醒', ', and the app\'s review reminders on this device') : '');
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${all ? '退出所有设备？' : zhEn('退出登录？', 'Sign out?')}</h2>
+      <p class="small">${all ? '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。' : zhEn('这台设备会退出登录。学习记录不会丢，重新登录就回来了。', 'This device will sign out. Your learning records stay; sign in again and they\'re back.')}</p>
+      <label class="checkline">${tickbox('clear')}<span>${zhEn('也清掉这台设备上的学习设置', 'Also clear this device\'s learning settings')}</span></label>
+      <p class="tiny muted" id="soWhat">${what}${zhEn('。公用设备上建议勾上；朗读声音、字号这些本机偏好会留着。存到本机的材料和没写完的草稿，退出时本来就会清掉。', '. Tick it on a shared device; this device\'s voice and text size stay. Saved materials and unfinished drafts are cleared on sign-out anyway.')}</p>
+      <button class="btn primary" id="soGo" type="button">${all ? '退出所有设备' : '退出登录'}</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
+      const box = card.querySelector('input[name=clear]'); box.setAttribute('aria-describedby', 'soWhat');  // what goes is read with the box
+      card.querySelector('#soGo').onclick = e => logoutHere(e.currentTarget, all, !all, box.checked);
     });
+  }
+  // the app on this device has its own review reminders (not HarmonyOS, not a browser)
+  const appNotifyHere = () => { try { return !!(window.FlowApp && FlowApp.has && FlowApp.has('notify') && FlowApp.notify); } catch (e) { return false; } };
+  // What this device keeps for whoever uses it signed out, and hands to the next account that signs in: 学习目标, 水平 and
+  // 每天多久 (S.guest), the library topic, the 口音 and interface language waiting for an account, the 水平 hint put off;
+  // and the account's little markers (this week's cheer, the mail nudge…). The review copies (both, flow-next-review-other
+  // too) go with snapClear already. The app's reminders go off (off(); an older app: sync(null)). The device's own choices
+  // (voice, text size, look) stay.
+  function clearStudyHere() {
+    S.guest = null; S.placed = '';
+    ['flow-next-guest', 'flow-next-lib-theme', 'flow-accent-guest', 'flow-lang-guest', 'flow-level-hint-later', 'flow-next-review-cache', 'flow-next-review-other',
+      'flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats'].forEach(k => save(k, null));
+    try { ['flow-next-review-cache', 'flow-next-review-other'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
+    if (appNotifyHere()) {
+      try { const n = FlowApp.notify; Promise.resolve(typeof n.off === 'function' ? n.off() : n.sync(null)).catch(() => { /* the app's own business */ }); }
+      catch (e) { /* the app's own business */ }
+    }
   }
 
 
