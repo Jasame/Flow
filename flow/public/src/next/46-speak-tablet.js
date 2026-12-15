@@ -170,8 +170,10 @@
       const now = Date.now(), y = vv ? vv.pageTop : scrollY, m = mine();
       // Something taken away above what is seen (看中文 of an earlier line goes when the next result comes): the browser
       // takes as much off the place, and what is seen has not moved. Going back, the learner's last line goes down. (The
-      // AI's line is no measure: what is put right is written in over it.)
-      const less = y < lastY - 1, back = less && !(m && m === lastLine && m.getBoundingClientRect().top + scrollY - y < lastTop + .5);
+      // AI's line is no measure: what is put right is written in over it.) A line written in since the page last looked
+      // (spoken, and come whole with its answer) has no place to be measured from: for that moment only a hand seen is
+      // going back; clear() measures it in the next frame (Q1).
+      const less = y < lastY - 1, back = less && (m === lastLine ? !(m && m.getBoundingClientRect().top + scrollY - y < lastTop + .5) : now <= byHand);
       if (less || y > lastY) seen();
       if (gone()) return;
       const handed = now <= byHand;

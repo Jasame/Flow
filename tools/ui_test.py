@@ -4243,12 +4243,13 @@ def speak_bar_check(browser):
           y1 <= y0 - 100 and xa['bottom'] <= xa['bar'] + 1 and not errors, {'at the end': y0, 'read back to': y1, 'the waiting line': (xa['bottom'], xa['bar']), 'errors': errors[:1]})
     # A line spoken: what was heard is written in when it has been made out, a while after the record key. The learner
     # reading back by then is not pulled to it, and their own line is no answer: no 「有新回答」 before the answer (A1).
-    pg.evaluate("""() => { try { localStorage.setItem('flow-mic-explained', '1'); } catch (e) {}
+    MIC = """() => { try { localStorage.setItem('flow-mic-explained', '1'); } catch (e) {}
       navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [] });
       window.MediaRecorder = class { constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
         start() { this.state = 'recording'; }
         stop() { this.state = 'inactive'; setTimeout(() => { this.ondataavailable({ data: new Blob([new Uint8Array(2000)], { type: 'audio/webm' }) }); this.onstop(); }, 20); }
-        static isTypeSupported() { return true; } }; }""")
+        static isTypeSupported() { return true; } }; }"""
+    pg.evaluate(MIC)
     pg.evaluate('window.__sse = null'); pg.click('#dlgMic'); pg.wait_for_function("document.getElementById('dlgMic').classList.contains('on')", timeout=8000)
     pg.click('#dlgMic'); pg.wait_for_function('window.__sse', timeout=8000)
     pg.wait_for_function("() => { const m = document.getElementById('chat').lastElementChild; return m.classList.contains('dlg-wait') && m.getBoundingClientRect().bottom <= document.getElementById('dlgIn').getBoundingClientRect().top + 1; }", timeout=8000)
@@ -4392,6 +4393,31 @@ def speak_bar_check(browser):
     check(dev, '口语情景 in English, the line sent and a short answer fit with no scrolling, then corrections come and 「看中文」 goes from over the screen: not the learner reading back, the answer is above the bar',
           y1 == y0 and row is not None and row < 0 and not taken and x['bottom'] <= x['bar'] + 1 and not errors, {'at the foot': y0, 'the answer come': y1, 'whole': y2, 'last': x['bottom'], 'bar': x['bar'], '看中文 was at': row, 'taken for reading back': taken, 'errors': errors[:1]})
     ctx.close()
+    # A line spoken whose answer comes whole, with nothing heard told of first (the stream broke, or a browser without one): the
+    # learner's line is written in with the answer, at the moment 「看中文」 goes from over the screen. A line that was not
+    # there when the page last looked says nothing of which way the talk went (Q1).
+    off2 = []; less2 = 0; over = 0
+    for w, h, ks in ((1180, 820, (10, 9, 7, 9)), (820, 1180, (16, 15, 9, 12))):
+        ctx, pg, seen, errors = talk(w, h, True, lines=1, en=True, motion='no-preference'); pg.evaluate(STREAM); pg.evaluate(MIC)
+        pg.evaluate("() => { let y = scrollY; window.__less = 0; addEventListener('scroll', () => { if (scrollY < y - 1) window.__less++; y = scrollY; }, { passive: true }); window.__taken = 0; const c = document.getElementById('chat'); new MutationObserver(() => { if (c.dataset.back) window.__taken++; }).observe(c, { attributes: true, attributeFilter: ['data-back'] }); }")
+        pg.evaluate("""() => { const f = window.fetch; window.fetch = function (u, o) {  // the answer whole, as plain JSON, when the check says so
+          if (String(u).indexOf('/api/next/dialog') < 0 || !o) return f.apply(this, arguments);
+          return new Promise(done => { window.__whole = { give: r => done(new Response(JSON.stringify(r), { status: 200, headers: { 'Content-Type': 'application/json' } })), asked: JSON.parse(o.body) }; }); }; }""")
+        pg.evaluate("() => { const b = document.getElementById('dlgMic'); if (b.getBoundingClientRect().height < 1) throw new Error('the record key is not shown'); }")
+        for k in ks:
+            pg.evaluate('window.__whole = null'); pg.click('#dlgMic'); pg.wait_for_function("document.getElementById('dlgMic').classList.contains('on')", timeout=8000)
+            pg.click('#dlgMic'); pg.wait_for_function('window.__whole', timeout=8000); pg.wait_for_timeout(1300)
+            row = pg.evaluate("() => { const r = document.querySelector('#chat .ex-zh-row'); return r && Math.round(r.getBoundingClientRect().bottom); }")
+            pg.evaluate('r => window.__whole.give(r)', {'result': {'heard': 'I want a large latte, please.', 'reply': ' '.join((parts * 4)[:k]), 'pace': 'same', 'hint': 'Say what size you would like.', 'say': 'A large one, please.',
+                        'corrections': [{'original': 'I want', 'better': "I'd like", 'why': 'Softer and more polite when you order.'}]}, 'remaining': 9, 'request_id': pg.evaluate('window.__whole.asked').get('request_id')})
+            pg.wait_for_function("!document.getElementById('dlgEnd').disabled && !document.querySelector('#chat .dlg-wait')", timeout=8000); pg.wait_for_timeout(1500)
+            x = pg.evaluate(READ); taken = pg.evaluate('() => { const t = window.__taken; window.__taken = 0; return t; }')
+            over += row is not None and row < 0
+            if taken or (x['bottom'] > x['bar'] + 1 and x['top'] > 40):
+                off2.append({'screen': w, 'sentences': k, '看中文 was at': row, 'last': (x['top'], x['bottom']), 'bar': x['bar'], 'taken for reading back': taken})
+        less2 += pg.evaluate('window.__less'); ctx.close()
+    check(dev, '口语情景 in English, a line spoken and the answer come whole with it, a correction too: not the learner reading back',
+          not off2 and less2 > 0 and over >= 3 and not errors, {'taken for reading back': off2, 'times 「看中文」 was over the screen': over, 'times the number got smaller by itself': less2, 'errors': errors[:1]})
     check(dev, '口语情景 in English, nobody touching the page: every answer written out, with a correction, is above the bar once it is whole (「看中文」 taken from an earlier line is not the learner reading back)',
           not off and less > 0 and n == 12 and not errors, {'under the bar or taken for reading back': off, 'of': n, 'times the page\'s number got smaller by itself': less, 'errors': errors[:1]})
     # a phone: the box is in the page, not stuck, and the end of the talk is on the screen as before
