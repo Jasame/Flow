@@ -252,7 +252,8 @@
         prep.dataset.sure = '1'; prep.textContent = zhEn('确定重新整理'); prepLine.textContent = zhEn('重新整理会换掉现在的提纲，包括你改过的地方。'); return;
       }
       prep.disabled = true; prep.innerHTML = '<span class="spin"></span> ' + esc(zhEn('正在整理…', 'Working on it…'));
-      try { await api('/api/next/recite/prep', { id: r.id, request_id: rid('rp') }); rcRedraw(r.id); }
+      const q = sameRid('rp', [r.id, outlined]);
+      try { await api('/api/next/recite/prep', { id: r.id, request_id: q }); rcRedraw(r.id); }  // answered: 重新整理 is a new request
       catch (e) { prep.disabled = false; delete prep.dataset.sure; prep.textContent = outlined ? zhEn('重新整理提纲') : zhEn('整理提纲'); prepLine.textContent = e.message; }
     };
     view.querySelector('#rcEditBtn').onclick = () => rcEditOutline(r);
@@ -584,7 +585,7 @@
         const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = no; fr.readAsDataURL(blob); });
         if (page !== RC.page) return;
         const mime = /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm';
-        const x = (await api('/api/next/shadow', { pack: r.pack, i: sents[j].i, shadow_version: r.shadow_version, audio: { mime_type: mime, data }, request_id: rid('rs') })).result;
+        const x = (await api('/api/next/shadow', { pack: r.pack, i: sents[j].i, shadow_version: r.shadow_version, audio: { mime_type: mime, data }, request_id: sameRid('rs', [r.pack, sents[j].i, r.shadow_version, mime, data]) })).result;
         if (page !== RC.page) return;
         const ws = x.words || [], miss = ws.filter(w => !w.ok).map(w => w.w);
         ratios[j] = ws.length ? ws.filter(w => w.ok).length / ws.length : 0;
