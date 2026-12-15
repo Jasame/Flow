@@ -283,7 +283,7 @@ class WeeksTests(Db):
                 self.assertEqual([(d['day'], d['heard']) for d in st['habit']['days'] if d['active']], [('2026-11-23', False), ('2026-11-24', True)])
                 self.assertEqual([(d['day'], d['heard']) for d in st['week'] if d['active']], [('2026-11-23', False), ('2026-11-24', True)])
                 self.assertEqual(ps.study_day_kinds(c, self.uid), {D(2026, 11, 23): 'studied', D(2026, 11, 24): 'heard'})
-                self.assertEqual(ps.active_minutes(c, self.uid, at(2026, 11, 24), at(2026, 11, 25)), 1)  # its record, like any other
+                self.assertEqual(ps.active_minutes(c, self.uid, at(2026, 11, 24), at(2026, 11, 25)), 0)  # the day counts, its minutes do not (G1)
                 self.assertEqual(ps.study_days(c, self.uid, heard=False), {D(2026, 11, 23)})  # what the teacher's view asks for
                 self.studied(c, at(2026, 11, 24, 20))  # listened and studied: a study day, not 听过
                 self.assertEqual(ps.study_day_kinds(c, self.uid)[D(2026, 11, 24)], 'studied')
@@ -293,6 +293,18 @@ class WeeksTests(Db):
                     "i >= hb.done - heard ? ' heard'"):  # the last: 今天这一件's dots, the 听过 days last and lighter
             self.assertIn(row, JS)
         self.assertIn('.tv-wk7 i.on.heard,.one-dots i.on.heard{background:var(--green-line)}', CSS)
+
+    def test_a_quick_recall_answered_is_studying_and_one_passed_over_is_nothing(self):
+        # 快速回想 is kept in next_heard too (kind 'recall', count 1 right / 0 wrong / -1 passed over): answering is a
+        # question answered, so the day is 学了, not 听过 (G1, 2026-12-15)
+        D = datetime.date
+        with app.db() as c:
+            for day, hour, count in ((24, 9, 0), (25, 8, -1)):
+                c.execute('INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,?,?,?,?,?,?,?)',
+                          (self.uid, f'2026-11-{day}', 'recall:1:heard', 'recall', '7', 'quiet', count, 0, at(2026, 11, day, hour)))
+            c.commit()
+            self.assertEqual(ps.study_day_kinds(c, self.uid, heard=True), {D(2026, 11, 24): 'studied'})
+            self.assertEqual(ps.study_day_kinds(c, self.uid, heard=False), {})
 
     def test_a_text_is_finished_by_its_questions_on_the_beta(self):
         # the user, 2026-12-15: 文章学完以做完理解检查为准. On the 内测版 an output step alone no longer ticks 今天这篇 or

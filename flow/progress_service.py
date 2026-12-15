@@ -86,20 +86,23 @@ def _heard(heard):
     return nx.phase1() if heard is None else bool(heard)
 
 
-def _days_in(c, t, uid, since, until):
-    sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '')
+def _days_in(c, t, uid, since, until, where=''):
+    sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '') + where
     return [EPOCH + D(days=d) for (d,) in c.execute(sql, (uid, since, until) if until else (uid, since))]
 
 
 def study_day_kinds(c, uid, since=0, until=None, heard=None):
     """China-time dates in [since, until) on which the learner studied: {date: 'studied' | 'heard'}. 'heard' is a day
-    with nothing but 随身听 (counted only when _heard(heard))."""
+    with nothing but 随身听 (counted only when _heard(heard)). An answer to 快速回想 is kept in the same table (kind
+    'recall', listen_words; count -1 is a question passed over), and answering is studying, as any question is (G1)."""
     out = {}
     for t in DAY_TABLES:
         for d in _days_in(c, t, uid, since, until):
             out[d] = 'studied'
     if _heard(heard) and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (HEARD_TABLE,)).fetchone():
-        for d in _days_in(c, HEARD_TABLE, uid, since, until):
+        for d in _days_in(c, HEARD_TABLE, uid, since, until, " AND kind='recall' AND count>=0"):
+            out[d] = 'studied'
+        for d in _days_in(c, HEARD_TABLE, uid, since, until, " AND kind!='recall'"):
             out.setdefault(d, 'heard')
     return out
 
@@ -350,12 +353,13 @@ def _answers(c, uid, lo, hi):
 ACTIVE_GAP = 600
 
 
-def active_minutes(c, uid, since, until=None, heard=None):
-    """Minutes studied in [since, until). On the 内测版 随身听's records count like any other (the day counts, so its
-    time does too)."""
+def active_minutes(c, uid, since, until=None):
+    """Minutes studied in [since, until). 随身听 is not among them, though its day counts (study_day_kinds): a lesson
+    leaves one time, not its length, and this number also says 「剩下的可以留到明天」, which listening on the way should not
+    (G1, 2026-12-15)."""
     until = until or time.time() + 1
     spans = []
-    for t in DAY_TABLES + ('next_assess',) + ((HEARD_TABLE,) if _heard(heard) else ()):
+    for t in DAY_TABLES + ('next_assess',):
         try:
             spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?', (uid, since, until))]
         except Exception:  # a table a fresh database has not made yet
