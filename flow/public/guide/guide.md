@@ -500,6 +500,10 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 
 结果页显示本机作答结果。同一轮里多次回答同一道题，按最先同步成功的答案计分。
 
+**看过帮助的题**：做理解题之前，如果在这篇的「听」或「读」里查过词、点过句尾 ✦ 看 AI 讲解、打开过中文导读，或者开着中文辅助看到了句子的中文，答题时会一起记下「看过帮助」。对错照常算，只是学习记录里不算「独立做对」。语法题也一样：一天之内已经看过这道题的答案，再做对也不算独立做对。哪篇用过帮助，这台设备记一天，退出登录就删掉。
+
+**Help before answering** — If you looked up a word, opened an AI explanation (✦), opened the Chinese guide, or read sentences with Chinese help on in this article’s Listen or Read, your Check answers are saved as answered with help. They still count as right or wrong, but not as done on your own. Grammar questions work the same way: a question whose answer you saw in the last day doesn’t count as done on your own. This device remembers which articles you had help with for a day; signing out clears it.
+
 This page shows your local result. For each question in this round, the first answer to sync counts.
 
 结果页写着答对了几题，下面列着每一道题，点一下可以再看这一题。这一页还有「把学会的一句做成卡片，分享或保存」，见本章最后一节。
@@ -618,6 +622,8 @@ This page shows your local result. For each question in this round, the first an
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
 - 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。单词复习和「听完了」在 7 天内同步的，按当时答题、听完的时间记：复习间隔从那时算起，也算那天学过；超过 7 天才同步的复习按同步的时间记，听完的步骤不再补记。
 - If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
+- 还有记录没上传时，「我的」入口旁会显示一个灰色数字，「我的」页顶部会出现「还有 N 条没上传」。点开能看到是哪几类记录，联网时可以点「现在重试」；上传前，别的设备上看不到这些记录。服务器不再接受的记录（比如题目已经更新），重试后会写明有几条已失效并从列表移除，觉得不对可以点「反馈给我们」。
+- **Not synced yet** — While some of your work is still waiting to send, a grey number shows by 我的 (Me), and the top of that page says “N not synced yet”. Tap it to see what is waiting and, when online, tap “Try again now”. Your other devices see this work only after it is sent. Records the server no longer accepts (for example, the questions changed) are counted as no longer valid and removed; tap “Tell us” if that looks wrong.
 - 断网时页面会提示「现在没网：已存到本机的 N 篇还能学」；页面打不开时，下面也会列出存好的材料，点一篇就能学。
 
 ## 把学会的一句做成卡片

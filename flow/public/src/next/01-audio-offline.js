@@ -217,7 +217,8 @@
       const code = (e && e.code) || 'other';
       this.lines = this.lines || {};
       const v = SYS_VOICE();
-      const fallback = window.FlowApp ? zhEn('设备支持时改用系统朗读', 'Using system speech if available') : TTS.ok === false
+      const fallback = window.FlowApp ? window.FlowApp.platform === 'harmony' ? zhEn('先暂停，点「继续」再试', 'Paused. Tap Continue to try again')
+        : zhEn('设备支持时改用系统朗读', 'Using system speech if available') : TTS.ok === false
         ? zhEn('此浏览器无法朗读，请换浏览器或直接阅读', 'Browser speech unavailable. Try another browser or read the text.')
         : zhEn('尝试用浏览器朗读', 'Trying browser speech');
       // Voice availability can change after the first attempt. Cache only the latest displayed copy.
@@ -234,10 +235,10 @@
       }[code];
       const line = unavailable && !['cap', 'site_cap', 'import_cap', 'busy'].includes(code)
         ? (blocked ? blocked + ' · ' : '') + fallback : {
-        cap: zhEn('个人朗读余额不够读这句', 'Not enough personal voice credit for this sentence') + ' · ' + fallback,
-        site_cap: zhEn('全站朗读余额不够读这句', 'Not enough site voice credit for this sentence') + ' · ' + fallback,
-        import_cap: zhEn('导入朗读余额不够读这句', 'Not enough import voice credit for this sentence') + ' · ' + fallback,
-        busy: zhEn('全站导入朗读余额不够读这句', 'Not enough site import voice credit for this sentence') + ' · ' + fallback,
+        cap: zhEn('个人朗读余额不够读这句，北京时间 00:00 重置', 'Not enough personal voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
+        site_cap: zhEn('全站朗读余额不够读这句，北京时间 00:00 重置', 'Not enough site voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
+        import_cap: zhEn('导入朗读余额不够读这句，北京时间 00:00 重置', 'Not enough import voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
+        busy: zhEn('全站导入朗读余额不够读这句，北京时间 00:00 重置', 'Not enough site import voice credit for this sentence. Resets at midnight Beijing time') + ' · ' + fallback,
         offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
         guest: `登录后能听 AI 朗读（自然人声），现在先用${v}`, off: `AI 朗读（自然人声）暂时没开，先用${v}`,
         ai_day_full: `今天的 AI 用量已满，北京时间早上 8 点恢复；新的句子先用${v}，已经生成过的照常放`,
@@ -1636,6 +1637,7 @@
       save(key, l.length ? l : null);
       if (before && before !== '[]' && JSON.stringify(this.list(owner)) === before) save(key, []);
       const ok = JSON.stringify(this.list(owner)) === JSON.stringify(l);
+      if (typeof pendingShow === 'function') { try { pendingShow(); } catch (e) { /* the count is a hint: never break the queue */ } }
       if (!ok && !inlineError) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
       return ok;
     },
@@ -1665,10 +1667,14 @@
       return this.write(owner, l);
     },
     jobs: new Map(),
+    // what the last send did, for 还有 N 条没上传's 现在重试 (06-pending.js): sent, and how many the server would not take
+    // any more (rejected, or answers to questions that changed); null until a send has finished
+    last: null, quiet: false,
     flush() {
       const owner = snapOwner();
       if (this.jobs.has(owner)) return this.jobs.get(owner);
       if (!S.user || navigator.onLine === false) return Promise.resolve(0);
+      this.last = null;
       const job = this.sendOnce(owner).finally(() => this.jobs.delete(owner));
       this.jobs.set(owner, job);
       return job;
@@ -1705,7 +1711,7 @@
         if (this.ownerChanged(owner, true)) return 0;
         S.csrf = user.csrf;
       }
-      let sent = 0, rejected = 0, duplicates = 0;
+      let sent = 0, rejected = 0, duplicates = 0, stale = 0;
       const expired = new Set();
       while (owner === snapOwner() && navigator.onLine !== false) {
         const it = this.list(owner)[0];
@@ -1731,7 +1737,7 @@
                 saved.version === version && saved.round === round) {
               save(key, { owner, pack, version, round, expired: true });
             }
-            expired.add(pack);
+            expired.add(pack); stale++;
           } else if (it.path === '/api/next/check' && e.status === 409 &&
                      e.code === 'check_already_answered' && it.body.round_id && it.body.check_version) {
             // The server has a receipt for this exact question. Keep its first score and drain later work.
@@ -1758,8 +1764,10 @@
         if (!removed) break;  // storage full, or undone while in flight
       }
       if (owner === snapOwner()) {
+        this.last = { sent, dropped: rejected + stale };
         if (sent) refreshHome().catch(() => {});
-        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
+        if (this.quiet) { /* 现在重试 in 还有 N 条没上传's sheet says it there (06-pending.js), not again in a toast */ }
+        else if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
         else if (duplicates) toast(zhEn('本轮有重复作答，按最先同步成功的答案计分。', 'Repeat answer. The first answer synced this round counts.'));
         else if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
         else if (sent) toast(`没网时做的 ${sent} 项已同步`);

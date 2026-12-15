@@ -6957,9 +6957,9 @@ def review_side_run(pw):
         check(dev, '查词: a misspelling asks AI by itself once Enter or 查 opened it (typing asked nothing): just the word goes, the explanation (no AI mark: marks off) with 这条不对, the near words under it',
               'receive' in near and asked == [{'q': 'comm'}, {'q': 'recieve'}] and 'AI生成' not in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')) and below and not pg.query_selector('#lkAsk'), [near, asked, ai[:120], below])
         pg.unroute('**/api/next/lookup/ai')
-        pg.route('**/api/next/lookup/ai', lambda r: r.fulfill(status=429, json={'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}))
+        pg.route('**/api/next/lookup/ai', lambda r: r.fulfill(status=429, json={'error': '今天的 AI 解释次数用完了，北京时间 00:00 重置', 'code': 'lookup_day'}))
         go(pg, '#/lookup/recieev'); pg.wait_for_selector('#lkAsk', timeout=8000)
-        check(dev, '查词: today\'s AI explanations used up: back to 让 AI 解释 with why', '明天可以再点' in (pg.text_content('#lkAi') or ''), pg.text_content('#lkAi'))
+        check(dev, '查词: today\'s AI explanations used up: back to 让 AI 解释 with why', '北京时间 00:00 以后可以再点' in (pg.text_content('#lkAi') or ''), pg.text_content('#lkAi'))
         go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
         zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)

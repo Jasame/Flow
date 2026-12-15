@@ -331,12 +331,12 @@
     const lower = word.toLowerCase();
     return spellingKeys.get(lower) || lower;
   }
-  function spellCuePattern(c) {
+  function spellCuePattern(c, inflect) {
     // Also hide accepted alternatives in examples and definitions, without changing the saved card.
     const examples = c.examples || [];
     const aliases = [c.text, ...examples.map(e => e && e.form)]
       .filter(w => typeof w === 'string').map(w => spellingAlternates.get(w.trim().toLowerCase())).filter(Boolean);
-    return cuePattern(aliases.length ? { ...c, examples: [...examples, ...aliases.map(form => ({ form }))] } : c);
+    return cuePattern(aliases.length ? { ...c, examples: [...examples, ...aliases.map(form => ({ form }))] } : c, inflect);
   }
 
   async function reviewView(goOn, part) {
@@ -511,7 +511,7 @@
             r = { correct: Number(b.dataset.o) === c.variant.answer, answer: c.variant.answer, explanation: c.variant.explanation };
             api('/api/next/words/confuse/answer', { item: c.variant.id, correct: r.correct, from: 'review' }).catch(() => {});
           } else {
-            try { r = await api('/api/next/node/answer', { question: c.variant.id, choice: Number(b.dataset.o), from: 'review' }); }
+            try { r = await api('/api/next/node/answer', { question: c.variant.id, choice: Number(b.dataset.o), from: 'review', assisted: false }); }
             catch (e) { toast(e.message); view.querySelectorAll('[data-o]').forEach(x => { x.disabled = false; }); return; }
           }
           view.querySelectorAll('[data-o]').forEach(x => { if (Number(x.dataset.o) === r.answer) x.classList.add('right'); });
@@ -577,7 +577,8 @@
       const pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
       const re = c.mode === 'recognize' || pattern ? null : c.mode === 'spell' ? spellCuePattern(c) : cuePattern(c);
       const sent = pattern ? frameCloze(c.meaning.replace(/^句型｜例：/, ''), c.text) : cueSentence(c, re);
-      const cue = cueGloss(c, re);
+      const enRe = re && c.kind === 'word' ? (c.mode === 'spell' ? spellCuePattern(c, true) : cuePattern(c, true)) : re;
+      const cue = cueGloss(c, re, enRe);
       if (!sent && (c.mode === 'recall' || c.mode === 'cloze')) {
         const lang = definitionLang(), en = !cue.meaning_held && cue.meaning_en;
         const gloss = !en || lang === 'zh' ? cue.meaning : lang === 'both' ? cue.meaning + en : en;
