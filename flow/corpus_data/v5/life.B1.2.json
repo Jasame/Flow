@@ -101,8 +101,8 @@
         "answer": 1,
         "evidence": "I had to say no, and I hated it."
       },
-      {"type": "inference", "prompt": "Why does Ines say \"It's not fast, but it's mine\"?", "options": ["She does not care about speed", "Her daughter taught her to swim", "She owns the swimming pool", "She is proud of what she has achieved herself"], "answer": 3, "evidence": "Now I can swim two lengths without stopping."},
-      {"type": "vocab", "prompt": "What does \"embarrassed\" mean in \"I was too embarrassed to ask\"?", "options": ["too busy", "too tired", "feeling ashamed and uncomfortable", "very confident"], "answer": 2, "evidence": "I was too embarrassed to ask"}
+      {"type": "inference", "prompt": "Why does Ines say \"It's not fast, but it's mine\"?", "options": ["She wants to be faster than her daughter soon", "She likes swimming alone more than in a class", "She thinks her way of swimming is unusual", "She is proud of what she has achieved herself"], "answer": 3, "rev": 2, "evidence": "Now I can swim two lengths without stopping."},
+      {"type": "vocab", "prompt": "What does \"embarrassed\" mean in \"I was too embarrassed to ask\"?", "options": ["feeling tired and far from home", "feeling angry with her parents", "feeling ashamed and uncomfortable", "feeling sure of her own skills"], "answer": 2, "rev": 2, "evidence": "I was too embarrassed to ask"}
     ],
     "dictation_index": 10,
     "vocabulary": [

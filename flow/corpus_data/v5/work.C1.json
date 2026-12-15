@@ -301,8 +301,8 @@
         "answer": 2,
         "evidence": "I haven't said anything to him, so I'll leave it to you whether to approach him."
       },
-      {"type": "inference", "prompt": "Why does Mateo say he would rather say no clearly than say yes?", "options": ["He is hoping for a promotion", "He thinks the working group is pointless", "He does not get on with Sunita", "Accepting would mean doing the work badly and letting Sunita down"], "answer": 3, "evidence": "I'd much rather say no clearly than say yes and let you down."},
-      {"type": "vocab", "prompt": "What does \"brush-off\" mean in \"I hope this doesn't come across as a brush-off\"?", "options": ["a request for money", "a joke", "a warm thank-you", "a rude or careless refusal"], "answer": 3, "evidence": "come across as a brush-off"}
+      {"type": "inference", "prompt": "Why does Mateo say he would rather say no clearly than say yes?", "options": ["Refusing now could help him to get a better position later", "Refusing quickly is the polite thing to do in a large company", "Accepting would mean giving up the project that he leads now", "Accepting would mean doing the work badly and letting Sunita down"], "answer": 3, "rev": 2, "evidence": "I'd much rather say no clearly than say yes and let you down."},
+      {"type": "vocab", "prompt": "What does \"brush-off\" mean in \"I hope this doesn't come across as a brush-off\"?", "options": ["a polite way to ask for more", "a joke about her group", "a promise he cannot keep", "a rude or careless refusal"], "answer": 3, "rev": 2, "evidence": "come across as a brush-off"}
     ],
     "dictation_index": 2,
     "vocabulary": [

@@ -163,7 +163,7 @@
         "answer": 1,
         "evidence": "That's the easiest job."
       },
-      {"type": "vocab", "prompt": "What is a \"rota\" in \"we need a cleaning rota\"?", "options": ["a list that shows whose turn it is to do a job", "a meeting for flatmates", "a machine for cleaning", "a kind of rubbish bag"], "answer": 0, "evidence": "It's a list that tells everyone whose turn it is."},
+      {"type": "vocab", "prompt": "What is a \"rota\" in \"we need a cleaning rota\"?", "options": ["a list that shows whose turn it is to do a job", "a meeting where flatmates can talk about problems", "a machine that washes the floor and the windows", "a person who is paid to clean the flat each week"], "answer": 0, "rev": 2, "evidence": "It's a list that tells everyone whose turn it is."},
       {"type": "detail", "prompt": "Why hasn't Wei taken out the rubbish?", "options": ["He was away on holiday", "He has been very busy with exams", "He did not know it was his turn", "He does not like the kitchen"], "answer": 1, "evidence": "I've been really busy with exams."}
     ],
     "dictation_index": 11,

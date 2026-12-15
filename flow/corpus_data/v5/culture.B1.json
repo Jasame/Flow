@@ -415,8 +415,8 @@
         "answer": 0,
         "evidence": "she checks my work through the screen"
       },
-      {"type": "inference", "prompt": "What does \"If your hand is nervous, the scissors know it\" suggest?", "options": ["Paper-cutting is dangerous", "Scissors can feel emotions", "Nervousness shows in your cutting, so you need to stay calm", "You should buy better scissors"], "answer": 2, "evidence": "You can't rush a curve."},
-      {"type": "vocab", "prompt": "What does \"stays behind\" mean in \"always stays behind to cut one more\"?", "options": ["arrives late", "remains after the others have left", "sits at the back", "goes home early"], "answer": 1, "evidence": "always stays behind to cut one more"}
+      {"type": "inference", "prompt": "What does \"If your hand is nervous, the scissors know it\" suggest?", "options": ["Sharp scissors are dangerous, so children need to sit still", "Good scissors do most of the work, so you can trust them more", "Nervousness shows in your cutting, so you need to stay calm", "Your hands get tired quickly, so you need to take breaks"], "answer": 2, "rev": 2, "evidence": "You can't rush a curve."},
+      {"type": "vocab", "prompt": "What does \"stays behind\" mean in \"always stays behind to cut one more\"?", "options": ["comes early, before the class begins", "remains after the others have left", "sits at the back where it is quieter", "asks the teacher for a second chance"], "answer": 1, "rev": 2, "evidence": "always stays behind to cut one more"}
     ],
     "dictation_index": 6,
     "vocabulary": [

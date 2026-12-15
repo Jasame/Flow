@@ -161,16 +161,16 @@
         "type": "inference",
         "prompt": "Why does the writer say hydrogen 'can only be as clean as the energy that went into making it'?",
         "options": [
-          "Because burning hydrogen releases carbon dioxide",
-          "Because hydrogen leaks easily from storage tanks",
+          "Because hydrogen gives off carbon dioxide when it is used in a fuel cell",
+          "Because hydrogen becomes dirty when it is kept in old tanks for too long",
           "Because hydrogen has to be produced from other substances using energy",
-          "Because fuel cells need oxygen from the air to work"
+          "Because hydrogen is mostly made in places without clean water"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "someone has to manufacture it, either by using electricity to split water or by extracting it from fossil fuels"
       },
-      {"type": "vocab", "prompt": "What does \"viable\" mean in \"the most viable option available\"?", "options": ["cheapest", "newest", "practical and able to work", "most popular"], "answer": 2, "evidence": "the most viable option available"},
-      {"type": "detail", "prompt": "According to the writer, why is hydrogen difficult to store?", "options": ["It is too heavy to move easily", "It turns into water too quickly", "It explodes at room temperature", "It takes up a lot of space unless it is highly compressed or chilled"], "answer": 3, "evidence": "it takes up a great deal of space unless it is squeezed to very high pressures or chilled until it turns liquid"}
+      {"type": "vocab", "prompt": "What does \"viable\" mean in \"the most viable option available\"?", "options": ["expensive to develop", "new and exciting to investors", "practical and able to work", "popular with the public"], "answer": 2, "rev": 2, "evidence": "the most viable option available"},
+      {"type": "detail", "prompt": "According to the writer, why is hydrogen difficult to store?", "options": ["It is so heavy that ordinary trucks cannot carry enough of it", "It turns back into water when it is kept for more than a few days", "It releases carbon dioxide unless it is squeezed out of other compounds", "It takes up a lot of space unless it is highly compressed or chilled"], "answer": 3, "rev": 2, "evidence": "it takes up a great deal of space unless it is squeezed to very high pressures or chilled until it turns liquid"}
     ],
     "dictation_index": 7,
     "vocabulary": [

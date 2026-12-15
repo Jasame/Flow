@@ -404,8 +404,8 @@
         "answer": 2,
         "evidence": "Look for a sign, or ask a guard before you take a picture."
       },
-      {"type": "inference", "prompt": "Why does the writer tell you to watch the people around you?", "options": ["They want to talk to you", "They might take your bag", "They show you the local manners, like taking off your shoes", "They will take your photo"], "answer": 2, "evidence": "If they take off their shoes at the door, do the same."},
-      {"type": "vocab", "prompt": "What does \"bare\" mean in \"If your shoulders or knees are bare\"?", "options": ["not covered by clothes", "very cold", "dirty", "hurt"], "answer": 0, "evidence": "If your shoulders or knees are bare, bring a light scarf to cover them."}
+      {"type": "inference", "prompt": "Why does the writer tell you to watch the people around you?", "options": ["They may need your help to find a quiet place to sit", "They will tell the guard if you do something wrong", "They show you the local manners, like taking off your shoes", "They can tell you which paintings are the oldest"], "answer": 2, "rev": 2, "evidence": "If they take off their shoes at the door, do the same."},
+      {"type": "vocab", "prompt": "What does \"bare\" mean in \"If your shoulders or knees are bare\"?", "options": ["not covered by clothes", "very cold from the wind", "burned by the strong sun", "tired after a long walk"], "answer": 0, "rev": 2, "evidence": "If your shoulders or knees are bare, bring a light scarf to cover them."}
     ],
     "dictation_index": 5,
     "vocabulary": [

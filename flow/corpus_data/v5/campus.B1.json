@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "she could hear someone laughing inside, so she left"
       },
-      {"type": "inference", "prompt": "Why was Professor Adeyemi so pleased to see Ines?", "options": ["Very few students came to her office hours", "She was about to go home", "Ines had brought her lunch", "Ines had written the best essay"], "answer": 0, "evidence": "she was her first visitor all month"},
-      {"type": "vocab", "prompt": "What does \"genuinely\" mean in \"She looked genuinely pleased\"?", "options": ["really; honestly", "slightly", "quickly", "falsely"], "answer": 0, "evidence": "She looked genuinely pleased"}
+      {"type": "inference", "prompt": "Why was Professor Adeyemi so pleased to see Ines?", "options": ["Very few students came to her office hours", "She was hungry and wanted to take a break", "Ines had asked a very clever question", "She had just finished marking her essays"], "answer": 0, "rev": 2, "evidence": "she was her first visitor all month"},
+      {"type": "vocab", "prompt": "What does \"genuinely\" mean in \"She looked genuinely pleased\"?", "options": ["really; honestly", "slightly; a bit", "suddenly; quickly", "politely; falsely"], "answer": 0, "rev": 2, "evidence": "She looked genuinely pleased"}
     ],
     "dictation_index": 6,
     "vocabulary": [

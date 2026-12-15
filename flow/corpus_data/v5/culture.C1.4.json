@@ -438,16 +438,16 @@
         "type": "inference",
         "prompt": "Why does Mei find Ruth's argument \"infuriating\"?",
         "options": [
-          "Ruth refuses to look at the evidence Mei has collected",
+          "Ruth refuses to look at the evidence that Mei has spent weeks collecting",
           "Mei suspects, partly from experience, that the argument has some truth in it",
-          "Ruth wants her own name to appear on the museum label",
-          "Ruth keeps changing her mind about what she believes"
+          "Mei believes that Ruth wants to protect the people who wrote the official record",
+          "Ruth has changed her mind about the museum's rules since the summer began"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "partly because she could not entirely dismiss it"
       },
       {"type": "vocab", "prompt": "What does \"distortion\" mean in \"caution could become its own kind of distortion\"?", "options": ["an official document", "a kind of politeness", "a useful habit", "a twisting of the truth"], "answer": 3, "evidence": "caution could become its own kind of distortion"},
-      {"type": "detail", "prompt": "What did Mei and Ruth agree on by the end of their argument?", "options": ["The ledger would be sent to another museum", "Ada's name would go on the wall immediately", "Mei would keep looking, and if nothing more turned up the label would mention the second hand without a name", "Mei would stop working on the archive"], "answer": 2, "evidence": "the label would mention the second hand without naming it"}
+      {"type": "detail", "prompt": "What did Mei and Ruth agree on by the end of their argument?", "options": ["Mei would ask another museum for help, and the label would be written only after both directors agreed", "Ruth would put Ada's name on the wall, and the museum would say that the official record was a less honest claim", "Mei would keep looking, and if nothing more turned up the label would mention the second hand without a name", "Mei would stop looking, and the museum would display the old record with a note about the change of handwriting"], "answer": 2, "rev": 2, "evidence": "the label would mention the second hand without naming it"}
     ],
     "dictation_index": 5,
     "vocabulary": [
@@ -715,8 +715,8 @@
         "answer": 1,
         "evidence": "without once asking whose name ended up on them"
       },
-      {"type": "main", "prompt": "What is this final part of the story mainly about?", "options": ["Mei turns down a job in the city", "Mei finds a second letter from Ada", "Mei writes Ada's label and realises how the summer has changed her view of credit", "Ruth decides to close the museum"], "answer": 2, "evidence": "she had been helping someone get the credit she was owed"},
-      {"type": "vocab", "prompt": "What does \"fervour\" mean in \"a rule Ruth defended with the fervour of a convert\"?", "options": ["complete indifference", "gentle humour", "strong, almost passionate enthusiasm", "quiet doubt"], "answer": 2, "evidence": "a rule Ruth defended with the fervour of a convert"}
+      {"type": "main", "prompt": "What is this final part of the story mainly about?", "options": ["Mei finishes Ada's label and decides to refuse the job that the city firm offers", "Mei discovers a new letter from Ada and has to write the whole label again before she leaves", "Mei writes Ada's label and realises how the summer has changed her view of credit", "Mei argues with Ruth about the length of the label and leaves the museum early"], "answer": 2, "rev": 2, "evidence": "she had been helping someone get the credit she was owed"},
+      {"type": "vocab", "prompt": "What does \"fervour\" mean in \"a rule Ruth defended with the fervour of a convert\"?", "options": ["cold politeness that hides real anger", "calm and patient good humour", "strong, almost passionate enthusiasm", "quiet doubt that is rarely spoken"], "answer": 2, "rev": 2, "evidence": "a rule Ruth defended with the fervour of a convert"}
     ],
     "dictation_index": 9,
     "vocabulary": [

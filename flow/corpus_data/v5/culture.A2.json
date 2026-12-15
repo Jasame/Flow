@@ -35,7 +35,7 @@
         "answer": 2,
         "evidence": "The meat kept falling out"
       },
-      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Making dumplings with a friend from Argentina and sharing ideas", "The grandfather's favourite recipe", "Mateo's trip to China", "Cooking empanadas in a restaurant"], "answer": 0, "evidence": "He is from Argentina, and he wanted to learn to make dumplings."},
+      {"type": "main", "prompt": "What is the story mainly about?", "options": ["Making dumplings with a friend from Argentina and sharing ideas", "Choosing the best dumpling recipe from three members of the family", "Teaching a visitor about the history of the Spring Festival", "Learning to cook empanadas during a holiday in Argentina"], "answer": 0, "rev": 2, "evidence": "He is from Argentina, and he wanted to learn to make dumplings."},
       {"type": "vocab", "prompt": "What are \"wrappers\" in \"a plate of round wrappers\"?", "options": ["small dishes of sauce that you eat with the dumplings", "thin pieces of dough that go around the filling", "pieces of paper that keep the meat fresh", "balls of meat and vegetables ready for cooking"], "answer": 1, "rev": 2, "evidence": "a plate of round wrappers"}
     ],
     "dictation_index": 9,
@@ -269,7 +269,7 @@
         "answer": 2,
         "evidence": "This shows that you really use the gift."
       },
-      {"type": "inference", "prompt": "Why does the writer say \"A late note is better than no note at all\"?", "options": ["People prefer late notes", "Saying thanks matters even if you are slow", "Late notes are more personal", "You should always wait a month"], "answer": 1, "evidence": "A late note is better than no note at all."},
+      {"type": "inference", "prompt": "Why does the writer say \"A late note is better than no note at all\"?", "options": ["People enjoy a note more if it comes as a surprise", "Saying thanks matters even if you are slow", "A late note gives you time to write more details", "It is fine to wait until you see the person"], "answer": 1, "rev": 2, "evidence": "A late note is better than no note at all."},
       {"type": "vocab", "prompt": "What does \"personal\" mean in \"it feels more personal\"?", "options": ["careful, so it has no spelling mistakes", "difficult, so it takes much longer to write", "made for one person, so it feels close and warm", "a little old-fashioned, so it looks serious"], "answer": 2, "rev": 2, "evidence": "If you write it by hand, it feels more personal."}
     ],
     "dictation_index": 10,
@@ -393,7 +393,7 @@
         "evidence": "I ate a whole bowl of them before the main meal!"
       },
       {"type": "main", "prompt": "What is the email mainly about?", "options": ["A school sports day", "Nadia's aunt's cooking", "How Nadia got her nickname", "How to make pickles"], "answer": 2, "evidence": "You asked about my nickname, so here is the story."},
-      {"type": "vocab", "prompt": "What does \"stuck\" mean in \"the name stuck\"?", "options": ["was written down", "was forgotten", "changed", "stayed and kept being used"], "answer": 3, "evidence": "After that, the name stuck."}
+      {"type": "vocab", "prompt": "What does \"stuck\" mean in \"the name stuck\"?", "options": ["was written on a school list", "was soon forgotten", "changed as she grew older", "stayed and kept being used"], "answer": 3, "rev": 2, "evidence": "After that, the name stuck."}
     ],
     "dictation_index": 2,
     "vocabulary": [

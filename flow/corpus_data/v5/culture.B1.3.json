@@ -175,12 +175,12 @@
     "type": "main",
     "prompt": "What is the writer's main opinion?",
     "options": [
-     "Films should never be watched at double speed",
+     "Watching at normal speed is better for documentaries than for stories",
      "Watching faster loses part of a story, though it is fine for information",
-     "Double speed is the best way to watch everything",
-     "Documentaries are more useful than films"
+     "Watching faster saves time, so people should do it with longer films",
+     "Watching faster makes jokes funnier, though it can spoil a sad moment"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "you get the plot, but you miss much of the experience"
    },
    {
@@ -211,12 +211,12 @@
     "type": "detail",
     "prompt": "When does the writer speed things up?",
     "options": [
-     "When the story is boring",
-     "When friends are waiting",
+     "When a scene is about pauses and silences",
+     "When friends have already seen the film",
      "When the writer only wants the information",
-     "Never"
+     "When there are several episodes to finish"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "If I only want the information, I speed it up without feeling guilty."
    }
   ],

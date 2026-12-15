@@ -15,12 +15,12 @@
         "type": "main",
         "prompt": "According to the passage, what do the moments that trigger chills usually have in common?",
         "options": [
-          "They are the loudest parts of a piece",
+          "They are the loudest parts of a piece and usually come just before the end",
           "They break the listener's expectations in a way that still makes sense",
-          "They are heard for the very first time",
-          "They contain sounds that signal real danger"
+          "They are new to the listener and lose their effect after several hearings",
+          "They contain the same sounds that people long ago used to warn others of danger"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "something departs from what the listener expected, yet departs in a way that still makes sense"
       },
       {
@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "Neither idea has been settled"
       },
-      {"type": "inference", "prompt": "What does the writer mean by saying a surprise can have \"nothing to push against\"?", "options": ["Familiar songs can never cause chills", "Most listeners find surprises unpleasant", "A surprise only works if the music has first set up an expectation", "Loud music always feels surprising"], "answer": 2, "evidence": "Unless a piece first builds an expectation, in other words, its surprise has nothing to push against."},
-      {"type": "vocab", "prompt": "What does \"passive\" mean in \"Listening to music is not a passive activity\"?", "options": ["shared with other people", "done without active effort or involvement", "expensive", "tiring"], "answer": 1, "evidence": "Listening to music is not a passive activity"}
+      {"type": "inference", "prompt": "What does the writer mean by saying a surprise can have \"nothing to push against\"?", "options": ["A surprise is stronger if the listener does not know the style of music", "A surprise becomes unpleasant if it comes too close to the end", "A surprise only works if the music has first set up an expectation", "A surprise works better if the music stays quiet from start to finish"], "answer": 2, "rev": 2, "evidence": "Unless a piece first builds an expectation, in other words, its surprise has nothing to push against."},
+      {"type": "vocab", "prompt": "What does \"passive\" mean in \"Listening to music is not a passive activity\"?", "options": ["shared with many other people at the same time", "done without active effort or involvement", "suitable for children and older listeners", "tiring for the ears and the brain"], "answer": 1, "rev": 2, "evidence": "Listening to music is not a passive activity"}
     ],
     "dictation_index": 9,
     "vocabulary": [

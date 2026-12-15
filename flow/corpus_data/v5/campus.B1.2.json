@@ -296,8 +296,8 @@
         "answer": 1,
         "evidence": "whether the reading list is manageable"
       },
-      {"type": "inference", "prompt": "Why does the writer mention a history student taking a coding course?", "options": ["To say that history is boring", "Because coding is a required subject", "Because history students are bad at coding", "To show that an elective can give skills your main subject cannot"], "answer": 3, "evidence": "what could this class give you that your main subject can't?"},
-      {"type": "detail", "prompt": "Who does the writer suggest talking to before choosing?", "options": ["The head of the university", "A first-year student", "Your parents", "Someone who has already taken the class"], "answer": 3, "evidence": "can you talk to someone who has already taken it?"}
+      {"type": "inference", "prompt": "Why does the writer mention a history student taking a coding course?", "options": ["To suggest that history students often find their own subject dull", "To explain why universities now ask students to learn coding", "To warn that courses outside your main subject take far more of your time", "To show that an elective can give skills your main subject cannot"], "answer": 3, "rev": 2, "evidence": "what could this class give you that your main subject can't?"},
+      {"type": "detail", "prompt": "Who does the writer suggest talking to before choosing?", "options": ["The person who runs the careers office", "Friends who are taking this class with you", "A teacher from another university", "Someone who has already taken the class"], "answer": 3, "rev": 2, "evidence": "can you talk to someone who has already taken it?"}
     ],
     "dictation_index": 8,
     "vocabulary": [

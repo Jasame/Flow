@@ -100,7 +100,7 @@
         "answer": 0,
         "evidence": "I have looked on your website, but I can't find a returns form."
       },
-      {"type": "inference", "prompt": "Why does Lena say she hasn't removed the labels?", "options": ["The labels are broken", "She likes the labels", "To show the jacket is still like new and can go back", "She wants a bigger size"], "answer": 2, "evidence": "I have only tried it on once, and I haven't removed the labels."},
+      {"type": "inference", "prompt": "Why does Lena say she hasn't removed the labels?", "options": ["To complain that the labels had the wrong colour", "To ask whether she should remove them before she posts it", "To show the jacket is still like new and can go back", "To explain why she could not find the right size on them"], "answer": 2, "rev": 2, "evidence": "I have only tried it on once, and I haven't removed the labels."},
       {"type": "vocab", "prompt": "What does \"fit\" mean in \"it doesn't fit\"?", "options": ["be warm", "be the right size", "be cheap", "be the right colour"], "answer": 1, "evidence": "I'm afraid it doesn't fit"}
     ],
     "dictation_index": 5,

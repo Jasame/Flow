@@ -36,7 +36,7 @@
         "evidence": "She didn't know the code, and nobody answered the bell."
       },
       {"type": "inference", "prompt": "Why does Omar say \"everyone gets stuck out here on day one\"?", "options": ["To say the office is closed", "To make Lina feel less silly", "To ask Lina for the code", "To complain about the door"], "answer": 1, "evidence": "Don't worry, everyone gets stuck out here on day one."},
-      {"type": "vocab", "prompt": "What does \"silly\" mean in \"she started to feel a little silly\"?", "options": ["excited", "very angry", "very cold", "a bit stupid or embarrassed"], "answer": 3, "evidence": "she started to feel a little silly"}
+      {"type": "vocab", "prompt": "What does \"silly\" mean in \"she started to feel a little silly\"?", "options": ["excited about the new job", "angry with the other people", "ill because of the cold rain", "a bit stupid or embarrassed"], "answer": 3, "rev": 2, "evidence": "she started to feel a little silly"}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -227,7 +227,7 @@
         "answer": 3,
         "evidence": "He called his colleague Nadia, who knew the city well."
       },
-      {"type": "inference", "prompt": "What does the manager mean by \"When you check, they come back\"?", "options": ["Guests get lost and come back", "Guests forget their bags", "Guests return to a hotel that gives them the right help", "Guests come back to the desk to complain"], "answer": 2, "evidence": "When you check, they come back."},
+      {"type": "inference", "prompt": "What does the manager mean by \"When you check, they come back\"?", "options": ["Guests who get lost will walk back to the front desk", "Guests expect to receive a map when they arrive", "Guests return to a hotel that gives them the right help", "Guests come to the desk again to thank the manager"], "answer": 2, "rev": 2, "evidence": "When you check, they come back."},
       {"type": "vocab", "prompt": "What does \"proud\" mean in \"Jun felt proud\"?", "options": ["sorry that he had bothered his colleague", "worried about what the manager would say", "pleased about something he did well", "surprised that the guest came back"], "answer": 2, "rev": 2, "evidence": "Jun felt proud."}
     ],
     "dictation_index": 5,

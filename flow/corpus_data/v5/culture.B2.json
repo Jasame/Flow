@@ -296,8 +296,8 @@
         "answer": 0,
         "evidence": "The catch is that films give you scripted English."
       },
-      {"type": "inference", "prompt": "Why does Leila tell Hao \"Don't think of it that way\"?", "options": ["She disagrees with using subtitles at all", "She thinks he should give up English", "She wants him to watch more episodes", "She thinks his time was not wasted, because enjoying the show kept him going"], "answer": 3, "evidence": "You enjoyed the show, which is why you kept going"},
-      {"type": "vocab", "prompt": "What does \"mumble\" mean in \"Real people interrupt each other, mumble and change their minds\"?", "options": ["sing", "shout", "tell secrets", "speak quietly and unclearly"], "answer": 3, "evidence": "Real people interrupt each other, mumble and change their minds"}
+      {"type": "inference", "prompt": "Why does Leila tell Hao \"Don't think of it that way\"?", "options": ["She thinks textbooks are a waste of time, because people soon give them up", "She thinks he should be more careful, because two years is a long time to lose", "She thinks he is too hard on himself, because his English is already excellent", "She thinks his time was not wasted, because enjoying the show kept him going"], "answer": 3, "rev": 2, "evidence": "You enjoyed the show, which is why you kept going"},
+      {"type": "vocab", "prompt": "What does \"mumble\" mean in \"Real people interrupt each other, mumble and change their minds\"?", "options": ["use difficult words", "laugh at their own jokes", "wait before they answer", "speak quietly and unclearly"], "answer": 3, "rev": 2, "evidence": "Real people interrupt each other, mumble and change their minds"}
     ],
     "dictation_index": 6,
     "vocabulary": [

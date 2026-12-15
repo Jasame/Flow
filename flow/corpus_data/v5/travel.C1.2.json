@@ -161,15 +161,15 @@
         "prompt": "What happens once the phone signal disappears?",
         "options": [
           "Passengers start talking to people they would normally ignore",
-          "Several passengers ask to leave the boat early",
-          "The boat begins to travel faster",
-          "Passengers become more restless than before"
+          "Passengers walk round the boat to look for a better signal",
+          "Passengers start asking how long the next stop will be",
+          "Passengers begin to complain about the speed of the boat"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "Conversations start between people who would never otherwise have spoken"
       },
       {"type": "inference", "prompt": "What does the writer suggest with \"as if the river had been the destination all along\"?", "options": ["The boat never actually reached Tamsin", "The journey itself mattered more than arriving", "The passengers wanted to live on the river", "Tamsin is not worth visiting"], "answer": 1, "evidence": "as if the river had been the destination all along"},
-      {"type": "vocab", "prompt": "What does \"restlessly\" mean in \"paced the deck restlessly\"?", "options": ["calmly", "slowly and carefully", "unable to keep still because of impatience", "cheerfully"], "answer": 2, "evidence": "several travellers paced the deck restlessly"}
+      {"type": "vocab", "prompt": "What does \"restlessly\" mean in \"paced the deck restlessly\"?", "options": ["slowly, so as not to wake the others", "carefully, because the wooden floor was wet", "unable to keep still because of impatience", "cheerfully, while they sang old songs"], "answer": 2, "rev": 2, "evidence": "several travellers paced the deck restlessly"}
     ],
     "dictation_index": 10,
     "vocabulary": [

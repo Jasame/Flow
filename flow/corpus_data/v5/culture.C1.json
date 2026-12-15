@@ -169,8 +169,8 @@
         "answer": 3,
         "evidence": "When we got home, I rescued a chipped teapot from the recycling bag where it had been waiting for a week."
       },
-      {"type": "vocab", "prompt": "What does \"lopsided\" mean in \"plain and a little lopsided\"?", "options": ["brightly painted", "uneven, with one side higher than the other", "very heavy", "cracked in many places"], "answer": 1, "evidence": "It was plain and a little lopsided"},
-      {"type": "detail", "prompt": "How had the bowl been repaired?", "options": ["With a new base", "With a row of tiny metal staples", "With glue and gold paint", "With a piece of string"], "answer": 1, "evidence": "someone had joined the halves with a row of tiny metal staples"}
+      {"type": "vocab", "prompt": "What does \"lopsided\" mean in \"plain and a little lopsided\"?", "options": ["dark, with a pattern of small flowers", "uneven, with one side higher than the other", "heavy, so that two hands were needed", "dirty, as if it had been left in the rain"], "answer": 1, "rev": 2, "evidence": "It was plain and a little lopsided"},
+      {"type": "detail", "prompt": "How had the bowl been repaired?", "options": ["With a piece of a chipped teapot", "With a row of tiny metal staples", "With a thin layer of strong glue", "With gold paint along the crack"], "answer": 1, "rev": 2, "evidence": "someone had joined the halves with a row of tiny metal staples"}
     ],
     "dictation_index": 9,
     "vocabulary": [

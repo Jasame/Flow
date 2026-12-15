@@ -35,7 +35,7 @@
         "answer": 2,
         "evidence": "Most of the blue gets bounced away on the long trip."
       },
-      {"type": "inference", "prompt": "What does Mia's last question show about her?", "options": ["She is curious and keeps asking questions", "She wants to stop talking", "She does not believe her dad", "She is bored with science"], "answer": 0, "evidence": "Okay, why is grass green?"},
+      {"type": "inference", "prompt": "What does Mia's last question show about her?", "options": ["She is curious and keeps asking questions", "She wants to go outside after breakfast", "She has not understood her dad's answers", "She is bored with talking about the sky"], "answer": 0, "rev": 2, "evidence": "Okay, why is grass green?"},
       {"type": "vocab", "prompt": "What does \"bounce\" mean in \"They bounce blue light in every direction\"?", "options": ["make it darker", "send it back away from them", "take it in and keep it", "turn it into red light"], "answer": 1, "evidence": "They bounce blue light in every direction, much more than red."}
     ],
     "dictation_index": 2,
@@ -167,7 +167,7 @@
         "evidence": "Cold slows the gas down."
       },
       {"type": "inference", "prompt": "What does the writer mean by \"the onion isn't sad, and neither are you\"?", "options": ["You should not cut onions when you are sad", "Onions have feelings", "Crying makes cooking more fun", "The tears do not come from feelings"], "answer": 3, "evidence": "But don't worry: the onion isn't sad, and neither are you."},
-      {"type": "vocab", "prompt": "What does \"sting\" mean in \"they start to sting\"?", "options": ["get bigger", "hurt with a sharp feeling", "close", "feel cold"], "answer": 1, "evidence": "When it reaches your eyes, they start to sting."}
+      {"type": "vocab", "prompt": "What does \"sting\" mean in \"they start to sting\"?", "options": ["turn red round the edges", "hurt with a sharp feeling", "close for a few seconds", "feel cold and a little heavy"], "answer": 1, "rev": 2, "evidence": "When it reaches your eyes, they start to sting."}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -232,7 +232,7 @@
         "answer": 1,
         "evidence": "If you see a friend yawn, you often do the same."
       },
-      {"type": "inference", "prompt": "Why does the writer say \"Maybe you want to do it right now\"?", "options": ["Even reading about yawning can make you yawn", "It is late at night", "Yawning is good for you", "The text is boring"], "answer": 0, "evidence": "Maybe you want to do it right now, just from reading about it."},
+      {"type": "inference", "prompt": "Why does the writer say \"Maybe you want to do it right now\"?", "options": ["Even reading about yawning can make you yawn", "Readers are often tired at the end of the day", "Yawning helps readers to understand a text better", "People yawn when a text is long and difficult"], "answer": 0, "rev": 2, "evidence": "Maybe you want to do it right now, just from reading about it."},
       {"type": "detail", "prompt": "Which animals does the text say also yawn?", "options": ["Horses and cows", "No animals at all", "Birds and fish", "Dogs and cats"], "answer": 3, "evidence": "Everybody yawns, and so do many animals, like dogs and cats."}
     ],
     "dictation_index": 5,

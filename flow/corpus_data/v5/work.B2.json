@@ -35,8 +35,8 @@
         "answer": 0,
         "evidence": "since it gets something real into customers' hands early without putting quality at risk"
       },
-      {"type": "inference", "prompt": "Why does Kwame offer three options instead of simply saying no?", "options": ["Because he cannot make up his mind", "To show he wants to help and to make the decision easier", "To delay the project", "Because Helen asked for three"], "answer": 1, "evidence": "I'd genuinely like to make that happen"},
-      {"type": "vocab", "prompt": "What does \"cutting corners\" mean in \"without cutting corners\"?", "options": ["taking a shorter route", "doing something badly to save time", "saving money on rent", "working late"], "answer": 1, "evidence": "without cutting corners"}
+      {"type": "inference", "prompt": "Why does Kwame offer three options instead of simply saying no?", "options": ["To win time before he tells her the truth", "To show he wants to help and to make the decision easier", "To let the sales team take the blame for any delay", "To show that her new date was a mistake from the start"], "answer": 1, "rev": 2, "evidence": "I'd genuinely like to make that happen"},
+      {"type": "vocab", "prompt": "What does \"cutting corners\" mean in \"without cutting corners\"?", "options": ["taking people away from other projects", "doing something badly to save time", "asking customers to pay more than before", "working late on most nights of the week"], "answer": 1, "rev": 2, "evidence": "without cutting corners"}
     ],
     "dictation_index": 3,
     "vocabulary": [

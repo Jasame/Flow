@@ -15,12 +15,12 @@
         "type": "main",
         "prompt": "According to the article, what turned out to be the group's biggest problem?",
         "options": [
-          "Learning the dance steps in time",
+          "Learning the difficult dance steps in time for the performance",
           "Getting through the official paperwork and permission process",
-          "Making the dragon out of cloth",
-          "Persuading local children to join in"
+          "Finding enough money to pay for the cloth and the drums",
+          "Persuading the people at the market to come and watch"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "The real challenge was the bureaucracy."
       },
       {
@@ -35,8 +35,8 @@
         "answer": 2,
         "evidence": "since the drums were borrowed from a school and several dancers had learned the steps from videos"
       },
-      {"type": "inference", "prompt": "Why did the council probably agree so quickly?", "options": ["Wei threatened to complain to a newspaper", "The council had always loved dragon dances", "Wei offered a sensible compromise that solved the clash with the market", "The farmers' market had been cancelled"], "answer": 2, "evidence": "the group would cut the drumming short and finish before the market got busy"},
-      {"type": "vocab", "prompt": "What does \"concession\" mean in \"offered a concession\"?", "options": ["a free ticket", "a complaint", "something you give up to reach an agreement", "a type of permit"], "answer": 2, "evidence": "offered a concession"}
+      {"type": "inference", "prompt": "Why did the council probably agree so quickly?", "options": ["Wei explained that his grandfather had led the dragon for many years", "The students promised to pay the shops for the business they lost", "Wei offered a sensible compromise that solved the clash with the market", "The council had already decided to move the market to another square"], "answer": 2, "rev": 2, "evidence": "the group would cut the drumming short and finish before the market got busy"},
+      {"type": "vocab", "prompt": "What does \"concession\" mean in \"offered a concession\"?", "options": ["a place where the group could practise", "a complaint about the way he was treated", "something you give up to reach an agreement", "an explanation of how the dance would look on the day"], "answer": 2, "rev": 2, "evidence": "offered a concession"}
     ],
     "dictation_index": 8,
     "vocabulary": [

@@ -186,12 +186,12 @@
     "type": "inference",
     "prompt": "Why should you put your things in one place the night before?",
     "options": [
-     "Your room will look bigger",
+     "So your room looks tidy when you open the curtains",
      "So you do not waste time looking for them in the morning",
-     "Your family asked you to",
-     "So you can sleep later at the weekend"
+     "So you can choose better clothes for the next day",
+     "So you have time to check your phone before you sleep"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "so you don't have to look for them"
    },
    {

@@ -168,8 +168,8 @@
         "answer": 2,
         "evidence": "she found him apologetic about the brevity and entirely unrepentant about the point"
       },
-      {"type": "inference", "prompt": "Why does Aylin keep the unsent email in her drafts folder?", "options": ["So that she can show it to other students", "Because she still plans to send it", "As a reminder that her first reaction to criticism may be wrong", "Because she forgot to delete it"], "answer": 2, "evidence": "the first reading of criticism is rarely the most reliable one"},
-      {"type": "detail", "prompt": "What did Aylin notice when she reread her essay a week later?", "options": ["Several sources were missing", "The conclusion was far too long", "Every paragraph opened with someone else's name", "The essay had no quotations at all"], "answer": 2, "evidence": "Every paragraph opened with someone else's name."}
+      {"type": "inference", "prompt": "Why does Aylin keep the unsent email in her drafts folder?", "options": ["As an example of good writing that she can show to other students", "As a draft that she still plans to finish and send", "As a reminder that her first reaction to criticism may be wrong", "As proof that the lecturer had been unfair to her in his comment"], "answer": 2, "rev": 2, "evidence": "the first reading of criticism is rarely the most reliable one"},
+      {"type": "detail", "prompt": "What did Aylin notice when she reread her essay a week later?", "options": ["Several sources had the wrong date or page number", "The argument in the middle did not match the ending", "Every paragraph opened with someone else's name", "She had quoted every source in the final paragraph"], "answer": 2, "rev": 2, "evidence": "Every paragraph opened with someone else's name."}
     ],
     "dictation_index": 5,
     "vocabulary": [

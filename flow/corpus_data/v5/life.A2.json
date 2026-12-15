@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "No, but the flat is small, so it warms up fast."
       },
-      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["Sofia moving into her new flat", "Sofia looking round a flat she might rent", "A noisy bus stop", "Mr Patel selling his kitchen"], "answer": 1, "evidence": "Hi, you must be Sofia. Come in, mind the step."},
+      {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["Sofia moving her things into a new flat", "Sofia looking round a flat she might rent", "Sofia complaining to Mr Patel about noise", "Sofia asking Mr Patel to repair the heating"], "answer": 1, "rev": 2, "evidence": "Hi, you must be Sofia. Come in, mind the step."},
       {"type": "vocab", "prompt": "What does \"included\" mean in \"Is the heating included in the rent?\"", "options": ["part of the price", "broken", "very expensive", "turned on"], "answer": 0, "evidence": "Is the heating included in the rent?"}
     ],
     "dictation_index": 14,

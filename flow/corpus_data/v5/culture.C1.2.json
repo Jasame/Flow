@@ -303,8 +303,8 @@
         "answer": 2,
         "evidence": "She came, but slowly, with an expression I could not read."
       },
-      {"type": "inference", "prompt": "What does the word \"generously\" suggest about Yara's reaction?", "options": ["She expected to be thanked for her help", "She had not noticed the gesture at all", "She chose to assume good intentions instead of taking offence", "She found the gesture flattering"], "answer": 2, "evidence": "She had decided, generously, that I could not possibly have meant it."},
-      {"type": "vocab", "prompt": "What does \"grudge\" mean in \"a private joke rather than a quiet grudge\"?", "options": ["a lasting feeling of resentment", "a secret plan", "a polite greeting", "a small present"], "answer": 0, "evidence": "it becomes a private joke rather than a quiet grudge"}
+      {"type": "inference", "prompt": "What does the word \"generously\" suggest about Yara's reaction?", "options": ["She offered to teach the writer the gestures of her home town", "She pretended that she had not seen what the writer had done", "She chose to assume good intentions instead of taking offence", "She thought the soup was worth more than an apology"], "answer": 2, "rev": 2, "evidence": "She had decided, generously, that I could not possibly have meant it."},
+      {"type": "vocab", "prompt": "What does \"grudge\" mean in \"a private joke rather than a quiet grudge\"?", "options": ["a lasting feeling of resentment", "a secret plan to leave the flat soon", "a polite greeting between friends", "a habit that is difficult to explain"], "answer": 0, "rev": 2, "evidence": "it becomes a private joke rather than a quiet grudge"}
     ],
     "dictation_index": 10,
     "vocabulary": [

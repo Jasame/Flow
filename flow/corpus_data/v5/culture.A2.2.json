@@ -35,7 +35,7 @@
         "answer": 2,
         "evidence": "it is free. I didn't know that!"
       },
-      {"type": "main", "prompt": "What is the email mainly about?", "options": ["Jia's new job", "A chess competition", "Getting a first library card and finding out what the library offers", "How to cook from a cookbook"], "answer": 2, "evidence": "I have just got my first library card in this city!"},
+      {"type": "main", "prompt": "What is the email mainly about?", "options": ["Starting a new job at the front desk of a library in the city", "Joining a chess group at the library and making new friends there", "Getting a first library card and finding out what the library offers", "Getting lost on the way to a new library and asking for help"], "answer": 2, "rev": 2, "evidence": "I have just got my first library card in this city!"},
       {"type": "vocab", "prompt": "What does \"borrowed\" mean in \"I have already borrowed two cookbooks\"?", "options": ["taken for a short time, to give back later", "asked for, but not yet found on the shelves", "paid for at the front desk, to keep at home", "read from start to finish in the quiet room"], "answer": 0, "rev": 2, "evidence": "I have already borrowed two cookbooks and a film."}
     ],
     "dictation_index": 3,
@@ -229,7 +229,7 @@
         "answer": 2,
         "evidence": "I use cheap paper, because I make a lot of mistakes."
       },
-      {"type": "main", "prompt": "What is the article mainly about?", "options": ["A calligraphy competition", "The writer's weekly hour of calligraphy practice", "How to buy a good brush", "The writer's uncle"], "answer": 1, "evidence": "Every Sunday morning, I sit at the kitchen table and practise calligraphy for one hour."},
+      {"type": "main", "prompt": "What is the article mainly about?", "options": ["The writer's plan to open a calligraphy class for children", "The writer's weekly hour of calligraphy practice", "The best brushes and paper for new students", "The uncle who taught the writer to draw"], "answer": 1, "rev": 2, "evidence": "Every Sunday morning, I sit at the kitchen table and practise calligraphy for one hour."},
       {"type": "vocab", "prompt": "What does \"messy\" mean in \"my characters look messy\"?", "options": ["very small", "untidy, not neat", "very beautiful", "bright and colourful"], "answer": 1, "evidence": "Some weeks my characters look messy."}
     ],
     "dictation_index": 4,

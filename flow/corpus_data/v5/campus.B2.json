@@ -301,8 +301,8 @@
         "answer": 3,
         "evidence": "He drew the coastline on the whiteboard, used his hands to show how waves drag sand away"
       },
-      {"type": "inference", "prompt": "Why was Tariq \"pleased but slightly annoyed\"?", "options": ["His tutor criticised his joke", "The projector was repaired too late", "He realised he had wasted time on slides he did not need", "A classmate took the credit for his talk"], "answer": 2, "evidence": "he would have spent the night before sleeping instead of polishing animations"},
-      {"type": "vocab", "prompt": "What does \"dissolve\" mean in \"his carefully memorised script start to dissolve\"?", "options": ["become clearer", "grow longer", "be printed out", "fade away and disappear"], "answer": 3, "evidence": "his carefully memorised script start to dissolve"}
+      {"type": "inference", "prompt": "Why was Tariq \"pleased but slightly annoyed\"?", "options": ["His tutor said the talk would be better with more slides", "The projector began to work again just after he finished", "He realised he had wasted time on slides he did not need", "His classmates did not laugh at the joke about sandcastles"], "answer": 2, "rev": 2, "evidence": "he would have spent the night before sleeping instead of polishing animations"},
+      {"type": "vocab", "prompt": "What does \"dissolve\" mean in \"his carefully memorised script start to dissolve\"?", "options": ["sound better and clearer", "grow longer and longer", "come back to his mind", "fade away and disappear"], "answer": 3, "rev": 2, "evidence": "his carefully memorised script start to dissolve"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -434,8 +434,8 @@
         "answer": 1,
         "evidence": "a mark is less like feedback and more like a verdict"
       },
-      {"type": "inference", "prompt": "Why does the writer say that looking at the grade first \"is not laziness\"?", "options": ["Grades matter more than comments", "A grade is quick and easy to understand, while comments take effort", "Teachers hide their comments", "Students do not care about comments"], "answer": 1, "evidence": "A grade is instant, unambiguous and easy to compare with a friend's"},
-      {"type": "detail", "prompt": "What do some teachers now do?", "options": ["Give no grades at all", "Return essays with comments first and release the grade a few days later", "Give only spoken feedback", "Let students mark each other's work"], "answer": 1, "evidence": "Some teachers now return essays with comments only and release the grade a few days later"}
+      {"type": "inference", "prompt": "Why does the writer say that looking at the grade first \"is not laziness\"?", "options": ["A grade is more useful than comments when students look for a job", "A grade is quick and easy to understand, while comments take effort", "Comments are often so unkind that students are afraid to read them at first", "A grade shows how hard a student has worked, while comments do not"], "answer": 1, "rev": 2, "evidence": "A grade is instant, unambiguous and easy to compare with a friend's"},
+      {"type": "detail", "prompt": "What do some teachers now do?", "options": ["Give a high grade to students who have responded to the last comments", "Return essays with comments first and release the grade a few days later", "Release the grade first and return the comments a few days later", "Ask students to read each other's essays before they give them a grade"], "answer": 1, "rev": 2, "evidence": "Some teachers now return essays with comments only and release the grade a few days later"}
     ],
     "dictation_index": 7,
     "vocabulary": [

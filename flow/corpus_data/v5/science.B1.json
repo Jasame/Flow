@@ -35,8 +35,8 @@
         "answer": 0,
         "evidence": "you need the sun behind you and rain in front of you"
       },
-      {"type": "main", "prompt": "What does the text mainly explain?", "options": ["How a rainbow forms and why it depends on where you stand", "Why rain falls from clouds", "How to photograph a rainbow", "Why the sky is blue"], "answer": 0, "evidence": "It is a meeting point between the sun, the rain and your own eyes."},
-      {"type": "vocab", "prompt": "What does \"arc\" mean in \"build the whole arc\"?", "options": ["a straight line", "a curved shape like part of a circle", "a colour", "a cloud"], "answer": 1, "evidence": "build the whole arc"}
+      {"type": "main", "prompt": "What does the text mainly explain?", "options": ["How a rainbow forms and why it depends on where you stand", "How raindrops get their shape and why they fall at one speed", "How to find the place where a rainbow touches the ground", "Why some rainbows have more colours than others"], "answer": 0, "rev": 2, "evidence": "It is a meeting point between the sun, the rain and your own eyes."},
+      {"type": "vocab", "prompt": "What does \"arc\" mean in \"build the whole arc\"?", "options": ["a straight line from the sky to the ground", "a curved shape like part of a circle", "a thin wall made of small drops of water", "a group of clouds that are full of rain"], "answer": 1, "rev": 2, "evidence": "build the whole arc"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -159,15 +159,15 @@
         "type": "inference",
         "prompt": "Why does the writer mention swimming?",
         "options": [
-          "To show that cold water is good for your health",
-          "To explain why fridges are filled with water",
+          "To show that people feel cold because water is colder than the air",
+          "To explain why the liquid in the pipes must not touch your skin",
           "To give an everyday example of a liquid drying and taking heat away",
-          "To compare the pipes in a fridge to a swimming pool"
+          "To compare the pipes in a fridge with the water pipes in a large pool"
         ],
-        "answer": 2,
+        "answer": 2, "rev": 2,
         "evidence": "as the water dries on your skin, it carries heat away"
       },
-      {"type": "vocab", "prompt": "What does \"squeezes\" mean in \"squeezes the gas hard\"?", "options": ["presses tightly", "lets out", "mixes", "cools"], "answer": 0, "evidence": "squeezes the gas hard"},
+      {"type": "vocab", "prompt": "What does \"squeezes\" mean in \"squeezes the gas hard\"?", "options": ["presses tightly", "heats quickly", "stirs slowly", "breaks apart"], "answer": 0, "rev": 2, "evidence": "squeezes the gas hard"},
       {"type": "detail", "prompt": "Why does the back of a fridge often feel warm?", "options": ["The motor is broken", "The light is at the back", "Hot gas gives its heat to the room there", "Most food is stored at the back"], "answer": 2, "evidence": "where it gives its heat to the room"}
     ],
     "dictation_index": 2,
@@ -225,16 +225,16 @@
         "type": "detail",
         "prompt": "Why do the satellites need extremely accurate clocks?",
         "options": [
-          "Because the signals travel very slowly",
-          "Because phones cannot keep their own time",
-          "Because the satellites move very fast",
+          "Because the signal takes a tiny moment to reach each satellite",
+          "Because phones lose the time when they move away from a signal",
+          "Because the satellites would hit each other if they moved without them",
           "Because a small timing error would show the wrong position"
         ],
-        "answer": 3,
+        "answer": 3, "rev": 2,
         "evidence": "if those clocks were even slightly wrong, your map would put you in the middle of the lake"
       },
       {"type": "inference", "prompt": "What does Nina's last line suggest?", "options": ["She prefers paper maps", "She wants Sam to drive", "She depends on her phone to find her way", "She builds satellites for a living"], "answer": 2, "evidence": "I have no idea how to read a paper map"},
-      {"type": "vocab", "prompt": "What does \"circling\" mean in \"Dozens of them are circling the Earth\"?", "options": ["taking photos of", "leaving", "moving round and round", "falling towards"], "answer": 2, "evidence": "Dozens of them are circling the Earth"}
+      {"type": "vocab", "prompt": "What does \"circling\" mean in \"Dozens of them are circling the Earth\"?", "options": ["taking photographs of", "sending messages away from", "moving round and round", "falling slowly towards"], "answer": 2, "rev": 2, "evidence": "Dozens of them are circling the Earth"}
     ],
     "dictation_index": 8,
     "vocabulary": [

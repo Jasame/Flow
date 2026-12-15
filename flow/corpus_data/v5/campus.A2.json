@@ -412,7 +412,7 @@
         "evidence": "They want people who come back every week."
       },
       {"type": "inference", "prompt": "Why does the writer say two clubs are enough to start with?", "options": ["Too many clubs can leave you with no free time", "Most clubs meet on the same day", "The university only allows two clubs", "Clubs cost a lot of money"], "answer": 0, "evidence": "Some new students sign up for six or seven, and then they have no free time."},
-      {"type": "vocab", "prompt": "What does \"sign up for\" mean in \"sign up for six or seven\"?", "options": ["leave", "watch", "put your name down to join", "make posters for"], "answer": 2, "evidence": "sign up for six or seven"}
+      {"type": "vocab", "prompt": "What does \"sign up for\" mean in \"sign up for six or seven\"?", "options": ["leave after a short visit to", "ask a question about", "put your name down to join", "make posters or cards for"], "answer": 2, "rev": 2, "evidence": "sign up for six or seven"}
     ],
     "dictation_index": 5,
     "vocabulary": [
