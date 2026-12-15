@@ -83,7 +83,12 @@ class UndoTests(unittest.TestCase):
             self.assertTrue(vs.rate(c, self.uid, b)[0]['replayed'])
             self.assertEqual(self.card(c, cid), once)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM next_reviews WHERE card=?', (cid,)).fetchone()[0], 1)
-            self.assertEqual(vs.undo(c, self.uid, b)[1], 409)
+            # the same undo sent again (a lost reply) is done, not refused; it writes nothing (2026-12-15, Q1)
+            once = self.card(c, cid)
+            self.assertEqual(vs.undo(c, self.uid, b)[1], 200)
+            self.assertEqual(self.card(c, cid), once)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM next_reviews WHERE card=?', (cid,)).fetchone()[0], 1)
+            self.assertEqual(vs.undo(c, self.uid, dict(b, rating='good'))[1], 409)  # not the answer this number was given
 
     def test_two_flushes_commit_once_and_a_failed_receipt_rolls_back_the_rating(self):
         cid = self.cards[0]

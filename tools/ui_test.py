@@ -7283,11 +7283,12 @@ def review_side_run(pw):
             pg.click('#lkOut .sy-opt >> nth=0'); pg.wait_for_selector('#syKeepB', timeout=6000)
             line = pg.inner_text('#view')
             pg.click('#syKeepB'); pg.wait_for_selector('.sy-kept', timeout=6000)
+            told = pg.inner_text('.sy-kept')  # a line, not the learner, has one question a day: two lines, two questions
             check(dev, '怎么说: the line with its tone and what may follow, then 存下来练',
                   "I didn't catch that." in line and '日常、工作都可以' in line and 'Could you say it again?' in line, line[:300])
             go(pg, '#/phrases'); pg.wait_for_selector('.sy-row', timeout=6000)
             first = [pg.inner_text('.sy-row'), bool(pg.query_selector('.sy-go'))]
-            check(dev, '怎么说: kept today, asked from tomorrow', "I didn't catch that." in first[0] and not first[1], first)
+            check(dev, '怎么说: kept today, asked from tomorrow', "I didn't catch that." in first[0] and not first[1] and '这句每天最多问一题' in told, [first, told])
             db = __import__('sqlite3').connect(Path(CFG['outbox']).parent / 'flow.sqlite3', timeout=20)  # a day later
             db.execute("UPDATE next_cards SET created=created-86400, due=due-86400 WHERE user_id=? AND kind='unit'", (CFG['learners']['screen']['id'],))
             db.commit(); db.close()
