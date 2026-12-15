@@ -96,7 +96,13 @@
     //   on) the page does not go after a growing answer; it looks again once that is over. An iPad moves the page first
     //   and tells of the scroll a frame or two later, or not before the finger has lifted: the page going to the end in
     //   between stopped a light flick dead, and the learner was back at the end without having read anything (B8).
-    let tail = null, due = 0, atEnd = true, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0;
+    // - Any scrolling back is the learner reading back, hand seen or not: a tap on an iPad's status bar (to the start, no
+    //   touch on the page), a key with the cursor in the box, a scrollbar held a while first (A1). The two that are not
+    //   theirs are known: the page's own step back to the first words of a long line (own), and the browser moving the
+    //   page as the screen turns or a keyboard goes (jump; when the scroll came first, sized puts it right).
+    // - A finger drawn slowly moves the page a pixel or less at a time: the steps are added up, not each one looked at
+    //   by itself and found too small.
+    let tail = null, due = 0, atEnd = true, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0;
     const HAND = ['touchmove', 'wheel', 'keydown', 'mousedown'];
     const vv = window.visualViewport;
     const where = () => {
@@ -123,19 +129,22 @@
       if (!fresh && wait > 0) { clearTimeout(later); later = setTimeout(soon, wait + 20); return; }
       if (!atEnd || w.under <= 1) return;  // reading back; or clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
+      if (by < 0) own = Date.now() + 700;
       if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED || Date.now() < jump ? 'auto' : 'smooth' });
     };
     function soon() { if (!due) due = requestAnimationFrame(clear); }
-    function sized() { jump = Date.now() + 1300; soon(); setTimeout(soon, 400); setTimeout(soon, 1000); }
+    function sized() { const now = Date.now(); if (now - left < 500) atEnd = true; left = 0; jump = now + 1300; soon(); setTimeout(soon, 400); setTimeout(soon, 1000); }
     // where the learner's own scrolling has left the page
     function scrolled() {
       const now = Date.now(), y = vv ? vv.pageTop : scrollY, back = y < lastY - 1;
-      lastY = y;
-      if (gone() || now > byHand) return;
-      byHand = now + 400; hold = Math.max(hold, now + 200);
+      if (back || y > lastY) lastY = y;
+      if (gone()) return;
+      const handed = now <= byHand;
+      if (handed) { byHand = now + 400; hold = Math.max(hold, now + 200); }
       const w = where();
       if (!w) return;
-      if (w.under <= 24 || w.over <= 24) atEnd = true; else if (back) atEnd = false;
+      if (w.under <= 24 || w.over <= 24) atEnd = true;
+      else if (back && atEnd && (handed || (now > jump && now > own))) { atEnd = false; left = handed ? 0 : now; }
     }
     function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
