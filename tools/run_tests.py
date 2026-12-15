@@ -54,17 +54,18 @@ DEFAULT_SECONDS = 30
 # ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
     # On the MSI, #840 took 590s here vs 1077s in share 6. Move the two short independent groups.
-    ['about', 'review-side', 'trial-survey', 'swipe', 'app-audio'],
+    # 2026-12-15: a11y (~160 s) here from share 6, the slowest share's UI step; this one finished 3 min before the rest.
+    ['about', 'review-side', 'trial-survey', 'swipe', 'app-audio', 'a11y'],
     ['layout', 'sprint', 'platforms', 'class', 'devices', 'recite'],                # ~570 s + devices (B8, ~70 s) + recite (背稿, ~40 s)
     ['home-app', 'phone-land', 'progress', 'backlog', 'tour', 'privacy'],           # ~575 s
     ['english', 'tablet', 'ux', 'ios-audio', 'wait', 'updates'],                    # ~580 s
     ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s
-    ['phone', 'listen-speak', 'a11y'],
+    ['phone', 'listen-speak'],
 ]
 # Six shares since 2026-12-01 (the user's OK; tests.yml's ui-share matrix and ci_runner.UI_SHARES follow). The times are
 # estimates on the MSI from main run 46609279738 (five shares: 609, 821, 787, 628, 590 s), each group's share of its total
 # taken from the times above scaled by 1.3 (english ~217 s, one-screen ~195 s). On GitHub's machines a share takes about
-# 1.4 times as long: about 10 minutes, under the job's 20. #576's own run on GitHub's machines (before devices): 539, 313,
+# 1.4 times as long: about 10 minutes, under the job's limit. #576's own run on GitHub's machines (before devices): 539, 313,
 # 639, 695, 403, 521 s; devices went into the lightest, share 2.
 
 

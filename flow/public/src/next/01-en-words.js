@@ -238,7 +238,7 @@
     '释义核对中': 'Meaning being checked',
     '这个词的 AI 解释有人报错，正在复核，先不显示。': 'Someone reported the AI explanation of this word as wrong. It is hidden while we check it.',
     '正在请 AI 解释…': 'Asking AI to explain…', '是不是拼错了？你要找的可能是：': 'A typo? You may have meant:',
-    '今天的 AI 解释次数用完了，明天可以再点这里。': "Today's AI explanations are used up. Tap here again tomorrow.",
+    '今天的 AI 解释次数用完了，北京时间 00:00 以后可以再点这里。': "Today's AI explanations are used up. Tap here again after midnight Beijing time.",
     '让 AI 解释': 'Ask AI to explain', '都不是，让 AI 解释': 'None of these: ask AI', '只把这个词发给 AI；解释给所有人共用。': 'Only this word is sent to AI; the explanation is shared with everyone.',
     '登录后可以让 AI 解释词典里没有的词。': 'Sign in to have AI explain words the dictionary lacks.', '登录后可以标出不对的图和搭配。': 'Sign in to mark a wrong picture or collocation.', 'AI 正在解释…': 'AI is explaining…',
     'AI 认为这可能不是英语里常用的词或词组。': 'AI thinks this may not be a word or phrase used in English.', 'AI 解释': 'AI explanation',
@@ -321,4 +321,6 @@
     '先测词汇量（约 {n} 分钟）›': 'Take the vocab test first (about {1} min) ›', '开始复习 ›': 'Start review ›', '‹ 练习': '‹ Practice',
     '共 {n} 道 · 做错的题都在这里': '{1} total · every question you got wrong', '到期了会在「错题和句型复习」里再考你': 'They come back in “Review mistakes and patterns” when due',
     '到期要复习的': 'Due for review',
+    '跳过 {n} 个常用词': '{1} common {1|word|words} skipped',
+    '搜单词、意思（按 / 跳到这里）': 'Search words or meanings (press / to jump here)',
   });

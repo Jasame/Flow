@@ -99,6 +99,7 @@ flow/corpus_data/pilot/pilot-001-audio.json
 flow/corpus_data/pron-scorer.json
 flow/corpus_data/pron-vocab.json
 flow/corpus_data/revised-packs.json
+flow/corpus_data/say_samples.json
 flow/corpus_data/shadow-eval.json
 flow/corpus_data/tem4.json
 flow/corpus_data/updates.json
@@ -362,6 +363,7 @@ flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
 flow/tests/test_access_check.py
 flow/tests/test_account_data.py
+flow/tests/test_account_ids.py
 flow/tests/test_account_switch.py
 flow/tests/test_account_tables.py
 flow/tests/test_adaptive.py
@@ -387,6 +389,7 @@ flow/tests/test_backup_age.py
 flow/tests/test_backup_beta.py
 flow/tests/test_beta_invites.py
 flow/tests/test_beta_tools.py
+flow/tests/test_builtin_paragraphs.py
 flow/tests/test_card_again.py
 flow/tests/test_channels.py
 flow/tests/test_chat.py
@@ -429,6 +432,7 @@ flow/tests/test_identity_privacy.py
 flow/tests/test_ielts_bank.py
 flow/tests/test_ielts_speaking.py
 flow/tests/test_ielts_writing.py
+flow/tests/test_import_files.py
 flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py
 flow/tests/test_lab_job_ids.py
@@ -439,6 +443,7 @@ flow/tests/test_learning.py
 flow/tests/test_learning_loop.py
 flow/tests/test_learning_more.py
 flow/tests/test_learning_system.py
+flow/tests/test_listen_evidence.py
 flow/tests/test_listen_first.py
 flow/tests/test_listen_mix.py
 flow/tests/test_listen_texts.py
@@ -475,9 +480,11 @@ flow/tests/test_release_signing.py
 flow/tests/test_reliability.py
 flow/tests/test_relisten.py
 flow/tests/test_relisten_retry.py
+flow/tests/test_replay_compat.py
 flow/tests/test_request_size.py
 flow/tests/test_review_summary.py
 flow/tests/test_rewrite_minimal.py
+flow/tests/test_say_samples.py
 flow/tests/test_search_route.py
 flow/tests/test_shadow_eval.py
 flow/tests/test_slim.py

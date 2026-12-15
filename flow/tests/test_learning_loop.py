@@ -33,7 +33,7 @@ class LoopTests(unittest.TestCase):
         qs = sorted(right)
         def answer(q, day, ok=True):
             with patch('time.time', return_value=T + day * DAY + 3600):
-                return nx.node_answer(self.c, 1, {'question': q, 'choice': right[q] if ok else (right[q] + 1) % 4})[0]
+                return nx.node_answer(self.c, 1, {'question': q, 'choice': right[q] if ok else (right[q] + 1) % 4, 'assisted': False})[0]
         r = answer(qs[0], 0)
         self.assertEqual((r['status'], r['label'], r['proof']), ('tried', '做对过', {'right': 1, 'need': 2, 'later_day': False}))
         self.assertEqual(answer(qs[0], 1)['status'], 'tried')  # the same question again a day later: still one question
@@ -44,7 +44,7 @@ class LoopTests(unittest.TestCase):
         right = self.answers('tense-past'); qs = sorted(right)
         for q in qs[:4]:
             with patch('time.time', return_value=T + 3600):
-                r = nx.node_answer(self.c, 1, {'question': q, 'choice': right[q]})[0]
+                r = nx.node_answer(self.c, 1, {'question': q, 'choice': right[q], 'assisted': False})[0]
         self.assertEqual((r['status'], r['proof']), ('tried', {'right': 4, 'need': 2, 'later_day': False}))
         with patch('time.time', return_value=T + 3600):
             g = nx.graph(self.c, 1)
@@ -279,11 +279,11 @@ class LoopHttpTests(unittest.TestCase):
         csrf = json.loads(self.call('/api/session')[1])['user']['csrf']
         with app.db() as c:
             q = c.execute("SELECT id, answer FROM questions WHERE node='tense-past' LIMIT 1").fetchone()
-        s, body, _ = self.call('/api/next/node/answer', {'question': q['id'], 'choice': q['answer']})
+        s, body, _ = self.call('/api/next/node/answer', {'question': q['id'], 'choice': q['answer'], 'assisted': False})
         self.assertEqual(s, 200); self.assertNotIn('status', json.loads(body))  # no token: answered as a guest
         with app.db() as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM learning_events').fetchone()[0], 0)
-        s, body, _ = self.call('/api/next/node/answer', {'question': q['id'], 'choice': q['answer']}, csrf)
+        s, body, _ = self.call('/api/next/node/answer', {'question': q['id'], 'choice': q['answer'], 'assisted': False}, csrf)
         self.assertEqual(json.loads(body)['status'], 'tried')  # one answer right: 做对过 (已验证 needs two questions and a later day)
         # The pages and routes of this release answer.
         self.assertEqual(len(json.loads(self.call('/api/next/placement')[1])['items']), 16)

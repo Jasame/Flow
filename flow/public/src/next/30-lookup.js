@@ -21,6 +21,7 @@
 
   // opts.own: the sentence is the learner's own (a correction, what they said): 查词 1.1's 「在这句里」 keeps nothing of it
   async function lookupSheet(word, sentence, pack, mine, opts) {
+    HELP.use('lookup', pack);  // help for that text's 理解 questions (20-study.js)
     if (mine && S.user) api('/api/next/vocab/met', { word }).then(r => { if (r.card && r.card.moved) toast('这个词在你的复习里，查了说明还不熟，已提前安排复习'); }).catch(() => {});
     openSheet(`<p class="loading"><span class="spin"></span></p>`, null, SIDE_OPTS);
     let e = null;
@@ -114,6 +115,7 @@
   }
   async function explainSheet(sentence, pack) {
     if (!S.user) { needLogin('登录后，AI 会结合知识图谱讲解这句话的结构、语气和可模仿的句型。'); return; }
+    HELP.use('explain', pack);
     openSheet(`<div class="stack"><div class="kicker">AI 讲解</div><div class="text" id="sheetTitle">${esc(sentence)}</div><p class="loading"><span class="spin"></span> 正在分析这句话…</p></div>`, null, SIDE_OPTS);
     try {
       const r = await api('/api/next/explain', { pack, sentence, request_id: rid('nx') });

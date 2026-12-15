@@ -512,6 +512,20 @@ class OwnTests(RouteTests):
         self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=-1').fetchone()[0], sum(map(len, nx.sentences(body))))
         tts._daily_tick(app.db, inline=True); self.assertEqual(len(self.gw.seen), 3)  # done: not again
 
+    def test_the_days_hot_article_is_not_counted_for_the_learners_stop(self):
+        # 热点 voice is work no learner asked for: like the night prewarm it is in the costs as tts-prewarm, outside the ¥10 stop
+        import ai_routes
+        body = 'Cities are planting more trees. Shade cools the streets in summer. Residents say the parks feel calmer.'
+        self.c.execute('INSERT INTO lab_packs VALUES(?,?,?,?,?)', ('daily-2026-11-25', None, 'daily', json.dumps({'body': body}), time.time())); self.c.commit()
+        tts._DAILY.update(done=None, busy=False)
+        tts._daily_tick(app.db, inline=True)
+        self.assertEqual(len(self.gw.seen), 3)
+        log = ai_routes._db()
+        self.assertIsNotNone(log)
+        kinds = [r[0] for r in log.execute("SELECT kind FROM ai_calls WHERE service='tts'")]
+        self.assertEqual(kinds, ['tts-prewarm'] * 3)
+        self.assertEqual(ai_routes.spent_since(log, 0), 0)
+
 class AtOnceTests(TtsCase):
     """Many sentences asked for at the same moment, each request on its own thread and connection as on the site
     (2026-11-27: the caps were checked before the gateway call and counted only after it, so all of them passed)."""

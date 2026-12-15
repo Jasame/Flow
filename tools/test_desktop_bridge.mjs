@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const script = readFileSync(new URL('../src-tauri/src/bridge.js', import.meta.url),'utf8')
+const script = readFileSync(new URL('../desktop/src-tauri/src/bridge.js', import.meta.url),'utf8')
   .replace('__FLOW_ORIGIN__','"site"').replace(/__FLOW_\w+__/g,'false');
 
 function bridge(due, vocab, accepted = true, onWrite = () => {}) {

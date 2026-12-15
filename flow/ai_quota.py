@@ -18,11 +18,11 @@ DAILY_MAX, FACTOR_MIN, FACTOR_MAX, REASON_MAX, UNTIL_MAX_DAYS = 1000, 0.1, 10.0,
 JOB_KEEP_DAYS = 180  # each AI result (lab_jobs: a marking, a recording's transcript): the owner 2026-11-27, via D2
 KEEP_DAYS, TOTAL = 90, -1  # TOTAL: the no-account row of a day once its people are folded in (0 is the site's own, daily_service)
 PAUSED = '你的 AI 功能暂停中；学材料、背单词和做题照常可以用。有疑问请在「我的 → 帮助 → 问题反馈」里说。'  # D2: a way to reach someone
-SITE_FULL = '本站今日 AI 调用额度已用完，请明天再来。'
+SITE_FULL = '本站今日 AI 调用额度已用完，北京时间早上 8 点重置。'
 RESET_TEXT = '北京时间早上 8 点'
 # English for an English page (全英文界面: ui_lang). The Chinese above stay the constants the gates compare with.
 PAUSED_EN = 'Your AI features are paused. Texts, words and practice work as usual. Questions? Me → Help → Feedback.'
-SITE_FULL_EN = "Today's AI use for the whole site is used up. Please come back tomorrow."
+SITE_FULL_EN = "Today's AI use for the whole site is used up. It starts again at 8:00 Beijing time."
 DAY_FULL_EN = "Today's AI use is full. It starts again at 8:00 Beijing time."
 RESET_TEXT_EN = '8:00 Beijing time'
 # What a learner calls each task in 「我的 → 设置 → AI 用量」 (各项功能各几次), Chinese and English (the English as
