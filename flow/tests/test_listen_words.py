@@ -239,6 +239,29 @@ class QuickRecallTests(Fixture):
         self.heard_row(self.deck(1)[0], 4)  # four days ago: not asked
         self.assertEqual(lw.eligible(self.c, 1, NOW), [])
 
+    def test_a_busy_database_costs_the_questions_nothing(self):
+        """A GET that notes the questions as given must not wait out the 15 s of the app's connections when another writer
+        holds the database: the questions go out, the note is left out, and the wait is put back."""
+        import time as _t
+        cards = self.deck(8)
+        for x in cards[:5]: self.heard_row(x, 1)
+        other = app.db()
+        self.addCleanup(other.close)
+        self.c.execute('PRAGMA busy_timeout=15000')
+        other.execute('BEGIN IMMEDIATE')  # a real write lock, held by another connection
+        with self.lesson(*cards), patch.object(nx, 'phase1', lambda: True):
+            t0 = _t.monotonic()
+            got, code = lw.recall(self.c, 1, NOW)
+            took = _t.monotonic() - t0
+        other.rollback()
+        self.assertEqual((code, len(got['items'])), (200, 4))
+        self.assertLess(took, 3)
+        self.assertEqual(self.c.execute('PRAGMA busy_timeout').fetchone()[0], 15000)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM item_exposures').fetchone()[0], 0)
+        with self.lesson(*cards), patch.object(nx, 'phase1', lambda: True):  # the lock gone: noted as before
+            self.assertEqual(len(lw.recall(self.c, 1, NOW)[0]['items']), 4)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM item_exposures WHERE event='issued'").fetchone()[0], 4)
+
     def test_yesterdays_words_and_one_not_heard_are_asked_once(self):
         cards = self.deck(8)
         for x in cards[:5]: self.heard_row(x, 1)

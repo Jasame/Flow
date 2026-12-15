@@ -11,7 +11,7 @@
 Every number comes from the learner's own records. Where there is too little to say anything (a few questions only),
 it says how many there were instead of a percentage.
 """
-import datetime, json, os, re, secrets, time, uuid
+import datetime, json, os, re, secrets, sqlite3, time, uuid
 from collections import Counter
 
 import next_service as nx
@@ -34,6 +34,9 @@ MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 
 def schema(c):
     c.execute('CREATE TABLE IF NOT EXISTS next_goal_weeks(user_id INTEGER NOT NULL REFERENCES users(id), monday TEXT NOT NULL, '
               'goal INTEGER NOT NULL, PRIMARY KEY(user_id, monday))')
+    # the finished weeks that reached their goal, by their Monday (weeks_reached): nothing of what was studied
+    c.execute('CREATE TABLE IF NOT EXISTS next_weeks_reached(user_id INTEGER NOT NULL REFERENCES users(id), monday TEXT NOT NULL, '
+              'PRIMARY KEY(user_id, monday))')
     cols = {r[1] for r in c.execute('PRAGMA table_info(next_weekly)')}  # skills_service: the Sunday mail's last day
     for name, decl in (('off', 'INTEGER NOT NULL DEFAULT 0'), ('token', 'TEXT'), ('mailed', 'TEXT')):
         if name not in cols:
@@ -141,9 +144,55 @@ def goal_changed(c, uid, old, new, now=None):
 
 
 def weeks_reached(c, uid, goal, days, monday):
-    """Weeks (Monday to Sunday) that reached the weekly goal, this one included once it does. Only counts up."""
+    """Weeks (Monday to Sunday) that reached the weekly goal, this one included once it does. Only counts up: some of
+    the records a day rests on go after 180 days or when the learner clears them (随身听, 背诵), so on the 内测版 a
+    finished week that reached it is kept by its Monday (next_weeks_reached; A0 and B6, 2026-12-15)."""
+    done = _reached(c, uid, goal, days, monday)
+    this = monday.isoformat() in done
+    done.discard(monday.isoformat())
+    if nx.phase1():
+        kept = {r[0] for r in c.execute('SELECT monday FROM next_weeks_reached WHERE user_id=?', (uid,))}
+        if done - kept:
+            _keep(c, uid, done - kept)
+        done |= {m for m in kept if m < monday.isoformat()}
+    return len(done) + this
+
+
+def _reached(c, uid, goal, days, monday):
+    """The Mondays (ISO) of the weeks up to this one that the days still on record show at their goal."""
     history, per = _history(c, uid), Counter(d - D(days=d.weekday()) for d in days)
-    return sum(1 for mon, n in per.items() if mon <= monday and n >= (goal if mon == monday else _goal_for(history, mon.isoformat(), goal)))
+    return {mon.isoformat() for mon, n in per.items() if mon <= monday and n >= (goal if mon == monday else _goal_for(history, mon.isoformat(), goal))}
+
+
+def _keep(c, uid, mondays):
+    """Saved at once when a page is only being read; inside a change, with it. A busy database costs the learner
+    nothing: the next look keeps them."""
+    reading = not c.in_transaction
+    try:
+        c.executemany('INSERT OR IGNORE INTO next_weeks_reached VALUES(?,?)', [(uid, m) for m in sorted(mondays)])
+        if reading:
+            c.commit()
+    except sqlite3.OperationalError:
+        if reading:
+            c.rollback()
+
+
+def keep_weeks(c, uid, now=None):
+    """Before records that make study days go (随身听 cleared or past 180 days, a 背诵稿 deleted): the finished weeks they
+    helped to reach are written down. The caller commits, the deletion with it."""
+    if not uid or not nx.phase1():
+        return
+    row = c.execute('SELECT weekly_goal FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    monday = _bounds(now or time.time())[1]
+    done = _reached(c, uid, (row and row[0]) or 4, study_days(c, uid), monday) - {monday.isoformat()}
+    c.executemany('INSERT OR IGNORE INTO next_weeks_reached VALUES(?,?)', [(uid, m) for m in sorted(done)])
+
+
+def keep_weeks_before(c, table, cutoff, now=None):
+    """keep_weeks for every learner whose rows of table are older than cutoff, before a daily clean-up takes them."""
+    if nx.phase1():
+        for (uid,) in c.execute(f'SELECT DISTINCT user_id FROM {table} WHERE created<?', (cutoff,)).fetchall():
+            keep_weeks(c, uid, now)
 
 
 # ---------- 这周的一次进步 (r29): written evidence and points that keep coming back ----------

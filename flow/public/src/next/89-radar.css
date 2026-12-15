@@ -44,6 +44,10 @@
 .rbar .up{color:var(--ok-ink);font-weight:700;font-size:var(--t-note)}
 .rbar .down{color:var(--red);font-weight:700;font-size:var(--t-note)}
 .spark{width:60px;height:20px;flex:none}
+/* 「和上次差不多」 beside the number (B8, 2026-12-15: at 280 wide it broke into three lines): always one line. Where the
+   row has no room for the bar, the number, these words and the little chart, the words and the chart go under the bar */
+.rbar>.tiny{white-space:nowrap}
+@media (max-width:339px){.rbar{flex-wrap:wrap;row-gap:2px}.rbar>.vbar{flex-basis:calc(100% - 44px)}}
 .spark polyline{fill:none;stroke:var(--green);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
 .goal-row{padding:6px 0}
 @media (prefers-reduced-motion:reduce){.rdr .cur{transition:none;transform:none;opacity:1}}

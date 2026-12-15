@@ -35,6 +35,8 @@
     '你说的话': 'What you said', '{n} 句 · 文字': '{1} {1|line|lines} · text', '文字': 'Text', '再练一次': 'Practise again',
     '练习记录保存 180 天；录音不保存。': 'Practice history is kept for 180 days. Recordings are not kept.',
     '练习记录保存 180 天；录音不保存。只有你自己看得到。': 'Practice history is kept for 180 days. Recordings are not kept. Only you can see it.',
+    '清空随身听记录': 'Clear your Listen on the go history', '清空随身听记录？': 'Clear your Listen on the go history?', '先不清空': 'Not now', '随身听记录已清空': 'Listen on the go history cleared',
+    '听过的记录、回想小测里每个词的对错和为你写的听力都会删掉，找不回来。只听了随身听的那些天不再算学过；过去已经达成的周不受影响。': 'What you have heard, your recall answers for each word and the listening texts written for you will be deleted for good. Days when you only listened no longer count as study days. Weeks that already reached your goal are not affected.',
     '删除这一次': 'Delete this one', '删除全部记录': 'Delete all history', '已收藏，会在单词里复习': 'Saved. It will come up in Words',
     '删除今天的这次记录？': "Delete today's record?", '删除{n}月{n}日的这次记录？': 'Delete the record of {1}/{2}?', '删除{n}年{n}月{n}日的这次记录？': 'Delete the record of {2}/{3}/{1}?',
     '删除全部练习记录？': 'Delete all practice history?',

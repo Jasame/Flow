@@ -21,9 +21,18 @@ DESK = {'width': 1280, 'height': 800}
 
 def today(pg):
     pg.evaluate("() => { const n = document.getElementById('mailNudge'); if (n) n.remove(); }")  # the test learner has no email
+    # the "last week" card (10-welcome-today.js #lastWeek) would push the reading list off the first screen: a learner
+    # in their first week has none, so the picture does not show it either
+    pg.evaluate("() => { const n = document.getElementById('lastWeek'); if (n) n.remove(); }")
 
 
 def listen(pg):
+    # 先盲听 hides the sentences until the first listen is done; the picture shows the text, as it is once 先看原文 is tapped
+    for sel in ('#bfTipSkip', '#bfSkip'):
+        if pg.query_selector(sel):
+            pg.click(sel)
+            pg.wait_for_timeout(900)
+            break
     # The local server has no narration files; on the site this material is read by four real voices, so its tip
     # does not carry the "no recording yet" line.
     # (the tip is empty when the AI voice reads it, 21-study-listen.js: then there is nothing to take out)

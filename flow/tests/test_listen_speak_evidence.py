@@ -39,6 +39,8 @@ class AttemptTests(Db):
                          ('u:listen:' + PID, 1, 0, 1, 0, 'choice', 'tap'))
         self.assertEqual((b['support'], b['first'], b['seen_answer'], b['family']), (2, 0, 1, a['family']))
         self.assertTrue(a['family'].startswith('rf:'), a['family'])  # the same question in 阅读 is then an old one
+        shown = [(r['item'], r['family'], r['surface']) for r in self.rows('item_exposures') if r['event'] == 'revealed']
+        self.assertEqual(shown, [(a['item'], a['family'], 'listen')])  # the reply shows the answer: once a day, as every item's
 
     def test_an_answer_already_given_away_counts_as_helped(self):
         self.answer(operation_id='lc-one-aaaaaaaa', support=0)
