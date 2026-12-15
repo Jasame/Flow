@@ -4046,7 +4046,7 @@ def speak_bar_check(browser):
                 x = pg.evaluate(READ)
                 check(dev, '口语情景: turned upright in the middle of a talk, the last answer is still above the bar', x['stuck'] and clear(x), x)
                 # reading back: an earlier line that grows (看中文 opened under it) does not pull the page down to the end
-                pg.evaluate("scrollTo(0, 0)"); pg.wait_for_timeout(200)
+                pg.mouse.move(300, 300); pg.mouse.wheel(0, -6000); pg.wait_for_timeout(300)  # by a wheel: only the learner's own scrolling is reading back
                 pg.evaluate("() => { const b = document.querySelector('#chat .msg .b'); b.textContent += ' ' + 'and a few more words here '.repeat(8); }"); pg.wait_for_timeout(400)
                 check(dev, '口语情景: reading back at the top, an earlier line that grows does not pull the page down', pg.evaluate('scrollY') == 0, pg.evaluate('scrollY'))
             if (w, typed) == (820, False):
@@ -4062,6 +4062,56 @@ def speak_bar_check(browser):
     ctx, pg, seen, errors = talk(1180, 820, False, motion='no-preference')
     check(dev, '口语情景 sideways 1180×820, scrolling smoothly: the 4th answer ends up above the bar', clear(seen[-1]) and not errors, (seen[-1], errors[:1]))
     ctx.close()
+    # The learner's own scrolling wins (B8 on an iPad, 2026-12-15, after the first fix): an answer written out sentence by
+    # sentence (口语提速), the learner scrolls back right after the page went to its first sentence; the sentences after
+    # it do not pull the page down again. Back at the end by hand, the page follows the rest of the answer. The answer
+    # here comes through the page's own stream reader, one event at a time with time between them (one whole body is
+    # where the first check missed this); the finger is a real touch gesture, the key a real key.
+    STREAM = """() => { const real = window.fetch; window.__sse = null;
+      window.fetch = function (u, o) {
+        if (String(u).indexOf('/api/next/dialog') < 0 || !o || !/event-stream/.test((o.headers || {}).Accept || '')) return real.apply(this, arguments);
+        const enc = new TextEncoder();
+        const body = new ReadableStream({ start(c) { window.__sse = { push: s => c.enqueue(enc.encode(s)), end: () => c.close(), asked: JSON.parse(o.body) }; } });
+        return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })); }; }"""
+    parts = [f'Sentence {i}: of course, and here is a little more for you to read while the rest of this answer is still on its way to the page.' for i in range(1, 5)]
+    ev = lambda n, d: f'event: {n}\ndata: {json.dumps(d)}\n\n'
+    def begin(pg):
+        n = pg.evaluate("document.querySelectorAll('#chat .msg.ai').length")
+        pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000)
+        pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]}))
+        pg.wait_for_function("n => document.querySelectorAll('#chat .msg.ai').length > n", arg=n, timeout=8000); pg.wait_for_timeout(150)  # the page's own scroll to the new line has begun
+    def finish(pg):
+        asked = pg.evaluate('window.__sse.asked')
+        pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('result', {'result': {'heard': asked.get('text') or '', 'reply': ' '.join(parts), 'pace': 'same', 'hint': 'Say what size you would like.', 'say': ''}, 'remaining': 9, 'request_id': asked.get('request_id')}))
+        pg.wait_for_function("!document.getElementById('dlgEnd').disabled", timeout=8000); pg.wait_for_timeout(1100)
+    ctx, pg, seen, errors = talk(1180, 820, True, lines=3, motion='no-preference')
+    cdp = ctx.new_cdp_session(pg); pg.evaluate(STREAM)
+    def flick(dy):  # a finger drawn down (dy > 0: the talk goes back) or up the talk, away from the bar
+        x = pg.evaluate("Math.round(document.getElementById('chat').getBoundingClientRect().left + 120)")
+        cdp.send('Input.synthesizeScrollGesture', {'x': x, 'y': 260 if dy > 0 else 420, 'yDistance': dy, 'speed': 3000, 'preventFling': True, 'gestureSourceType': 'touch'})
+    begin(pg); flick(260); y1 = pg.evaluate('scrollY')
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': parts[1]})); pg.wait_for_timeout(250)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 2, 'text': parts[2]})); pg.wait_for_timeout(1200)
+    y2 = pg.evaluate('scrollY'); x = pg.evaluate(READ)
+    check(dev, '口语情景, an answer written out sentence by sentence: scrolled back by hand right after its first sentence, the next sentences do not pull the page down',
+          abs(y2 - y1) <= 2 and x['bottom'] > x['bar'] + 60 and not errors, {'after the finger': y1, 'after two more sentences': y2, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
+    flick(-3000); pg.wait_for_timeout(500)  # back at the end by hand
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 3, 'text': parts[3]})); pg.wait_for_timeout(1200)
+    x = pg.evaluate(READ)
+    check(dev, '口语情景, the same answer: back at the end by hand, the page follows it again (the sentence after is above the bar)', x['stuck'] and clear(x) and not errors, (x, errors[:1]))
+    finish(pg); x = pg.evaluate(READ)
+    check(dev, '口语情景, the same answer: whole, it is above the bar and the next line can be sent', x['stuck'] and clear(x) and not pg.evaluate("document.getElementById('dlgSend').disabled") and not errors, (x, errors[:1]))
+    ctx.close()
+    # a narrow window with a mouse has the bar stuck too: 向上翻页 on the keyboard in the middle of an answer is the learner reading back as well
+    ctx, pg, seen, errors = talk(768, 1024, True, lines=3, motion='no-preference', touch=False)
+    pg.evaluate(STREAM); begin(pg)
+    pg.evaluate("document.activeElement && document.activeElement.blur()"); pg.keyboard.press('PageUp'); pg.wait_for_timeout(400); y1 = pg.evaluate('scrollY')
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': parts[1]})); pg.wait_for_timeout(250)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 2, 'text': parts[2]})); pg.wait_for_timeout(1200)
+    y2 = pg.evaluate('scrollY'); x = pg.evaluate(READ)
+    check(dev, '口语情景 in a narrow window with a mouse, an answer written out sentence by sentence: paged back on the keyboard, the next sentences do not pull the page down',
+          x['stuck'] and y1 < seen[-1]['y'] - 100 and abs(y2 - y1) <= 2 and not errors, {'at the end before': seen[-1]['y'], 'after the key': y1, 'after two more sentences': y2, 'errors': errors[:1]})
+    finish(pg); ctx.close()
     # English: 「Show Chinese · 看中文」 comes under the correction on the learner's line; it and the answer after it are above the bar
     ctx, pg, seen, errors = talk(1024, 768, True, en=True)
     x = seen[-1]
