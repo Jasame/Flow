@@ -4,10 +4,9 @@ g1_rules_ref.py are the acceptance tests, in tests/test_evidence.py, and follow 
 Batch 1 (B1): how much help an answer had, 0–3 (support_level). It is kept in learning_events.support, on the 内测版
 only (next_service.phase1()), as 隐私和数据 says.
 
-Old and new are worked out side by side, and what a learner sees does not change: the page's states (做对过, 已验证 ...)
-still read learning_events.assisted the old way, where only help the learner opened counts, not the lesson the
-question sits under. Once the owner decides G1.md §7 item 1, ASSISTED_FROM_SUPPORT goes True and assisted follows
-support (1 from level 1 up), as G1-events.md §1.1 has it.
+The owner decided G1.md §7 item 1 on 2026-12-15, for the 内测版: ASSISTED_FROM_SUPPORT is True, assisted follows support (1
+from level 1 up, G1-events.md §1.1), and a grammar point's status goes by the ladder below (next_service.proved_states).
+The 正式版 keeps the old way: only help the learner opened counts, not the lesson the question sits under.
 """
 
 HOUR = 3600
@@ -52,8 +51,9 @@ HELP_LEVEL = {'hint': 1, 'lookup': 1, 'zh': 2, 'explain': 2}
 # opened (a point's page, the rounds, the exam), a silent page still gets the surface's default.
 OPTIONAL_HELP = {'check', 'listen', 'spell', 'task'}
 
-# False until the owner decides: assisted keeps the old meaning and the page's states do not move.
-ASSISTED_FROM_SUPPORT = False
+# The owner, 2026-12-15 (G1.md §7 items 1 and 2): assisted follows support, a point's state goes by the ladder below, the
+# radar by ranges: all three at once, on the 内测版 only (event_service.on). False puts all three back as they were.
+ASSISTED_FROM_SUPPORT = True
 
 
 def support_level(surface, client=None, server_events=()):
@@ -86,7 +86,7 @@ def client_level(data):
 
 
 def assisted(old, support, seen_24h=False):
-    """The value for learning_events.assisted: the old one until the owner decides, then from support (G1-events §1.1,
+    """The value for learning_events.assisted: from support since the owner decided (2026-12-15; G1-events §1.1,
     ASS-01 to 09). old is what the page said, "its answer was seen within 24 hours" in it; seen_24h is that, worked out
     by the server: the family's latest reveal (not seen_answer, which has no time limit). support None: not known (the
     正式版, an older page), so the old value stays."""

@@ -132,6 +132,12 @@ LEVEL_NODES = {
 }
 _GRAMMAR_FOUND = {}  # pack id -> (body length, {point: [sentences]}) for the points grammar_more finds in the text
 STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出来过', 'watch': '需要留意', 'tried': '做对过', 'solid': '做题已验证'}
+# The same point by the new rule (event_service.on; G1-rules §6.2; the English: E1, 2026-12-15). 需要巩固 is said beside
+# the name, it does not take its place.
+STATE_LABEL = {'untouched': ('还没试过', 'Not tried yet'), 'met': ('读到过', 'Seen in a text'), 'tried': ('做对过', 'Answered right'),
+               'independent': ('独立答对', 'Right without help'), 'later_day': ('隔天换题也对', 'Right again a day later'),
+               'other_form': ('换形式也对', 'Right in another form'), 'new_scene': ('新场景办成了', 'Used in a new situation')}
+WATCH_LABEL = ('需要巩固', 'Needs work')
 # 做题已验证 (the owner, 2026-12-01: one right answer to a four-option question was enough): two different questions
 # answered right without help, and a right answer on a later day than the first (event_service: delayed / transfer).
 # Right answers short of that are 做对过 (tried), not lit up as 已验证.
@@ -1155,8 +1161,34 @@ def nodes_meta(c):
     return {r['id']: dict(r) for r in rows}
 
 
+def state_label(s):
+    L = __import__('ui_lang').L
+    return L(*STATE_LABEL[s['key']]) + (' · ' + L(*WATCH_LABEL) if s['watch'] else '')
+
+
 def graph_states(c, uid):
-    """Per grammar node: exposure (read), use (wrote), AI flags, and classic evidence state."""
+    """Per grammar node: exposure (read), use (wrote), AI flags, evidence, and its status with the words for it (label)."""
+    return proved_states(c, uid, __import__('event_service').on())[0]
+
+
+def proved_states(c, uid, proved=True):
+    """(graph_states, grammar_bank.point_states' summary). proved: each point has its state by the new rule too. Once the
+    site goes by it (event_service.on) so does status, in the old words, which is what everything that counts or picks
+    points reads: solid is 已掌握 (shown as 隔天换题也对 or above, and not 需要巩固), watch 需要巩固, tried any right answer
+    short of that; there is no used (a piece written with the point in it does not show it was used)."""
+    out, points, on = _old_states(c, uid), None, __import__('event_service').on()
+    if proved:
+        states, points = GB.point_states(c, uid, graph=out)
+        for n, v in out.items():
+            v['state'] = s = states[n]
+            if on:
+                v['status'] = 'watch' if s['watch'] else 'solid' if s['mastered'] else s['key'] if s['key'] in ('untouched', 'met') else 'tried'
+    for v in out.values():
+        v['label'] = state_label(v['state']) if on and proved else STATUS_LABEL[v['status']]
+    return out, points
+
+
+def _old_states(c, uid):
     meta = nodes_meta(c)
     out = {n: {'node': n, 'met': 0, 'used': 0, 'flags': 0, 'clean': 0, 'evidence': None, 'proof': None} for n in meta}
     if not uid:
@@ -1210,7 +1242,7 @@ def graph(c, uid, level=None):
     prof = profile(c, uid)
     level = (prof or {}).get('level') or (level if level in LEVELS else 'B1')
     meta = nodes_meta(c)
-    states = graph_states(c, uid)
+    states, points = proved_states(c, uid, phase1())
     counts = {}
     for _, p in _public_packs(c):
         for n in pack_grammar(p):
@@ -1220,7 +1252,7 @@ def graph(c, uid, level=None):
     topics = []
     for tid, tname in TOPICS:
         nodes = [{'id': n, 'title': m['title'], 'prereq': m['prereq'], 'materials': counts.get(n, 0), 'focus': n in focus, 'level': node_level(n), 'due': n in due,
-                  'status': states[n]['status'], 'label': STATUS_LABEL[states[n]['status']], 'met': states[n]['met'],
+                  'status': states[n]['status'], 'label': states[n]['label'], 'met': states[n]['met'],
                   'used': states[n]['used'], 'flags': states[n]['flags']} for n, m in meta.items() if m['topic'] == tid]
         topics.append({'id': tid, 'title': tname, 'nodes': nodes})
     summary = {k: sum(1 for s in states.values() if s['status'] == k) for k in STATUS_LABEL}
@@ -1229,10 +1261,9 @@ def graph(c, uid, level=None):
     order = path_order(meta)
     route = [{'band': b, 'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'due': n in due, 'focus': n in focus,
                                     'prereq': meta[n]['prereq']} for n in order if node_level(n) == b]} for b in ('A2', 'B1', 'B2', 'C1')]
-    proved, points = GB.point_states(c, uid, graph=states) if phase1() else (None, None)  # 能力页新版: beside the old status, until the page is switched
-    if proved:
+    if points:
         for v in [v for t in topics for v in t['nodes']] + [v for b in route for v in b['nodes']]:
-            v['state'] = proved[v['id']]
+            v['state'] = states[v['id']]['state']
     links = {'prereq': [[m['prereq'], n] for n, m in meta.items() if m['prereq'] in meta],
              'confusable': [[a, b] for a, b, _ in GL.CONFUSABLE if a in meta and b in meta]}
     return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links,
@@ -1324,10 +1355,8 @@ def node_answer(c, uid, data):
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
         review = GB.schedule(c, uid, q['node'], correct)
         c.commit()
-        st = graph_states(c, uid)[q['node']]
-        out.update(status=st['status'], label=STATUS_LABEL[st['status']], proof=st['proof'], review=review)
-        if phase1():
-            out['state'] = GB.point_states(c, uid)[0][q['node']]
+        st = proved_states(c, uid, phase1())[0][q['node']]
+        out.update(status=st['status'], label=st['label'], proof=st['proof'], review=review, **({'state': st['state']} if phase1() else {}))
     return out, 200
 
 
@@ -1338,7 +1367,7 @@ def node(c, uid, nid, level=None):
     m = meta[nid]
     prof = profile(c, uid)
     level = (prof or {}).get('level') or (level if level in LEVELS else 'B1')
-    states_all = graph_states(c, uid)
+    states_all = proved_states(c, uid, phase1())[0]
     st = states_all[nid]
     done = _done(c, uid)
     examples, mats = [], []
@@ -1368,8 +1397,8 @@ def node(c, uid, nid, level=None):
     __import__('event_service').issue(c, uid, 'node-page', [GB.keys(x['id']) for x in drill])
     return {'id': nid, 'title': m['title'], 'topic': dict(TOPICS).get(m['topic'], m['topic']), 'lesson': m['lesson'], 'example': m['example'],
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
-            'practice': drill, 'review': GB.review_of(c, uid, nid), **({'state': GB.point_states(c, uid, graph=states_all)[0][nid]} if phase1() else {}),
-            'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
+            'practice': drill, 'review': GB.review_of(c, uid, nid), **({'state': st['state']} if phase1() else {}),
+            'status': st['status'], 'label': st['label'], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
             'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
             'l1': {'why': l1[0], 'zh': l1[1], 'wrong': l1[2], 'right': l1[3]} if l1 else None,
@@ -1884,13 +1913,12 @@ def material(c, uid, pid, level=None, offline=False):
         n = k.get('node')
         notes.append({'node': n, 'title': meta.get(n, {}).get('title', n), 'quote': k.get('quote', ''),
                       'explanation': re.split(r'[；;]', k.get('explanation', ''))[0].strip() if not featured(p) else k.get('explanation', ''),
-                      'status': states.get(n, {}).get('status', 'untouched'), 'label': STATUS_LABEL[states.get(n, {}).get('status', 'untouched')]})
+                      'status': states.get(n, {}).get('status', 'untouched'), 'label': states[n]['label'] if n in states else STATUS_LABEL['untouched']})
     # two more points found in this text, the learner's level first: the form, shown in one of its sentences
     focus = set(LEVEL_NODES.get((profile(c, uid) or {}).get('level') or level or 'B1', ()))
     found = sorted((n for n in _found(p) if n in meta and n not in {x['node'] for x in notes}), key=lambda n: (n not in focus, GM.BY_ID[n]['level']))
     for n in found[:2]:
-        st = states.get(n, {}).get('status', 'untouched')
-        notes.append({'node': n, 'title': meta[n]['title'], 'quote': _found(p)[n][0], 'explanation': GM.BY_ID[n]['note'], 'status': st, 'label': STATUS_LABEL[st]})
+        notes.append({'node': n, 'title': meta[n]['title'], 'quote': _found(p)[n][0], 'explanation': GM.BY_ID[n]['note'], 'status': states[n]['status'], 'label': states[n]['label']})
     title, title_en = _titles(p)
     # its questions are given here (G1 batch 2); a copy for the phone counts only as sent (event_service.expose)
     __import__('event_service').issue(c, uid, 'offline' if offline else 'check', __import__('practice_service').items(p))

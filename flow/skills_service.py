@@ -184,7 +184,8 @@ def ability(c, uid, now=None):
     states = nx.graph_states(c, uid)
     touched = [s for s in states.values() if s['status'] != 'untouched']
     good = sum(1 for s in states.values() if s['status'] in ('solid', 'tried', 'used'))
-    watch = sum(1 for s in states.values() if s['status'] == 'watch')
+    # by the new rule one miss is 读到过, no more: it counts as not right here all the same
+    watch = sum(1 for s in states.values() if s['status'] == 'watch' or s['status'] == 'met' and s['evidence'] and __import__('event_service').on())
     # Judged on the points the learner has actually written with: how many came out right rather than flagged.
     shown = good + watch
     ratio = good / max(1, shown)
@@ -652,7 +653,9 @@ def daily_path(c, uid, home, now=None):
         if had:  # already on the list (the output step, 语法复习 …): that one is the weak spot
             step, mins = {k: v for k, v in had.items() if not k.startswith('_') and k != 'minutes'}, had['minutes'] or mins
             steps.remove(had)
-        add({**step, 'title': '弱项：' + step['title'], 'weak': focus}, mins, ('output',), 2.5, must=True)
+        # by the new rule only a test says a skill is behind; chosen by practice alone, it is just more practice
+        said = '弱项：' if not __import__('event_service').on() or __import__('ability_radar').behind(c, uid, focus, now) else '加练：'
+        add({**step, 'title': said + step['title'], 'weak': focus}, mins, ('output',), 2.5, must=True)
     if back:  # the day back: words, 复听 when it fits, a text; output, grammar and the rest from tomorrow
         steps = [s for s in steps if s['key'] in BACK_KEEP]
     # Packing: part by part in rank order, a step is 必做 if its part has its minutes left (a minute over is fine).
@@ -732,15 +735,23 @@ def report(c, uid, now=None):
     # 第一期: the same 最弱一项 as the radar page (ability_radar.furthest, six skills against the goals); before it, the
     # weakest of four by practice alone
     weak = __import__('ability_radar').furthest(c, uid, now) if nx.phase1() else ab['weakest']
-    focus = None
+    focus, on = None, __import__('event_service').on()
     backlog = __import__('vocab_service').counts(c, uid, now)['due']
     if backlog > 100:  # a pile of words due comes first: it only grows while other things are practised
         focus = f'先把单词积压清掉：现在有 {backlog} 个单词到了复习时间。接下来几天，每天先复习一轮，再学新的内容。'
-    elif weak and nx.follows_records(nx.profile(c, uid)):  # 按我的学习记录推荐 off: no advice picked from the records
-        name = SKILLS[weak]
+    elif nx.follows_records(nx.profile(c, uid)) and (weak or on):  # 按我的学习记录推荐 off: no advice picked from the records
         what = {'speaking': '每天复述一篇或和 AI 对话一轮', 'writing': '写一段短文让 AI 批改', 'listening': '每天听写三句', 'reading': '先读懂再做理解题',
                 'vocab': '每天先把到期的单词复习完', 'grammar': '每天做一轮语法混合复习'}
-        focus = f"{name}是现在最弱的一项，接下来几天{what.get(weak, '多练这一项')}。"
+        if on:  # as the radar ranks them (ability_radar.focus_of); all well: nothing to say
+            ar = __import__('ability_radar')
+            first = ar.focus_of(ar.ranges(c, uid, now), ar.goals(c, uid)[0])
+            name = SKILLS[first['dim']] if first else None
+            if first and first['why'] in ('not_yet', 'maybe'):
+                focus = f"{name}离目标最远，接下来几天{what[first['dim']]}。"
+            elif first:
+                focus = f"{name}该再测了，先到「能力」里测一次。" if first['why'] == 'due' else f"{name}还没有可用的测评，先到「能力」里测一次，之后的安排才有依据。"
+        else:
+            focus = f"{SKILLS[weak]}是现在最弱的一项，接下来几天{what.get(weak, '多练这一项')}。"
     elif not days:
         focus = '这 7 天还没学：每天 10 分钟，先从今天这篇开始。'
     return {'from': nx._day(week), 'to': nx._day(now), 'days': len(days), 'minutes': minutes, 'materials': materials, 'outputs': outputs,

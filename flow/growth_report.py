@@ -4,6 +4,7 @@ No ranking and no streaks to lose: days studied are counted in total, never as a
 """
 import datetime, json, time
 
+import evidence_rules as ER
 import next_service as nx
 from ui_lang import L
 
@@ -70,7 +71,11 @@ def _milestones(c, uid):
     known = q('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND kind=\'word\' AND (known=1 OR stability>=?)', uid, MASTERED)
     states = nx.graph_states(c, uid)
     lit = lambda lv: [n for n in nx.LEVEL_NODES.get(lv, ()) if n in states and nx.node_level(n) == lv]
-    solid = lambda lv: sum(1 for n in lit(lv) if states[n]['status'] == 'solid')
+    # 内测版 (G1-rules §6.5 1): what is reached here stays reached, so by the highest level a point got to; a level completed
+    # by the old rule keeps its tick and its old name
+    on = __import__('event_service').on()
+    before = __import__('grammar_bank').passed_before(c, uid) if on else ()
+    solid = lambda lv: sum(1 for n in lit(lv) if (states[n]['state']['level'] >= ER.MASTERED_FROM if on else states[n]['status'] == 'solid'))
     days = _days(c, uid, 0, time.time() + 1)
     series = nx.series_list(c, uid)
     scenes = q("SELECT COUNT(DISTINCT pack) FROM next_skill_events WHERE user_id=? AND kind='dialog' AND pack LIKE 'scene-%'", uid)
@@ -85,7 +90,9 @@ def _milestones(c, uid):
     for lv in ('A2', 'B1', 'B2'):
         total = len(lit(lv))
         if total:
-            add(f'grammar-{lv}', L(f'{lv} 语法点全部验证', f'Prove all {lv} grammar points'), solid(lv), total, L('个点', 'points'))
+            kept = on and all(n in before for n in lit(lv))
+            add(f'grammar-{lv}', L(f'{lv} 语法点全部掌握', f'Learn all {lv} grammar points') if on and not kept else
+                L(f'{lv} 语法点全部验证', f'Prove all {lv} grammar points'), total if kept else solid(lv), total, L('个点', 'points'))
     for s in series:  # s['title'] is the English one on an English page (next_service._titles)
         add(f'series-{s["id"]}', L(f'读完连载《{s["title"]}》', f'Finish “{s["title"]}”'), s['done'], s['of'], L('集', 'parts'))
     add('scenes-5', L('完成 5 个情景对话', 'Finish 5 role-plays'), scenes, 5, L('个', 'scenes'))

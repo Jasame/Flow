@@ -119,7 +119,7 @@ def _practice(c, uid, now):
     v = ab.get('vocab') or {}
     if v.get('size'):
         out['vocab'] = (vocab_index(v['size']), 5)
-    states = nx.graph_states(c, uid)
+    states = nx.proved_states(c, uid, False)[0]  # an estimate by the old rule: switching over moves no number (G1-rules §6.5)
     checked = [n for n, s in states.items() if s['evidence']]
     if len(checked) >= 4:
         acc = {}
@@ -223,7 +223,7 @@ def radar(c, uid, now=None):
         prev = (before or {}).get('scores', {}).get(k) if before else None
         dims.append({'id': k, 'label': label, 'index': v['index'], 'level': level_of(v['index']), 'goal': g[k], 'score': _score(v['index'], g[k]),
                      'prev_score': _score(prev, g[k]) if prev is not None else None, 'confidence': v['confidence'], 'source': v['source'],
-                     'assessed': v['assessed'], 'due': not v['assessed'] or v['assessed'] < now - RETEST * DAY,
+                     'assessed': v['assessed'], 'due': not v['assessed'] or test_again(v['assessed'], now),
                      'tip': TIPS[k][0], 'href': TIPS[k][1]})
         if nx.phase1():
             dims[-1]['change'] = change(c, uid, k, dims[-1]['score'], dims[-1]['prev_score'])
@@ -235,13 +235,23 @@ def radar(c, uid, now=None):
             'note': '雷达图上 100 分 = 稳定达到你设定的目标等级。分数是根据测评和平时练习做出的估计，用来安排学习，不是考试成绩。'}
 
 
+def _on():
+    return __import__('event_service').on()
+
+
+def test_again(at, now):
+    """Is a test of then due to be taken again, everywhere alike: the radar, its dot in the tab bar, today's plan. By the new
+    rule as a range says it (skill_range; G1-rules §6.3 3: 该再测了), in whole days."""
+    return (now - at) // DAY > FRESH if _on() else at < now - RETEST * DAY
+
+
 def retest_due(c, uid, now=None):
-    """底栏「能力」's dot (B9, 2026-11-26): the skills measured before and due again (more than RETEST days ago). One never
+    """底栏「能力」's dot (B9, 2026-11-26): the skills measured before and due again (test_again). One never
     measured is not counted (the radar page says 去测 by it), nor anything before the radar's goals are set."""
     now = now or time.time()
     if not c.execute('SELECT 1 FROM next_goals WHERE user_id=?', (uid,)).fetchone():
         return 0
-    return sum(1 for _, at, _ in _assessed(c, uid, now).values() if at < now - RETEST * DAY)
+    return sum(1 for _, at, _ in _assessed(c, uid, now).values() if test_again(at, now))
 
 
 def due_today(c, uid, now=None):
@@ -250,14 +260,20 @@ def due_today(c, uid, now=None):
     if not c.execute('SELECT 1 FROM next_goals WHERE user_id=?', (uid,)).fetchone():
         return None
     test = _assessed(c, uid, now)
-    stale = [k for k, _ in DIMS if k not in test or test[k][1] < now - RETEST * DAY]
+    stale = [k for k, _ in DIMS if k not in test or test_again(test[k][1], now)]
     return stale or None
 
 
 def furthest(c, uid, now=None, among=None):
     """最弱一项: the skill furthest from its goal (the earlier of two equals, in DIMS' order), among those with anything to
-    go on; None when there is nothing yet. The radar page's gap and, in 第一期, today's plan and the weekly report."""
+    go on; None when there is nothing yet. The radar page's gap and, in 第一期, today's plan and the weekly report.
+    By the new rule: among the skills a test gave a range, as the radar ranks them (focus_of); with none, or all of them
+    at their goals, practice still has to choose something, so the estimate from before (never shown) does."""
     g, _ = goals(c, uid)
+    if _on():
+        pick = focus_of({k: d for k, d in ranges(c, uid, now).items() if d['range'] and (among is None or k in among)}, g)
+        if pick and pick['why'] != 'due':
+            return pick['dim']
     cur = current(c, uid, now)
     known = [(k, _score(cur[k]['index'], g[k])) for k, _ in DIMS if (among is None or k in among) and cur[k]['index'] is not None]
     return min(known, key=lambda x: x[1])[0] if known else None
@@ -271,6 +287,11 @@ def focus_prune(c, now=None):
     n = c.execute('DELETE FROM next_focus_day WHERE day<?', (nx._day((now or time.time()) - FOCUS_DAYS * DAY),)).rowcount
     c.commit()
     return n
+
+
+def behind(c, uid, skill, now=None):
+    """Has a test put this skill below its goal? Only then may the plan call it a weak spot (G1-rules §6.5 4)."""
+    return goal_status(ranges(c, uid, now)[skill], goals(c, uid)[0][skill]) in ('not_yet', 'maybe')
 
 
 def todays_focus(c, uid, now=None):
@@ -469,18 +490,29 @@ TEST_HREF = {'listening': '#/radar/test/listening', 'reading': '#/radar/test/rea
              'speaking': '#/radar/test/speaking', 'writing': '#/radar/test/writing'}
 
 
+def _tests(c, uid):
+    tests = {k: [] for k, _ in DIMS}
+    for r in c.execute('SELECT skill, idx, level, detail, created FROM next_assess WHERE user_id=? ORDER BY created, id', (uid,)):
+        tests[r['skill']].append({**dict(r), 'detail': json.loads(r['detail'])})
+    return tests
+
+
+def ranges(c, uid, now=None, tests=None, lately=None):
+    """{skill: skill_range()} from the learner's tests."""
+    now, tests, lately = now or time.time(), tests or _tests(c, uid), lately or {}
+    return {k: skill_range(k, tests[k], now, lately.get(k)) for k, _ in DIMS}
+
+
 def skills(c, uid, now=None):
     """GET /api/next/radar?v=2 on the 内测版 (G1-rules §6.4): the six skills as ranges, the grammar points' summary and what
     to do next. No number out of 100 leaves the server, and reasons go as codes: the page has the words."""
     import grammar_bank as GB
     now = now or time.time()
     g, chosen = goals(c, uid)
-    tests = {k: [] for k, _ in DIMS}
-    for r in c.execute('SELECT skill, idx, level, detail, created FROM next_assess WHERE user_id=? ORDER BY created, id', (uid,)):
-        tests[r['skill']].append({**dict(r), 'detail': json.loads(r['detail'])})
+    tests = _tests(c, uid)
     lately = {s['id']: {'level': s['level'], 'count': s['count']} for s in __import__('skills_service').ability(c, uid, now)['skills']
               if s['id'] in ('listening', 'reading', 'speaking', 'writing') and s['level'] and s['count']}
-    dims = {k: skill_range(k, tests[k], now, lately.get(k)) for k, _ in DIMS}
+    dims = ranges(c, uid, now, tests, lately)
     out = []
     for k, label in DIMS:
         one = lambda x: skill_range(k, [x], x['created'])  # each test on its own, as it stood that day
@@ -870,7 +902,7 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
             memo['graph'] = nx.graph_states(c, uid)
         nodes = [n for n in memo['graph'] if nx.node_level(n) == arg]
         n = sum(1 for k in nodes if memo['graph'][k]['status'] == 'solid')
-        return {'key': 'grammar-' + arg.lower(), 'title': _L(('语法 %s 的点都通过' % arg, 'Every %s grammar point passed' % arg)),
+        return {'key': 'grammar-' + arg.lower(), 'title': _L(('语法 %s 的点都%s' % (arg, '掌握' if _on() else '通过'), 'Every %s grammar point %s' % (arg, 'learned' if _on() else 'passed'))),
                 'n': n, 'total': len(nodes), 'open': '#/graph'} if nodes else None
     if kind == 'book':
         vs = __import__('vocab_service')
@@ -914,9 +946,10 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
         return {'key': 'ielts-week', 'title': _L(('这周的雅思练习都做完', "All of this week's IELTS practice done")), 'n': w['done'], 'total': w['total'], 'open': '#/ielts'} if w and w['total'] else None
     if kind == 'radar' and stage['radar']:
         if 'cur' not in memo:
-            memo['cur'] = current(c, uid, now)
+            memo['cur'] = ranges(c, uid, now) if _on() else current(c, uid, now)
         want = stage['radar']
-        n = sum(1 for k, lv in want.items() if memo['cur'][k]['index'] is not None and memo['cur'][k]['index'] >= goal_index(lv))
+        n = sum(1 for k, lv in want.items() if goal_status(memo['cur'][k], lv) == 'reached') if _on() else \
+            sum(1 for k, lv in want.items() if memo['cur'][k]['index'] is not None and memo['cur'][k]['index'] >= goal_index(lv))
         names = '、'.join(LABEL[k] for k in want)
         en = ', '.join(k.capitalize() for k in want)
         lv = sorted(set(want.values()))[-1]

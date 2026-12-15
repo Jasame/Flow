@@ -146,7 +146,8 @@ class AssistedCases(Cases):
                        ('its answer seen within 24 hours, the page silent', F(0, 0, seen_24h=True), 1),
                        ('the page says 1', F(1, 0), 1), ('not known: as it was', [F(x, None) for x in (0, 1, None)], [0, 1, None]),
                        ('help of level 2', F(None, 2), 1), ('none', F(None, 0), 0))
-        self.assertEqual([ER.assisted(x, 1) for x in (0, 1, None)], [0, 1, None])  # off: as it was
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', False):
+            self.assertEqual([ER.assisted(x, 1) for x in (0, 1, None)], [0, 1, None])  # off: as it was
 
 
 class RangeCases(Cases):

@@ -528,9 +528,9 @@ class WeakSpotTests(Db):
         with app.db() as c:
             self.weak(c, 'listening')
             self.assertIn('dictate', self.must(self.path(c, 10)))
-            ar.record(c, self.uid, 'listening', 100); ar.record(c, self.uid, 'writing', 1)
+            ar.record(c, self.uid, 'listening', 100); ar.record(c, self.uid, 'reading', 1)  # marked by rule: the last test is what counts
             self.assertIn('dictate', self.must(self.path(c, 10)))
-            self.assertEqual(ar.todays_focus(c, self.uid, time.time() + 86400), 'writing')
+            self.assertEqual(ar.todays_focus(c, self.uid, time.time() + 86400), 'reading')
 
     def test_the_days_choices_are_kept_30_days_exported_and_gone_with_the_account(self):
         import ability_radar as ar, account_data, json

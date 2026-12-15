@@ -65,7 +65,7 @@
     '这次多一条：{x}': 'One more rule this time: {1}', '换角色：你演{x}，AI 演{x}': 'Roles swapped. You: {1}. AI: {2}',
     '和 AI 演一个情景，说四五句': 'Act out a scene with the AI, 4 or 5 lines',
     // 弱项位 (第一期): the weakest skill's exercise in 必做
-    '弱项：{x}': 'Weak spot: {1}', '辨析容易混的词': 'Tell confusing words apart', '选一组做几道题': 'Pick a set and answer a few', '4 道题混着做': '4 mixed questions',
+    '弱项：{x}': 'Weak spot: {1}', '加练：{x}': 'Extra practice: {1}', '辨析容易混的词': 'Tell confusing words apart', '选一组做几道题': 'Pick a set and answer a few', '4 道题混着做': '4 mixed questions',
     '听写三句': 'Dictation: 3 lines', '练耳朵，也练拼写': 'Trains your ear and your spelling', '今天 {n}/{n}': 'Today {1}/{2}',
     '错题和句型复习 · {n} 道': 'Review mistakes and patterns · {1} due',
     '做错过的题和收藏的句型，到期再来一次': 'Questions you missed and patterns you saved, again when due',
@@ -77,6 +77,9 @@
     '先把单词积压清掉：现在有 {n} 个单词到了复习时间。接下来几天，每天先复习一轮，再学新的内容。':
       'Clear the word backlog first: {1} {1|word is|words are} due for review. For the next few days, do one round of review before anything new.',
     // 「{skill}是现在最弱的一项，接下来几天{what}。」: the what parts read inside that sentence
+    '{x}离目标最远，接下来几天{x}。': '{1} is furthest from its goal. For the next few days, {2}.',
+    '{x}该再测了，先到「能力」里测一次。': '{1} is due for another test. Take it under Skills first.',
+    '{x}还没有可用的测评，先到「能力」里测一次，之后的安排才有依据。': 'No {1} test to go on yet. Take one under Skills first, so the plan has something to rest on.',
     '{x}是现在最弱的一项，接下来几天{x}。': '{1} is your weakest skill now. For the next few days, {2}.',
     '每天复述一篇或和 AI 对话一轮': 'retell a text or do one dialogue with the AI each day', '写一段短文让 AI 批改': 'write a short paragraph for the AI to mark',
     '每天听写三句': 'do dictation, 3 lines a day', '先读懂再做理解题': 'understand the text before the questions', '多练这一项': 'practice it more',

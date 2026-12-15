@@ -22,12 +22,12 @@
     const words = w.count ? row('新词', `收藏了 ${w.count} 个：${list(w.saved)}${w.count > 2 ? ' 等' : ''}，明天开始复习`, '#/cards/word', 'finish-words')
       : w.mine.length ? row('新词', `没有收藏生词；这篇里有你在背的 ${w.mine.length} 个：${list(w.mine)}${w.mine.length > 2 ? ' 等' : ''}`, '#/cards/word', 'finish-words')
       : row('新词', '这篇没有收藏生词');
-    const node = g && g.id ? `#/graph/${encodeURIComponent(g.id)}` : '';
+    const node = g && g.id ? `${g.mix ? '#/mix/node/' : '#/graph/'}${encodeURIComponent(g.id)}` : '', todo = g && g.mix ? '混着练一轮' : '做 4 题';
     const gram = !g ? row('语法', '这篇没有标出语法点')
-      : g.all_solid ? row('语法', `这篇的 ${g.count} 个语法点都做题验证过了 ✓`)
+      : g.all_solid ? row('语法', phase1On() ? `这篇的 ${g.count} 个语法点都已掌握 ✓` : `这篇的 ${g.count} 个语法点都做题验证过了 ✓`)
       : g.why === 'flag' ? row('语法', `「${esc(g.title)}」写错了 ${g.times} 次${g.change ? `（<span lang="en">${esc(g.change)}</span>）` : ''}，做 4 题巩固`, node, 'finish-grammar')
-      : g.why === 'watch' ? row('语法', `「${esc(g.title)}」需要留意，做 4 题巩固`, node, 'finish-grammar')
-      : row('语法', `这篇用到了「${esc(g.title)}」，做 4 题验证一下`, node, 'finish-grammar');
+      : g.why === 'watch' ? row('语法', phase1On() ? `「${esc(g.title)}」需要巩固，${todo}` : `「${esc(g.title)}」需要留意，做 4 题巩固`, node, 'finish-grammar')
+      : row('语法', phase1On() ? `这篇用到了「${esc(g.title)}」，${g.mix ? todo : '做 4 题练一练'}` : `这篇用到了「${esc(g.title)}」，做 4 题验证一下`, node, 'finish-grammar');
     return expr + words + gram;
   }
   // The finish card at the end of the step's pane (one; drawn again after another answer), then its three lines.
