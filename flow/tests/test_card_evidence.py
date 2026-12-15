@@ -1,0 +1,161 @@
+"""G1's learning-evidence contract, batch 3 (B2; handoff-1215/G1-events.md §2–4, G1-rules.md §1–2, B6's note §8 item 11):
+a word card's answer in learning_events (self for the learner's own rating, rule for a checked spelling), its family
+cf:<norm>:<mode>, the round given (issued), the answer shown (revealed), first / seen_answer from item_ledger, the help on
+its front, 撤销 taking it back — on the 内测版 only, and nothing a learner sees changes."""
+import sys, tempfile, time, unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app, card_evidence as ce, next_service as nx, vocab_service as vs  # noqa: E402
+import class_service, growth_report, progress_service as ps  # noqa: E402
+
+DAY = 86400
+
+
+class CardEvidenceTests(unittest.TestCase):
+    beta = True
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'e.db'); self.p.start()
+        self.b = patch.object(nx, 'phase1', lambda: self.beta); self.b.start()
+        app.init(); self.c = app.db()
+        self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner', 'h'))
+        self.c.commit()
+
+    def tearDown(self):
+        self.c.close(); self.b.stop(); self.p.stop(); self.tmp.cleanup()
+
+    def card(self, text, **state):
+        cid = nx.save_card(self.c, 1, {'text': text})[0]['card']['id']
+        sets = {'due': 0, **state}
+        self.c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in sets) + ' WHERE id=?', (*sets.values(), cid))
+        self.c.commit()
+        return cid
+
+    def rate(self, cid, rating, **body):
+        out, status = vs.rate(self.c, 1, {'id': cid, 'rating': rating, **body})
+        self.assertEqual(status, 200, out)
+        return out
+
+    def rows(self, cid):
+        return [dict(r) for r in self.c.execute('SELECT * FROM learning_events WHERE user_id=1 AND node=? ORDER BY id', (f'card:{cid}',))]
+
+    def ledger(self, fam):
+        r = self.c.execute('SELECT * FROM item_ledger WHERE user_id=1 AND family=?', (fam,)).fetchone()
+        return dict(r) if r else None
+
+    def test_a_self_rated_card_is_self_its_family_by_mode_first_then_seen(self):
+        cid = self.card('commute')
+        self.rate(cid, 'good', mode='recognize', ms=2100, operation_id='op-1')
+        [r] = self.rows(cid)
+        self.assertEqual((r['evaluator'], r['format'], r['channel'], r['family'], r['item'], r['kind']),
+                         ('self', 'recognize', 'tap', 'cf:commute:recognize', f'card:{cid}', 'card'))
+        self.assertEqual((r['correct'], r['support'], r['first'], r['seen_answer'], r['ms']), (1, 0, 1, 0, 2100))
+        self.assertIsNone(r['assisted'])  # the old meaning until the owner decides (evidence_rules.ASSISTED_FROM_SUPPORT)
+        led = self.ledger('cf:commute:recognize')
+        self.assertEqual((led['first_attempt'], led['first_revealed']), (r['created'], r['created']))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM item_exposures WHERE event='revealed' AND item=?", (f'card:{cid}',)).fetchone()[0], 1)
+        with patch('time.time', lambda: r['created'] + 120):
+            self.c.execute('UPDATE next_cards SET due=0 WHERE id=?', (cid,)); self.c.commit()
+            self.rate(cid, 'hard', mode='recognize', operation_id='op-2')
+        second = self.rows(cid)[1]
+        self.assertEqual((second['first'], second['seen_answer'], second['correct']), (0, 1, None))  # a self 模糊 is neither
+        # recalling it is another family: what recognising showed does not make it an old question there
+        self.c.execute('UPDATE next_cards SET due=0 WHERE id=?', (cid,)); self.c.commit()
+        with patch('time.time', lambda: r['created'] + 240):
+            self.rate(cid, 'again', mode='recall', operation_id='op-3')
+        third = self.rows(cid)[2]
+        self.assertEqual((third['family'], third['first'], third['seen_answer'], third['correct'], third['support']),
+                         ('cf:commute:recall', 1, 0, 0, 1))  # a word's recall front shows its first letter: a cue
+
+    def test_a_spelling_is_rule_checked_and_a_misspelling_is_wrong_but_hard(self):
+        cid = self.card('commute', state='review', stability=25.0, difficulty=5.0, last=time.time() - 25 * DAY)
+        out = self.rate(cid, 'hard', mode='spell', operation_id='sp-1')  # written but wrong (spellRating, 60-review.js)
+        [r] = self.rows(cid)
+        self.assertEqual((r['evaluator'], r['format'], r['channel'], r['correct'], r['support']), ('rule', 'spell', 'type', 0, 0))
+        self.assertGreater(out['card']['stability'], 10)  # hard, not again: S does not fall to about 2 days
+
+    def test_a_phrase_recall_has_no_first_letter_and_the_page_can_only_raise_the_help(self):
+        a, b = self.card('make the bus'), self.card('commute')
+        self.rate(a, 'good', mode='recall', operation_id='p-1')
+        self.rate(b, 'good', mode='recall', support=0, operation_id='p-2')   # a page saying 0 cannot lower the front's 1
+        self.assertEqual((self.rows(a)[0]['support'], self.rows(b)[0]['support']), (0, 1))
+        c2 = self.card('gather')
+        self.rate(c2, 'good', mode='recognize', support=2, operation_id='p-3')  # it can raise it
+        self.assertEqual(self.rows(c2)[0]['support'], 2)
+
+    def test_an_older_page_leaves_what_it_did_not_say_unknown(self):
+        cid = self.card('commute')
+        self.rate(cid, 'good')  # no mode, ms or operation_id (a page from before 12-12)
+        [r] = self.rows(cid)
+        self.assertEqual((r['format'], r['channel'], r['support'], r['ms']), (None, None, None, None))
+        self.assertEqual((r['family'], r['source']), ('cf:commute:recognize', f"review-row:{self.c.execute('SELECT id FROM next_reviews').fetchone()[0]}"))
+
+    def test_a_replayed_answer_is_one_row_and_undo_takes_it_back(self):
+        cid = self.card('commute')
+        self.rate(cid, 'good', mode='recognize', operation_id='u-1')
+        self.assertTrue(vs.rate(self.c, 1, {'id': cid, 'rating': 'good', 'mode': 'recognize', 'operation_id': 'u-1'})[0]['replayed'])
+        self.assertEqual(len(self.rows(cid)), 1)
+        self.assertEqual(vs.undo(self.c, 1, {'id': cid, 'operation_id': 'u-1'})[1], 200)
+        self.assertEqual(self.rows(cid), [])
+        led = self.ledger('cf:commute:recognize')
+        self.assertIsNone(led['first_attempt'])          # as if never answered ...
+        self.assertIsNotNone(led['first_revealed'])      # ... but the answer was on screen
+
+    def test_a_late_offline_answer_says_so(self):
+        cid = self.card('commute')
+        self.rate(cid, 'good', mode='recognize', operation_id='l-1', at=int(time.time() - 30 * DAY))
+        self.assertEqual(__import__('json').loads(self.rows(cid)[0]['details']), {'rating': 'good', 'late': 1})
+
+    def test_the_round_given_is_issued(self):
+        a, b = self.card('commute'), self.card('make the bus')
+        q = vs.queue(self.c, 1)
+        self.assertEqual({it['id'] for it in q['items']} >= {a, b}, True)
+        fams = {r[0] for r in self.c.execute("SELECT family FROM item_exposures WHERE event='issued'")}
+        self.assertTrue({'cf:commute:recognize', 'cf:make the bus:recall'} <= fams, fams)
+        self.assertIsNotNone(self.ledger('cf:commute:recognize')['first_issued'])
+
+    def test_what_a_learner_sees_does_not_change(self):
+        cid = self.card('commute', state='review', stability=25.0, difficulty=5.0, last=time.time() - 25 * DAY)
+        self.rate(cid, 'good', mode='spell', operation_id='s-1')  # a rule-checked, right answer
+        now = time.time()
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM learning_events WHERE evaluator='rule' AND correct=1").fetchone()[0], 1)
+        self.assertEqual(growth_report._figures(self.c, 1, now - DAY, now + 1)['grammar_checks'], 0)  # 月报「语法做题」
+        self.assertEqual(ps._answers(self.c, 1, now - DAY, now + 1)['total'], 0)  # 这周进步「做题正确率」
+        with patch('evidence_rules.ASSISTED_FROM_SUPPORT', True):  # still so once assisted follows support (support 0 here)
+            self.c.execute("UPDATE learning_events SET assisted=0"); self.c.commit()
+            self.assertEqual(ps._answers(self.c, 1, now - DAY, now + 1)['total'], 0)
+
+    def test_a_teacher_view_of_wrong_points_never_lists_a_card(self):  # B6's note §8 item 11
+        cid = self.card('commute', state='review', stability=25.0, difficulty=5.0, last=time.time() - 25 * DAY)
+        self.rate(cid, 'again', mode='spell', operation_id='t-1')
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM learning_events WHERE correct=0 AND node=?', (f'card:{cid}',)).fetchone()[0], 1)
+        self.assertEqual(class_service._points(self.c, [(1, 0)], time.time()), [])
+
+
+class NotOnTheMainSite(CardEvidenceTests):
+    beta = False
+
+    def test_nothing_is_written(self):
+        cid = self.card('commute')
+        vs.queue(self.c, 1)
+        self.rate(cid, 'good', mode='recognize', operation_id='m-1')
+        self.assertEqual(self.rows(cid), [])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM item_exposures').fetchone()[0], 0)
+
+    # the beta's cases do not apply here
+    test_a_self_rated_card_is_self_its_family_by_mode_first_then_seen = None
+    test_a_spelling_is_rule_checked_and_a_misspelling_is_wrong_but_hard = None
+    test_a_phrase_recall_has_no_first_letter_and_the_page_can_only_raise_the_help = None
+    test_an_older_page_leaves_what_it_did_not_say_unknown = None
+    test_a_replayed_answer_is_one_row_and_undo_takes_it_back = None
+    test_a_late_offline_answer_says_so = None
+    test_the_round_given_is_issued = None
+    test_what_a_learner_sees_does_not_change = None
+    test_a_teacher_view_of_wrong_points_never_lists_a_card = None
+
+
+if __name__ == '__main__':
+    unittest.main()
