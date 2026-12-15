@@ -400,7 +400,11 @@ def install_more(c):
     ten. Ten a point was too few: three rounds left two unseen, and only an unseen question shows that a point holds
     on another day."""
     import next_service as nx
-    for b in json.loads(MORE.read_text(encoding='utf-8'))['batches']:
+    data = json.loads(MORE.read_text(encoding='utf-8'))
+    added = 'contrast' not in {r[1] for r in c.execute('PRAGMA table_info(questions)')}
+    if added:
+        c.execute('ALTER TABLE questions ADD COLUMN contrast INTEGER')
+    for b in data['batches']:
         version = f"grammar-more-{b['batch']}"
         if c.execute('SELECT 1 FROM migrations WHERE version=?', (version,)).fetchone():
             continue
@@ -415,6 +419,24 @@ def install_more(c):
                           (topic[0], q['prompt'], json.dumps(opts, ensure_ascii=False), ans, q['explanation'], node,
                            'easy' if level == 'A2' else 'hard' if level in ('B2', 'C1') else 'medium'))
         c.execute('INSERT INTO migrations VALUES(?)', (version,))
+        added = True
+    if added:
+        _mark_contrast(c, data)
+
+
+def _mark_contrast(c, data):
+    """questions.contrast, on the points where choosing one form every time answers nearly all of the first ten: 1 where
+    that form is wrong, 0 on the point's other questions. NULL on every other point: the rule that a point needs a
+    right answer on both sides (G1) is only for points that have both."""
+    marks = data.get('contrast')
+    if not marks:
+        return
+    for node in marks['nodes']:
+        c.execute('UPDATE questions SET contrast=0 WHERE node=?', (node,))
+        ones = marks['first_ten'].get(node, []) + [q['prompt'] for b in data['batches'] for p in b['points'] if p['node'] == node
+                                                  for q in p['questions'] if q.get('contrast')]
+        for prompt in ones:
+            c.execute('UPDATE questions SET contrast=1 WHERE node=? AND prompt=?', (node, prompt))
 
 
 def install(c):

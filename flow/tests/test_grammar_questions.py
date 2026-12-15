@@ -79,6 +79,41 @@ class Installed(unittest.TestCase):
         self.assertEqual(after[:-1], before)
         self.assertEqual(json.loads(after[-1][2])[after[-1][3]], 'a')
 
+    def marks(self):
+        return {(r[0], r[1]): r[2] for r in self.c.execute('SELECT node, prompt, contrast FROM questions WHERE node IS NOT NULL')}
+
+    def test_contrast_is_on_both_sides_of_each_marked_point_and_nowhere_else(self):
+        want = {p['node']: {q['prompt'] for q in p['questions'] if q.get('contrast')} for b in DATA['batches'] for p in b['points']}
+        nodes = DATA['contrast']['nodes']
+        self.assertEqual(len(nodes), 13)
+        marks = self.marks()
+        for node, prompts in DATA['contrast']['first_ten'].items():
+            for prompt in prompts:
+                self.assertIn((node, prompt), marks)  # a mark that finds no question would be lost without a word
+        for node in {n for n, _ in marks}:
+            got = {p: v for (n, p), v in marks.items() if n == node}
+            if node in nodes:
+                ones = want[node] | set(DATA['contrast']['first_ten'].get(node, []))
+                self.assertEqual({p for p, v in got.items() if v == 1}, ones, node)
+                self.assertEqual({p for p, v in got.items() if v == 0}, set(got) - ones, node)
+                self.assertGreaterEqual(len(ones), 3, node)
+                self.assertGreaterEqual(len(got) - len(ones), 3, node)
+            else:
+                self.assertEqual(set(got.values()), {None}, node)
+
+    def test_a_database_in_use_ends_the_same(self):
+        rows = lambda: [tuple(r) for r in self.c.execute('SELECT id, node, prompt, options, answer, explanation, difficulty, contrast FROM questions ORDER BY id')]
+        fresh = rows()
+        # back to the database before this file: ten a point, no column
+        new = [q['prompt'] for b in DATA['batches'] for p in b['points'] for q in p['questions']]
+        self.c.execute('DELETE FROM questions WHERE prompt IN (%s)' % ','.join('?' * len(new)), new)
+        self.c.execute("DELETE FROM migrations WHERE version LIKE 'grammar-more-%'")
+        self.c.execute('ALTER TABLE questions DROP COLUMN contrast')
+        self.assertEqual(self.c.execute('SELECT count(*) FROM questions').fetchone()[0], len(fresh) - len(new))
+        self.c.commit()
+        app.init()
+        self.assertEqual(rows(), fresh)
+
     def test_the_right_option_is_the_stored_answer(self):
         for b in DATA['batches']:
             for p in b['points']:
