@@ -337,8 +337,12 @@
   // 雅思备考 (2026-12-08, ielts/split.md): its own switch, the same way (next_service.ielts); the IELTS speaking practice there
   // already does not ask it
   function ieltsOn() { return !!(S.home && S.home.session && S.home.session.ielts); }
-  // 导入文件 (B4, 2026-12-15): subtitle files (later PDFs) read in the browser into the paste box; 内测版 only
-  function importFilesOn() { return !!(S.home && S.home.session && S.home.session.import_files); }
+  // 导入文件 (B4, 2026-12-15): subtitle files and PDFs read in the browser into the paste box; 内测版 only. Not in the
+  // HarmonyOS app yet: its shell up to 1000002 has no file picker for web pages (语流 C4; 1000003 adds one, to be tried on a phone first)
+  function importFilesOn() {
+    if (window.FlowApp && window.FlowApp.platform === 'harmony') return false;
+    return !!(S.home && S.home.session && S.home.session.import_files);
+  }
   // 内置题选项的显示顺序 (B4, 5.11, 2026-12-15): the built-in reading questions had the answer at B far more often than
   // chance, so each question shows its options in an order fixed by its key (the text's id and the question's number):
   // the same every time and on every device, different from question to question. Only the screen changes: the

@@ -215,6 +215,7 @@ PAGE_CACHE='max-age=0, stale-while-revalidate=2592000'  # the learning page: see
 # 认识语流 (/about): the introduction page for people who have not used Flow yet; its own small files, so it opens fast
 # and never loads the learning site. Its pictures are real screenshots (tools/about_shots.py) in public/about/.
 ABOUT_ASSETS=('about.js','about.css')
+PDFJS='3.11.174'  # public/pdfjs-<version> (its NOTICE.txt); 71-import-pdf.js asks for this version
 # 下载安装 (认识语流 #download): the apps' installers and download/latest.json, which says which one each platform gets:
 # {"android"|"windows"|"mac"|"linux-appimage"|"linux-deb": {"version", "file", "size", "sha256", "date", "cert"?}} (about.js downloads()). On 语流 nginx
 # serves /download/ from a folder outside the release (A1, app-downloads-hosting); this route is what answers where it
@@ -636,6 +637,9 @@ class Handler(BaseHTTPRequestHandler):
    '/about.css':('about.css','text/css; charset=utf-8'),
    '/survey.js':('survey.js','text/javascript; charset=utf-8'),
    '/survey.css':('survey.css','text/css; charset=utf-8'),
+   # pdf.js for 从 PDF 导入 (71-import-pdf.js): fetched only when a learner picks a PDF. Its version is in its path, so the
+   # library and its worker always match and may be kept for a year; keep the old folder one release more when it changes.
+   **{f'/pdfjs-{PDFJS}/{n}':(f'pdfjs-{PDFJS}/{n}',('text/javascript' if n.endswith('.js') else 'text/plain')+'; charset=utf-8') for n in ('pdf.min.js','pdf.worker.min.js','worker.js','LICENSE.txt','NOTICE.txt')},
    '/literata.woff2':('literata.woff2','font/woff2')}
   if path=='/guide.pdf' or (path.startswith('/guide/') and path.endswith('.jpg') and path[7:-4].replace('-','').isalnum() and path[7:-4].isascii()):
    # the 操作指南: its screenshots and the PDF made from the same source (user_guide.py)
@@ -682,7 +686,7 @@ class Handler(BaseHTTPRequestHandler):
   # next.js and next.css under their current ?v= never change, so browsers and Cloudflare may keep them for a year;
   # any other version asked for (an old page) gets today's file and must check again.
   v=parse_qs(urlsplit(self.path).query).get('v',[''])[0]
-  versioned=(name in ('next.js','next.css') and v==asset_version()) or (name in ABOUT_ASSETS and v==asset_version(ABOUT_ASSETS))
+  versioned=(name in ('next.js','next.css') and v==asset_version()) or (name in ABOUT_ASSETS and v==asset_version(ABOUT_ASSETS)) or name.startswith(f'pdfjs-{PDFJS}/pdf.')
   self.send_header('Cache-Control','public, max-age=31536000, immutable' if name.endswith('.woff2') or versioned else 'no-cache');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def do_POST(self):
   ui_lang.use(self.headers.get('X-Flow-Lang'))

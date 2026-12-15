@@ -223,6 +223,7 @@ jobs:
         if: matrix.share == 1
         run: |
           python tools/test_journey_import.py
+          python tools/test_pdf_import.py
           python tools/test_draft_claim.py
           python tools/test_draft_storage.py
           python tools/test_viewport_keyboard.py

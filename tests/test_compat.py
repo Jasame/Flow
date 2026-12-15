@@ -96,7 +96,7 @@ class CompatTests(unittest.TestCase):
         parts = set((ROOT / 'flow/public/src/next').glob('*.js'))
         self.assertIn(ROOT / 'flow/public/src/next/99-boot.js', parts)
         self.assertIn(ROOT / 'flow/public/survey.js', served)
-        self.assertCountEqual(cc.SCRIPTS, served | parts)
+        self.assertCountEqual(cc.SCRIPTS + cc.VENDORED, served | parts)
         self.assertIn('python tools/check_compat.py', (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(encoding='utf-8'))
         self.assertIn("'tools/check_compat.py'", (ROOT / 'tools' / 'build_release.py').read_text(encoding='utf-8'))
         self.assertIn("'tools/check_compat.py'", (ROOT / 'tools' / 'run_tests.py').read_text(encoding='utf-8'))

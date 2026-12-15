@@ -1,0 +1,15 @@
+pdf.js (pdfjs-dist) 3.11.174, legacy build, unmodified.
+Copyright 2023 Mozilla Foundation. Licensed under the Apache License, Version 2.0: see LICENSE.txt here.
+Source: https://github.com/mozilla/pdf.js
+
+From https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-3.11.174.tgz (9265215 bytes), downloaded 2026-12-15.
+integrity sha512-TdTZPf1trZ8/UFu5Cx/GXB7GZM30LT+wWUNfsi6Bq8ePLnb+woNKtDymI2mxZYBpMbonNFqKmiz684DIfnd8dA==
+
+sha256 of the files used here
+978fd1b2d134a98e98966186a97777bebf87d8e770dadab1ece3687e21a5aa6c  pdf.min.js         (package/legacy/build/pdf.min.js)
+38cde5311957b86bc3669f93e7d2566de333a90055ed6635bef60d9bf00e96f2  pdf.worker.min.js  (package/legacy/build/pdf.worker.min.js)
+0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594  LICENSE.txt        (package/LICENSE)
+
+This version has CVE-2024-4367 (GHSA-wgrm-67xf-hhpq): a font in a malicious PDF can run script in the page. It is fixed in
+4.2.67; the official workaround, isEvalSupported: false, is set on every getDocument call (flow/tests/test_import_pdf.py
+checks them all), and the site's Content-Security-Policy has no unsafe-eval. Do not load this library without both.

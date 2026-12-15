@@ -388,6 +388,14 @@ install -d -m 755 "$FLOW_TARGET_DIR/public/about"
 for about_file in "$FLOW_SOURCE_DIR"/public/about/*.jpg; do
   if [ -f "$about_file" ]; then install -m 644 "$about_file" "$FLOW_TARGET_DIR/public/about/"; fi
 done
+# pdf.js (从 PDF 导入): the library, its worker, licence and notice, in a folder named after its version
+for pdfjs_dir in "$FLOW_SOURCE_DIR"/public/pdfjs-*/; do
+  if [ -d "$pdfjs_dir" ]; then
+    pdfjs_name="$(basename "$pdfjs_dir")"
+    install -d -m 755 "$FLOW_TARGET_DIR/public/$pdfjs_name"
+    for pdfjs_file in "$pdfjs_dir"*; do install -m 644 "$pdfjs_file" "$FLOW_TARGET_DIR/public/$pdfjs_name/"; done
+  fi
+done
 # the 操作指南: its source, screenshots and PDF (user_guide.py reads them)
 install -d -m 755 "$FLOW_TARGET_DIR/public/guide"
 for guide_file in "$FLOW_SOURCE_DIR"/public/guide/*; do

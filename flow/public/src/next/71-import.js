@@ -138,6 +138,9 @@
         ${importFilesOn() ? `<div class="stack-s" id="impFile"><div class="row"><button type="button" class="btn small" data-file-pick>${zhEn('从字幕文件导入（.srt / .vtt）', 'Import a subtitle file (.srt / .vtt)')}</button>
           <input type="file" accept=".srt,.vtt" hidden aria-hidden="true" tabindex="-1"><select aria-label="${zhEn('选择一段', 'Choose a part')}" hidden></select></div>
           <span class="muted tiny" data-file-note hidden></span><span class="muted tiny">${zhEn('字幕在你的设备上读成文字，文件本身不上传。影视字幕只供自己学习，不要分享。', 'The file is read on your device and is not uploaded. Film subtitles are for your own study only; do not share them.')}</span></div>` : ''}
+        ${importFilesOn() ? `<div class="stack-s" id="impPdf"><div class="row"><button type="button" class="btn small" data-pdf-pick>${zhEn('从 PDF 导入', 'Import a PDF')}</button>
+          <input type="file" accept="application/pdf,.pdf" hidden aria-hidden="true" tabindex="-1"></div>
+          <span class="muted tiny" role="status" data-pdf-note hidden></span><span class="muted tiny">${zhEn('PDF 也在你的设备上读，原文件不上传，你选哪几段就存哪几段。扫描版读不出文字。', 'PDFs are read on your device too. The file is not uploaded; only the paragraphs you choose are saved. Scans have no text to read.')}</span></div>` : ''}
         <select name="theme" aria-label="话题"><option value="">话题：按内容自动判断</option>${S.meta.themes.map(t => `<option value="${t.id}">话题：${esc(t.label)}</option>`).join('')}</select>
         <div role="alert" class="small" hidden></div>
         <div class="row between"><span class="muted tiny" id="impN">0 字符</span><button type="submit" class="btn primary">保存并开始学</button></div></form>
@@ -150,6 +153,7 @@
     const current = () => f.isConnected && active();
     bindImportUsage(f, current);
     bindSubtitleFile(f);
+    bindPdfFile(f, current);
     f.text.oninput = () => { document.getElementById('impN').textContent = f.text.value.length + ' 字符'; if (!f.text.value.trim()) delete f.dataset.origin; };
     f.onsubmit = async e => {
       e.preventDefault();
