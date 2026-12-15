@@ -474,7 +474,17 @@
   // in). The mark is set whenever the server says someone is signed in (refreshHome), so a device signed in before the
   // mark existed gets it on its next visit; 退出登录 with 「也清掉这台设备上的学习设置」 clears it (81-me.js). A button
   // that says only 登录 asks for 'pw'.
-  const authTabFirst = () => (load(SIGNED_IN) ? 'pw' : 'reg');
+  // A device signed out before the mark existed (Q1 on #904): what an account left here that signing out keeps (a
+  // listening position, 每周目标 lowered) says so too. Failing those, the accounts remembered for 切换账号 (on the server,
+  // 81-switch.js) are asked for in the background while 注册 shows: any there sets the mark for the next time (the sheet
+  // does not jump under the learner's finger).
+  function authTabFirst() {
+    let seen = !!load(SIGNED_IN);
+    if (!seen) try { seen = load('flow-goal-lower') != null || Object.keys(localStorage).some(k => /^flow-progress:u\d/.test(k)); } catch (e) { /* private mode */ }
+    if (seen) { save(SIGNED_IN, 1); return 'pw'; }
+    if (navigator.onLine !== false) request('/api/account/list', undefined, true).then(x => { if (x.j && Array.isArray(x.j.items) && x.j.items.length) save(SIGNED_IN, 1); }).catch(() => {});
+    return 'reg';
+  }
   async function openLogin(reason, tab, opts) {
     let quickAllowed = true;
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
