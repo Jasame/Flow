@@ -160,6 +160,7 @@
   body.wide-speak #dlgIn{position:sticky;z-index:5;bottom:0;justify-items:center;gap:10px;padding:20px 0 calc(16px + var(--sab));background:linear-gradient(transparent,var(--bg) 22px)}
   body.wide-speak #dlgIn>*{width:100%}
   body.wide-speak #dlgIn>#dlgHint:empty{display:none}
+  body.wide-speak #dlgIn>.dlg-new{width:auto;min-height:56px;padding:0 24px;border-radius:28px;background:var(--paper);color:var(--green-ink);font-weight:600}
   body.wide-speak #dlgIn>#dlgHint{font-size:var(--t-sub);text-align:center}
   body.wide-speak #dlgIn>#dlgHint .say-line{margin-left:8px}
   body.wide-speak .chat-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:20px}
