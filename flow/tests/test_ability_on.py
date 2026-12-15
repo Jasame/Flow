@@ -72,6 +72,9 @@ class OnTests(Db):
         with patch.dict(nx.LEVEL_NODES, {'A2': tuple(nodes)}):
             self.passed(*nodes[:2])
             self.assertEqual(self.milestone('A2'), ('A2 语法点全部掌握', 0, 3, False))  # one short of it at the switch
+            with patch.object(nx, 'phase1', return_value=False):  # two right on one day were 做对过 then, no more
+                self.answer(0, node=nodes[2], at=NOW - 20 * DAY); self.answer(1, node=nodes[2], at=NOW - 20 * DAY + 1)
+            self.assertEqual(self.milestone('A2'), ('A2 语法点全部掌握', 0, 3, False))
             self.passed(nodes[2])
             self.assertEqual(self.milestone('A2'), ('A2 语法点全部验证', 3, 3, True))
             self.answer(4, False, node=nodes[0]); self.answer(5, False, node=nodes[0], at=NOW + 1)
