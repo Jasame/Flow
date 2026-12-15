@@ -3135,3 +3135,10 @@
   - #961 口语情景：往上翻着看时不再被拉回，新回答用「有新回答」提示；转屏后最后一句不再丢（听和说、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49627901628
+
+### b385 · 2026-12-16 03:55
+- main `021230a`，构建 `4a93ec4`
+- 新合并的 PR（自 b384 起）：
+  - #946 从 PDF 导入（内测版）：在设备上读，只上传选中的段落（开局和考试、内容、操作指南、发版和构建）
+- 自检：DEPLOYED，装了 13 个文件（5 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49632890499
