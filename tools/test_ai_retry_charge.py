@@ -10,6 +10,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from quiet import silent  # every browser it starts makes no sound (tools/quiet.py)
+
 ROOT = Path(__file__).resolve().parent.parent
 STATE = Path(tempfile.mkdtemp(prefix='flow-ai-retry-'))
 with socket.socket() as s:
@@ -38,6 +41,7 @@ try:
             route.fulfill(response=reply)
 
     with sync_playwright() as pw:
+        silent(pw)
         browser = pw.chromium.launch(channel='chrome', headless=True, args=['--mute-audio'])
         ctx = browser.new_context(viewport={'width': 1440, 'height': 900}, locale='zh-CN',
                                   bypass_csp=True, service_workers='block')
