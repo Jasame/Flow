@@ -541,7 +541,7 @@ This page shows your local result. For each question in this round, the first an
 
 下面还有「把学会的一句做成卡片」（见本章最后一节）、今天还可以用几次 AI，以及「回到今日」「看知识图谱」；连载故事会有「下一集」按钮。
 
-> 提示：到「我的 → 设置 → AI 用量」查看通用 AI 剩余次数。有次数限制的账号每天北京时间 08:00 重置。若提示服务忙，请稍后再试。
+> 提示：到「我的 → 设置 → AI 用量」查看通用 AI 剩余次数。有次数限制的账号每天北京时间 00:00 重置。若提示服务忙，请稍后再试。
 
 ## 隔几天再听一遍：复听
 
@@ -1491,17 +1491,17 @@ iPhone 和 iPad 上多一项「单词读音方式」，管单词、例句、AI �
 
 ## AI 用量（设置）
 
-登录后打开「我的 → 设置 → AI 用量」（AI use），可以查看今天的通用 AI 次数和各项功能的用量。通用 AI 次数每天北京时间 08:00 重置。「不限次数」（Unlimited）只指通用 AI 次数。
+登录后打开「我的 → 设置 → AI 用量」（AI use），可以查看今天的通用 AI 次数和各项功能的用量。通用 AI 次数每天北京时间 00:00 重置。「不限次数」（Unlimited）只指通用 AI 次数。
 
 用到 AI 的批改、讲解、出题和对话，每次算一次；大家共用的讲解和例句、没有成功的那次不算。
 
 **AI 朗读**（AI voice）按字符单独计算，每天北京时间 00:00 重置。汉字算 2 个字符，其他算 1 个。页面按「剩余 / 每日额度」显示个人总量和导入余额。导入朗读也计入个人总量，导入余额取个人总量剩余和导入额度剩余中较小的一个。
 
-即使个人还有余额，全站也可能暂停生成导入文章的朗读。全站当天的 AI 总预算用完后，所有新的 AI 朗读都要等到北京时间 08:00 恢复。暂停生成或余额不够读下一句时，已有录音仍可播放。若设备支持，语流会尝试用浏览器或系统自带的声音朗读新句子。
+即使个人还有余额，全站也可能暂停生成导入文章的朗读。全站当天的 AI 总预算用完后，所有新的 AI 朗读都要等到北京时间 00:00 恢复。暂停生成或余额不够读下一句时，已有录音仍可播放。若设备支持，语流会尝试用浏览器或系统自带的声音朗读新句子。
 
-**AI use and voice limits** — The daily limit on general AI requests resets at 08:00 Beijing time. “Unlimited” applies only to these requests. Your AI voice allowance resets at midnight (00:00 Beijing time). Each Chinese character counts as two characters. All others count as one each. Generating audio for imports uses both your total voice allowance and your import allowance. The import balance shows whichever has fewer characters left.
+**AI use and voice limits** — The daily limit on general AI requests resets at midnight (00:00 Beijing time). “Unlimited” applies only to these requests. Your AI voice allowance also resets at midnight. Each Chinese character counts as two characters. All others count as one each. Generating audio for imports uses both your total voice allowance and your import allowance. The import balance shows whichever has fewer characters left.
 
-The site may pause new audio for imports even if you have characters left. If the site reaches its daily AI budget, new AI audio is on hold until 08:00 Beijing time. You can still play existing recordings. If new audio is unavailable, Flow will try to read new sentences aloud using your browser or device if it supports speech.
+The site may pause new audio for imports even if you have characters left. If the site reaches its daily AI budget, new AI audio is on hold until midnight Beijing time. You can still play existing recordings. If new audio is unavailable, Flow will try to read new sentences aloud using your browser or device if it supports speech.
 
 英文界面下，AI 的讲解是英文的；每块讲解下面点「看中文」可以看中文翻译，不算 AI 次数。
 
@@ -2420,7 +2420,7 @@ iPhone 在麦克风开着的时候，会把所有声音切到听筒，音量也�
 
 ## AI 提示出错或次数用完了？
 
-先到「我的 → 设置 → AI 用量」查看提示。通用 AI 次数用完后，等到下一个北京时间 08:00 再试。AI 朗读按字符另计，每天北京时间 00:00 重置。若提示服务忙，请稍后再试。
+先到「我的 → 设置 → AI 用量」查看提示。通用 AI 次数用完后，等到北京时间 00:00 再试。AI 朗读按字符另计，也是每天北京时间 00:00 重置。若提示服务忙，请稍后再试。
 
 AI 偶尔要多等一会儿：点了之后过了 15 秒还没出结果，按钮下面会出现一行「AI 还在想，可能要多等一会儿」（读录音时写「AI 还在听」）。不用重复点，结果出来这行字就消失。如果是 AI 太忙、等太久没成功，会提示你稍后再试，这一次不算你的 AI 次数，写的内容和录音也都还在。
 
@@ -2428,7 +2428,7 @@ AI 偶尔要多等一会儿：点了之后过了 15 秒还没出结果，按钮�
 
 语流用到的生成式 AI 都在阿里云百炼上；（内测版）发音打分另外还在语流自己的服务器上算一遍。文字的批改、讲解、例句、改写和对话用的是国产大模型 DeepSeek，通义千问（qwen-plus）作备用：一个忙或出错时，另一个自动接上，你不用做什么。听录音：情景对话、复述、雅思口语、跟读和发音（读单个词）的录音都用通义千问 Omni。AI 朗读的声音用的是 CosyVoice。网站上 AI 写的内容都标着「✦ AI 生成」：对话里 AI 说的话，批改、点评、讲解、评分，AI 例句、改写过的版本、AI 出的题，还有精选文章。看到这个标，就知道这部分是 AI 生成的，可能有错，仅供参考。你提交的文字或录音会发给其中一家来生成这一次的结果。发出去的内容不带你的用户名，也不会被拿去训练模型，详见「隐私和数据」一章。
 
-管理员可以按账号调整每天的次数，或暂停某个账号的 AI。「不限次数」的账号也受全站预算限制。当天全站 AI 总预算用完时，页面会提示「今天的 AI 用量已满」。新生成的 AI 朗读也会暂停，直到北京时间 08:00。已有录音仍可播放，不用 AI 的练习也能照常进行。
+管理员可以按账号调整每天的次数，或暂停某个账号的 AI。「不限次数」的账号也受全站预算限制。当天全站 AI 总预算用完时，页面会提示「今天的 AI 用量已满」。新生成的 AI 朗读也会暂停，直到北京时间 00:00。已有录音仍可播放，不用 AI 的练习也能照常进行。
 
 讲解、例句、难度改写和情景对话的第一句是大家共用的：第一个人用到时 AI 写好存起来，之后再有人点，马上就能看到，也不占你的 AI 次数。
 

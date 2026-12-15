@@ -180,7 +180,7 @@ def setup():
 
 def usage():
     c = db()
-    day = time.strftime('%Y-%m-%d', time.gmtime())
+    day = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600))  # ai_usage's day is Beijing's
     site = c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE day=?', (day,)).fetchone()[0]
     mine = {n: (c.execute('SELECT count FROM ai_usage WHERE user_id=? AND day=?', (u, day)).fetchone() or [0])[0] for n, u in IDS.items()}
     c.close()
@@ -670,14 +670,14 @@ def persona_guard(cl, others):
     lim = limits()['user']
     if lim:
         c = db()
-        day = time.strftime('%Y-%m-%d', time.gmtime())
+        day = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600))  # ai_usage's day is Beijing's
         old = (c.execute('SELECT count FROM ai_usage WHERE user_id=? AND day=?', (IDS['guard'], day)).fetchone() or [0])[0]
         c.execute('INSERT INTO ai_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET count=excluded.count', (IDS['guard'], day, lim))
         c.commit()
         s, j = cl.post('/api/next/rewrite', {'pack': PID, 'text': 'This should not reach the model at all.', 'request_id': rid('q')})
         cnt = c.execute('SELECT count FROM ai_usage WHERE user_id=? AND day=?', (IDS['guard'], day)).fetchone()[0]
         check(who, 'at the daily ceiling: 429, no model call', s == 429 and cnt == lim, (s, j, cnt))
-        check(who, 'ceiling message tells when it resets', '8 点' in (j.get('error') or ''), j.get('error'))
+        check(who, 'ceiling message tells when it resets', '北京时间 00:00' in (j.get('error') or ''), j.get('error'))
         c.execute('UPDATE ai_usage SET count=? WHERE user_id=? AND day=?', (old, IDS['guard'], day))
         c.commit()
         c.close()

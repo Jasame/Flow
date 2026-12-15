@@ -481,7 +481,7 @@ def _main(a):
         writer = ai_routes.route()
     import chat_service
     plan = {'pending': len(todo), 'writer': writer, 'reviewer': '' if a.no_review else chat_service.backup_model(),
-            'batch_line': ai_routes.batch_line(), 'batch_spent_tonight': round(ai_routes.batch_spent_since(c, ai_routes.learner_day_start(time.time())), 4),
+            'batch_line': ai_routes.batch_line(), 'batch_spent_tonight': round(ai_routes.batch_spent_since(c, ai_routes.batch_night_start(time.time())), 4),
             'max_yuan': a.max_yuan, 'prompt': PROMPT}
     print(json.dumps(plan, ensure_ascii=False), flush=True)
     if a.dry_run or not todo:
