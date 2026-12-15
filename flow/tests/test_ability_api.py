@@ -245,8 +245,10 @@ class PointTests(Db):
 
     def test_what_came_after_the_switch_is_no_old_pass_and_no_old_radar(self):
         switch = lambda at: self.c.execute("INSERT OR REPLACE INTO next_switches(name,at) VALUES('evidence',?)", (at,))
+        self.beta.return_value = False  # answers from before the contract: 做题已验证 by the old rule, 做对过 by the new one
         for n, at in ((0, NOW - 9 * DAY), (1, NOW - 9 * DAY), (2, NOW - 5 * DAY)):
             self.answer(n, at=at)
+        self.beta.return_value = True
         self.c.execute("INSERT INTO next_radar(user_id,scores,source,created) VALUES(?,'{}','day',?)", (self.uid, NOW - 7 * DAY))
         self.clock.return_value = NOW
         old = lambda: (self.radar()['grammar']['old_mastered'], self.radar()['had_scores'], self.state()['notes'])
