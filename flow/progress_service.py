@@ -76,16 +76,37 @@ def _bounds(now):
 # What makes a study day, for 每周目标 and for 我的进步's 学习天数 alike: anything learned. A step of a material (the
 # first time or again), a review, a relisten, easy reading, a scored practice (dictation, speaking, writing ...) or an answered question.
 DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten', 'next_easy_reads', 'next_skill_events', 'learning_events', 'next_recite_tries')
+# 随身听 (relisten_service.next_heard): on the 内测版 a day with only listening counts too, marked 「听过」 (the user, 2026-12-15:
+# 「只用了随身听的那天也算，标成『听过』」). Its rows are kept HEARD_DAYS (180 days), so an older such day drops out.
+HEARD_TABLE = 'next_heard'
 
 
-def study_days(c, uid, since=0, until=None):
-    """China-time dates in [since, until) on which the learner studied anything (DAY_TABLES)."""
-    out = set()
+def _heard(heard):
+    """Whether 随身听 counts: as asked, else on the 内测版 only (the 正式版 keeps the days it always had)."""
+    return nx.phase1() if heard is None else bool(heard)
+
+
+def _days_in(c, t, uid, since, until):
+    sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '')
+    return [EPOCH + D(days=d) for (d,) in c.execute(sql, (uid, since, until) if until else (uid, since))]
+
+
+def study_day_kinds(c, uid, since=0, until=None, heard=None):
+    """China-time dates in [since, until) on which the learner studied: {date: 'studied' | 'heard'}. 'heard' is a day
+    with nothing but 随身听 (counted only when _heard(heard))."""
+    out = {}
     for t in DAY_TABLES:
-        sql = f'SELECT DISTINCT CAST((created+{CN})/86400 AS INTEGER) FROM {t} WHERE user_id=? AND created>=?' + (' AND created<?' if until else '')
-        for (d,) in c.execute(sql, (uid, since, until) if until else (uid, since)):
-            out.add(EPOCH + D(days=d))
+        for d in _days_in(c, t, uid, since, until):
+            out[d] = 'studied'
+    if _heard(heard) and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (HEARD_TABLE,)).fetchone():
+        for d in _days_in(c, HEARD_TABLE, uid, since, until):
+            out.setdefault(d, 'heard')
     return out
+
+
+def study_days(c, uid, since=0, until=None, heard=None):
+    """China-time dates in [since, until) on which the learner studied anything (DAY_TABLES; 随身听 too on the 内测版)."""
+    return set(study_day_kinds(c, uid, since, until, heard))
 
 
 def _history(c, uid):
@@ -329,11 +350,12 @@ def _answers(c, uid, lo, hi):
 ACTIVE_GAP = 600
 
 
-def active_minutes(c, uid, since, until=None):
-    """Minutes studied in [since, until)."""
+def active_minutes(c, uid, since, until=None, heard=None):
+    """Minutes studied in [since, until). On the 内测版 随身听's records count like any other (the day counts, so its
+    time does too)."""
     until = until or time.time() + 1
     spans = []
-    for t in DAY_TABLES + ('next_assess',):
+    for t in DAY_TABLES + ('next_assess',) + ((HEARD_TABLE,) if _heard(heard) else ()):
         try:
             spans += [(r[0] - 60, r[0]) for r in c.execute(f'SELECT created FROM {t} WHERE user_id=? AND created>=? AND created<?', (uid, since, until))]
         except Exception:  # a table a fresh database has not made yet

@@ -52,7 +52,8 @@ def _figures(c, uid, lo, hi):
     return {
         'days': _days(c, uid, lo, hi),
         'words_read': _words_read(c, uid, lo, hi),
-        'materials': len(__import__('progress_service')._finished(c, uid, lo, hi, ('check', 'output'))),
+        # 学完 = the comprehension questions done (the user, 2026-12-15; 内测版); the 正式版 still counts an output step
+        'materials': len(__import__('progress_service')._finished(c, uid, lo, hi, ('check',) if __import__('next_service').phase1() else ('check', 'output'))),
         'wpm': round(sum(speeds) / len(speeds)) if speeds else None,
         'reviews': q('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND created<? AND ' + __import__('vocab_service').CARD_REVIEW, uid, lo, hi),
         'new_words': __import__('progress_service').new_words(c, uid, lo, hi),  # first answered, not just queued
