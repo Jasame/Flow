@@ -136,7 +136,8 @@
       }
     };
     const close = () => {
-      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('keydown', key, true); document.removeEventListener('focusin', stay, true);
+      free();
       el.remove();
       if (suspend) sheetEl.removeAttribute('inert');
       if (back.isConnected) back.focus();
@@ -159,8 +160,12 @@
       const h = a.getAttribute('href'), m = h.match(/^\/?#\/guide\/([\w-]+)/);
       if (m) { e.preventDefault(); show(m[1]); } else if (h.startsWith('#') || h.startsWith('/#')) e.preventDefault(); else { a.target = '_blank'; a.rel = 'noopener'; }
     };
-    document.addEventListener('keydown', key, true);
-    document.body.appendChild(el); show(id);
+    // focus put on the page behind (a script, a screen reader on an older Safari): back to the layer
+    const stay = e => { if (el.isConnected && !el.contains(e.target)) { const b = el.querySelector('[data-doc-close]'); if (b) b.focus({ preventScroll: true }); } };
+    document.addEventListener('keydown', key, true); document.addEventListener('focusin', stay, true);
+    document.body.appendChild(el);
+    const free = isolateBehind(el);  // the page and the form under it out of reach while reading (handoff 5.13)
+    show(id);
   }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[data-doc]');
