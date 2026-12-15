@@ -424,7 +424,8 @@
       document.body.classList.remove('reviewing');
       wideCard(false); view.innerHTML = `<div class="empty"><div class="big">✓</div><p>${other ? '现在没有要复习的错题和句型。' : '现在没有要复习的单词。'}</p><div class="row center">${other ? '<a class="btn" href="#/practice">练习</a>' : '<a class="btn" href="#/cards">单词</a>'}<a class="btn primary" href="#/">回到今日</a></div></div>`; return;
     }
-    let c, t0, claim, shownMode, wrongHere = false;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
+    let c, t0, claim, shownMode, wrongHere = false, picShown = null;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
+    // picShown: the back drew this card's picture or animation (1) or not (0), sent with the rating (有图 / 无图对照, 内测版)
     const bar = () => {
       fitWords(view);
       const rp = document.getElementById('rp'); if (rp) rp.style.width = (doneIds.size / Math.max(1, uniq.size) * 100) + '%';
@@ -570,7 +571,7 @@
     function ask(quiet) {
       if (location.hash !== HERE) return;
       if (i >= items.length) return more();
-      c = items[i]; claim = null; wrongHere = false; t0 = Date.now(); view.onclick = view.onpointerdown = null;
+      c = items[i]; claim = null; wrongHere = false; picShown = null; t0 = Date.now(); view.onclick = view.onpointerdown = null;
       picWarm(items.slice(i, i + 6));  // this card's picture and the next five's, before their backs are shown
       shownMode = c.mode;
       if (['fix', 'question', 'sound'].includes(c.mode)) return mistakeAsk();
@@ -735,6 +736,7 @@
       view.querySelectorAll('#sayW, .review .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
     }
     function answerHTML() {
+      picShown = picHTML(c) ? 1 : 0;  // the same picHTML as below: what this back shows
       // 简洁: a word without a picture or an animation gets more of its roots and a few collocations in that room
       if (!detailed()) { const pic = picHTML(c); return `${wordHTML()}${pic || picNudgeHTML(c, wrongHere)}
         ${c.meaning ? `<div class="mean-a" data-zh>${definitionHTML(c, meanAiHTML(c, true))}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${wordRootsHTML(c, !pic)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}${pic ? '' : moreHTML(c, 2, false, true)}`; }
@@ -823,7 +825,7 @@
       busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const owner = snapOwner();
-        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: shownMode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
+        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: shownMode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000), pic: picShown };
         const before = { owner, c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
         const saved = await saveLearningAction(owner, '/api/next/review', body, card.querySelector('.ractions') || card);
         if (!saved || owner !== snapOwner()) return;

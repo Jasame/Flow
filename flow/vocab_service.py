@@ -155,7 +155,7 @@ def schema(c):
             st = fsrs.from_sm2(r['interval'], r['ease'], r['reps'])
             c.execute('UPDATE next_cards SET state=?, stability=?, difficulty=? WHERE id=?', (st['state'], st['stability'], st['difficulty'], r['id']))
     rcols = {r[1] for r in c.execute('PRAGMA table_info(next_reviews)')}
-    for name, decl in (('mode', 'TEXT'), ('ms', 'INTEGER'), ('elapsed', 'REAL'), ('stability', 'REAL')):
+    for name, decl in (('mode', 'TEXT'), ('ms', 'INTEGER'), ('elapsed', 'REAL'), ('stability', 'REAL'), ('pic', 'INTEGER'), ('pic_held', 'INTEGER')):
         if name not in rcols:
             c.execute(f'ALTER TABLE next_reviews ADD COLUMN {name} {decl}')
     # 撤销: the latest rating of each learner can be taken back for ten minutes (the card as it was, and that review)
@@ -636,6 +636,35 @@ def word_image(c, r, meaning):
     return word_media(c, r['user_id'], norm)
 
 
+# 有图 / 无图对照 (the user 12-15 「全部按推荐」, via A0; handoff-1215/B2.md 第 8 节问题 2): for a share of (learner, word)
+# pairs the word's picture is not shown anywhere (the card's back, the list's square, its details, 查词), so a learner's
+# words with and without one can be compared. The pairs come from a keyed hash (FLOW_EXP_SALT, kept on the server, never
+# in the repository), so a word stays in or out on every device. On the 内测版 only, and off until B6's notice of it is on
+# the 内测版: FLOW_PIC_HOLDOUT is the share in % (5–10 meant; at most PIC_HOLDOUT_MAX), unset or 0 is off. Each rating
+# says whether its back showed a picture (next_reviews.pic, the page's word) and whether the pair was held out (pic_held).
+PIC_HOLDOUT_MAX = 20
+
+
+def pic_holdout():
+    """The share of (learner, word) pairs held out, in %; 0 when off (the default, the main site, no key)."""
+    if not nx.phase1() or not os.environ.get('FLOW_EXP_SALT'):
+        return 0
+    try:
+        pct = int(os.environ.get('FLOW_PIC_HOLDOUT') or 0)
+    except ValueError:
+        return 0
+    return pct if 0 < pct <= PIC_HOLDOUT_MAX else 0
+
+
+def pic_held(uid, name, pct=None):
+    """This learner's picture of this word is held out (no picture shown)."""
+    pct = pic_holdout() if pct is None else pct
+    if not pct or not uid or not name:
+        return False
+    h = hashlib.sha256(f"{os.environ.get('FLOW_EXP_SALT', '')}|pic-holdout|{uid}|{name}".encode()).hexdigest()
+    return int(h, 16) % 100 < pct
+
+
 def word_media(c, uid, norm):
     """{w, v, k} for a word's picture or animation as this learner sees it: on, the word in the index, not taken down in
     the console, not marked 「这张图不合适」 by this learner (uid; none for a guest). None otherwise. A word card's back
@@ -646,6 +675,8 @@ def word_media(c, uid, norm):
     if not m:
         return None
     name = pic_name(norm)  # hidden and marked by its picture's name (account-for), as the page sends it back
+    if pic_held(uid, name):  # 有图 / 无图对照: this pair is the one without
+        return None
     if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
                                    (name, uid or 0, name)).fetchone():
@@ -1407,8 +1438,14 @@ def _apply_rating(c, uid, data, r):
         known = 1  # done with: it leaves the review queue (the same mistake made again brings it back)
     c.execute('UPDATE next_cards SET state=?, step=?, stability=?, difficulty=?, last=?, due=?, lapses=?, interval=?, reps=reps+1, known=? WHERE id=?',
               (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], known, r['id']))
-    rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability) VALUES(?,?,?,?,?,?,?,?)',
-                    (uid, r['id'], rating, now, m, ms, elapsed, n['stability'])).lastrowid
+    # 有图 / 无图对照: what the back showed (the page's word: 1 a picture, 0 none; older pages say nothing), and whether this
+    # pair was held out (only while the hold-out is on and the word has a picture)
+    pic = data.get('pic') if data.get('pic') in (0, 1) and not isinstance(data.get('pic'), bool) else None
+    pct, held = pic_holdout(), None
+    if pct and r['kind'] in PIC_KINDS and shown_media(r['norm']):
+        held = int(pic_held(uid, pic_name(r['norm']), pct))
+    rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability,pic,pic_held) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                    (uid, r['id'], rating, now, m, ms, elapsed, n['stability'], pic, held)).lastrowid
     after = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (r['id'], uid)).fetchone()
     prior = {k: r[k] for k in UNDO_FIELDS}
     prior['operation_id'] = data.get('operation_id')

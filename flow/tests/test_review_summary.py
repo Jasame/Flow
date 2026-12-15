@@ -25,7 +25,7 @@ class ReviewSummary(unittest.TestCase):
             if (!['已撤销，再答一次这一张'].includes(msg)) throw Error(msg);
           };
           const R = '/test', api = async () => ({items: [], card: {state: 'review'}, due: 0, new: 0});
-          let c, shownMode, undo = null, peek = null;
+          let c, shownMode, picShown = null, undo = null, peek = null;
         """
         script += review[review.index('  async function saveLearningAction'):review.index('  async function reviewView')]
         start = review.index('    const items = first.items.slice()')
