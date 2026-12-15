@@ -371,13 +371,14 @@ def skill_range(skill, tests, now, practice=None):
     recent = [x for x in tests if days(x) <= KEEP]
     out.update(state='ok', practice=None, basis='test', tests=1, due=days(last) > FRESH)
     near = [x for x in recent if last['created'] - x['created'] <= FRESH * DAY]
+    words = skill == 'vocab'
+    kind = 'per' if words else 'levels'
     if skill in AI_JUDGED:
         got = sorted((x['detail'].get('level') or x['level'] for x in recent), key=BANDS.index)
         b = {'range': [got[0], got[-1]]}
         out.update(basis='ai', n=len(got), unit='time')
-    elif last['detail'].get('levels') or last['detail'].get('per'):
-        words = skill == 'vocab'
-        work, kind, counts = (_vocab_range, 'per', _vocab_counts) if words else (_levels_range, 'levels', lambda x: True)
+    elif last['detail'].get(kind):
+        work, counts = (_vocab_range, _vocab_counts) if words else (_levels_range, lambda x: True)
         out['unit'] = 'word' if words else 'item'
         if not counts(last):
             return {**out, 'state': 'wide', 'why': 'fake', 'n': sum(n for _, n in last['detail']['per'].values()), 'due': False}
@@ -449,6 +450,36 @@ def next_steps(dims, goal, firm=0, recheck=0):
     if due and not test:
         out.append(('retest', due, None))
     return out[:3]
+
+
+TEST_HREF = {'listening': '#/radar/test/listening', 'reading': '#/radar/test/reading', 'vocab': '#/vocab/test', 'grammar': '#/placement',
+             'speaking': '#/radar/test/speaking', 'writing': '#/radar/test/writing'}
+
+
+def skills(c, uid, now=None):
+    """GET /api/next/radar?v=2 on the 内测版 (G1-rules §6.4): the six skills as ranges, the grammar points' summary and what
+    to do next. No number out of 100 leaves the server, and reasons go as codes: the page has the words."""
+    import grammar_bank as GB
+    now = now or time.time()
+    g, chosen = goals(c, uid)
+    tests = {k: [] for k, _ in DIMS}
+    for r in c.execute('SELECT skill, idx, level, detail, created FROM next_assess WHERE user_id=? ORDER BY created, id', (uid,)):
+        tests[r['skill']].append({**dict(r), 'detail': json.loads(r['detail'])})
+    lately = {s['id']: {'level': s['level'], 'count': s['count']} for s in __import__('skills_service').ability(c, uid, now)['skills']
+              if s['id'] in ('listening', 'reading', 'speaking', 'writing') and s['level'] and s['count']}
+    dims = {k: skill_range(k, tests[k], now, lately.get(k)) for k, _ in DIMS}
+    out = []
+    for k, label in DIMS:
+        one = lambda x: skill_range(k, [x], x['created'])  # each test on its own, as it stood that day
+        before = one(tests[k][-2]) if len(tests[k]) > 1 and dims[k]['range'] else None
+        moved = range_change(before, one(tests[k][-1])) if before else None
+        out.append({'id': k, 'label': label, 'goal': g[k], **{x: v for x, v in dims[k].items() if x not in ('lo', 'hi')},
+                    'goal_status': goal_status(dims[k], g[k]), 'change': moved, 'prev_range': before['range'] if moved else None, 'test': TEST_HREF[k]})
+    points = GB.point_states(c, uid, now)[1]
+    href = lambda kind, k: TEST_HREF[k] if kind in ('test', 'retest') else '#/mix' if kind in ('firm', 'recheck') else TIPS[k][1]
+    return {'v': 2, 'bands': list(BANDS), 'goal_levels': list(GOALS), 'goals_chosen': chosen, 'dims': out, 'focus': focus_of(dims, g), 'grammar': points,
+            'next': [{'kind': kind, 'dim': k, 'count': n, 'href': href(kind, k)} for kind, k, n in next_steps(dims, g, points['watch'], points['recheck'])],
+            'had_scores': bool(c.execute('SELECT 1 FROM next_radar WHERE user_id=? LIMIT 1', (uid,)).fetchone())}
 
 
 # ---------------------------------------------------------------- reading and listening checks
