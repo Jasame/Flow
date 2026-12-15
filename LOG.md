@@ -3089,3 +3089,10 @@
   - #981 怎么说：提示和按钮的两处字改准（内测版）（开局和考试）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49570301114
+
+### b379 · 2026-12-15 23:22
+- main `ec8032b`，构建 `bcf89c0`
+- 新合并的 PR（自 b378 起）：
+  - #982 同号重发：场景对话结束、联网撤销、取例句返回第一次的结果，不多扣不多记（单词）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49574703713
