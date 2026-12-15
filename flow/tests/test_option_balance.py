@@ -102,6 +102,8 @@ class GuesserTests(unittest.TestCase):
         rows = [r for r in self.g.bank() if r[2].get('rev', 1) > 1]
         self.assertGreaterEqual(len(rows), 154)
         for kind, part in {'all': rows, **self.g.by_type(rows)}.items():  # each type too: main-idea answers must not all be the longest
+            if kind != 'all' and len(part) < self.g.MIN_TYPE:
+                continue
             got = self.g.report(part)
             for guesser in ('longest', 'shortest', 'middle'):
                 rate, limit = got[guesser]

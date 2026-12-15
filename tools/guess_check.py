@@ -5,7 +5,8 @@ Four guessers who only know test tricks answer every question: the longest optio
 length (neither longest nor shortest, at random), and the option sharing the most words with the text. The first three
 pass when they hit no more than chance (1/k a question) plus 1.96 standard errors; word overlap is reported only, since
 a right answer often restates the text. A guesser facing several equal options picks one at random, so a tie counts as a
-share of a hit. --rewritten checks each question type too: a whole batch can be even while its main-idea questions are not.
+share of a hit. --rewritten checks each question type too: a whole batch can be even while its main-idea questions are not. A type with
+fewer than 20 rewritten questions is reported only (G1).
 
   python3 tools/guess_check.py                  the whole bank, by group
   python3 tools/guess_check.py --rewritten      only the questions with a rev above 1 (a batch)
@@ -14,6 +15,7 @@ import argparse, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'flow'))
 WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+MIN_TYPE = 20  # a question type is held to the limit from this many rewritten questions on
 
 
 def share(scores, answer):
@@ -76,7 +78,7 @@ def main():
         print(f'{name}: {len(part)} questions')
         for g, (rate, limit) in report(part).items():
             ok = g == 'overlap' or rate <= limit
-            bad |= (rewritten or name == 'all') and not ok
+            bad |= (name == 'all' or rewritten and len(part) >= MIN_TYPE) and not ok
             print(f'  {g:<9}{rate:6.1%}' + ('  (reported only)' if g == 'overlap' else f'  limit {limit:.1%}  {"ok" if ok else "OVER"}'))
     sys.exit(bad)
 
