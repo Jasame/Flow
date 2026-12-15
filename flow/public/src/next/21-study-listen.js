@@ -679,8 +679,9 @@
     async function shadowMode() {
       const wanted = parts()[3] === 'shadow' && parts()[4];
       if (wanted) {
-        if (wanted === 'original' || wanted === m.shadow_version) st.showOriginal = !!m.original;
-        else if (m.variant && wanted === m.variant.shadow_version) st.showOriginal = false;
+        const named = x => wanted === x.shadow_version || (x.shadow_alias || []).includes(wanted);  // the number the text had before its paragraphs too
+        if (wanted === 'original' || named(m)) st.showOriginal = !!m.original;
+        else if (m.variant && named(m.variant)) st.showOriginal = false;
         else {
           pane.innerHTML = `<p role="status">${zhEn('这次练习的版本已过期，请重新选择材料版本。', 'This version has expired. Choose a version again.')}</p>
             <a class="btn" href="#/m/${encodeURIComponent(id)}/read">${zhEn('去阅读', 'Open reading')}</a>`;

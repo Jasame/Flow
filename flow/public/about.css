@@ -859,7 +859,7 @@ html:not([data-film~="fast"]) [data-gate~="fast"],html:not([data-film~="voice"])
 .fm-free{color:var(--muted);font-size:.95em}
 /* captions, the demo mark, controls */
 .fm-demo{position:absolute;top:2.4cqh;right:2.2cqw;margin:0;font-size:max(10px,.95cqw);color:var(--muted);letter-spacing:.06em}
-.fm-sub{position:absolute;left:50%;bottom:4cqh;transform:translateX(-50%);width:max-content;max-width:88%;margin:0;padding:.35em .9em;border-radius:.5em;background:var(--ink);background:color-mix(in srgb,var(--ink) 88%,transparent);color:var(--bg);font-size:1.75cqw;font-weight:600;line-height:1.45;text-align:center;text-wrap:balance}
+.fm-sub{white-space:pre-line;position:absolute;left:50%;bottom:4cqh;transform:translateX(-50%);width:max-content;max-width:88%;margin:0;padding:.35em .9em;border-radius:.5em;background:var(--ink);background:color-mix(in srgb,var(--ink) 88%,transparent);color:var(--bg);font-size:1.75cqw;font-weight:600;line-height:1.45;text-align:center;text-wrap:balance}
 .fm-sub:empty{display:none}
 .fm-bar{display:flex;align-items:center;gap:12px;min-width:0}
 .fm-play{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px 0 13px;border-radius:999px;border:1px solid var(--line2);background:var(--paper);font-weight:600;font-size:15px}

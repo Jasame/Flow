@@ -48,10 +48,33 @@ def _shadow_key(col):
     return "COALESCE(CASE WHEN json_valid(%s) THEN json_extract(%s,'$.shadow_version') END,'')" % (col, col)
 
 
-def _revision(row):
+def _same_text(c, pack, version):
+    """The version numbers that name the text `version` names in this pack: itself, and the number the text had before
+    paragraph breaks were added to it (next_service._shadow_versions), so a record made then is still found."""
+    if not version or not pack:
+        return (version or '',)
+    nx = __import__('next_service')
+    r = c.execute('SELECT content FROM lab_packs WHERE id=?', (pack,)).fetchone()
+    try:
+        texts = [(None, json.loads(r['content'])['body'])] if r else []
+    except (ValueError, KeyError, TypeError):
+        texts = []
+    texts += [(v['level'], v['body']) for v in c.execute('SELECT level, body FROM next_variants WHERE pack=?', (pack,))]
+    for level, body in texts:
+        if isinstance(body, str) and version in nx._shadow_versions(body, level):
+            return nx._shadow_versions(body, level)
+    return (version,)
+
+
+def _in(col, versions):
+    return ' AND ' + _shadow_key(col) + ' IN (' + ','.join('?' * len(versions)) + ')', tuple(versions)
+
+
+def _revision(row, c=None):
     if row['kind'] != 'next-shadow':
         return '', ()
-    return ' AND ' + _shadow_key('result') + '=?', (_load(row['result']).get('shadow_version') or '',)
+    v = _load(row['result']).get('shadow_version') or ''
+    return _in('result', _same_text(c, row['pack'], v) if c is not None else (v,))
 
 
 # The row that is the record: a dialog's end has a summary, IELTS's feedback the four criteria; every row of the others.
@@ -384,7 +407,7 @@ def _rounds(c, uid, row):
     most the lines a round can have; an opening is where a dialog starts. Nothing else ties them together (no shared id)."""
     kind, pack = row['kind'], row['pack'] or ''
     if kind in DAILY:  # 跟读, 单词读音: the day's other rows of this text (with what was practised kept)
-        revision, args = _revision(row)
+        revision, args = _revision(row, c)
         return [(x, _load(x['result'])) for x in c.execute(
             "SELECT id, request_id, result, created FROM lab_jobs WHERE user_id=? AND kind=? AND pack=? AND status='complete' "
             "AND id!=? AND " + DAY_SQL + "=date(?+28800,'unixepoch') AND " + _daily('result', kind, rows=True) + revision + " ORDER BY created, id",
@@ -520,13 +543,14 @@ def _sources(typ, kind):
     return ('job', 'assess', 'exam')
 
 
-def _where(src, uid, typ, kind, pack, before, version):
+def _where(src, uid, typ, kind, pack, before, version, c=None):
     if src == 'job':
         w, a = ["user_id=?", "status='complete'", RECORD], [uid]
         if kind:
             w.append('kind=?'); a.append(JOB_OF[kind])
         if kind == 'shadow' and version:
-            w.append(_shadow_key('result') + '=?'); a.append(version)
+            q, vs = _in('result', _same_text(c, pack, version) if c is not None else (version,))
+            w.append(q[5:]); a.extend(vs)
         if typ:
             w.append(TYPE_SQL[typ])
         col = 'pack'
@@ -560,10 +584,10 @@ def listing(c, uid, q):
     for src in _sources(typ, kind):
         if not _table(c, TABLE[src]):
             continue
-        w, a = _where(src, uid, typ, kind, pack, before, one('shadow_version'))
+        w, a = _where(src, uid, typ, kind, pack, before, one('shadow_version'), c)
         rows += [(r['created'], src, r) for r in c.execute('SELECT %s FROM %s WHERE %s ORDER BY created DESC, id DESC LIMIT ?'
                                                            % (COLS[src], TABLE[src], w), (*a, limit + 1))]
-        w, a = _where(src, uid, typ, kind, pack, None, one('shadow_version'))
+        w, a = _where(src, uid, typ, kind, pack, None, one('shadow_version'), c)
         n = c.execute('SELECT COUNT(*) n, MAX(created) m FROM %s WHERE %s' % (TABLE[src], w), a).fetchone()
         total += n['n']
         last = n['m'] if n['m'] is not None and (last is None or n['m'] > last) else last
@@ -890,7 +914,7 @@ def record_id(c, uid, rid='', request_id=''):
     if _job(c, uid, 'j%d' % row['id']):
         return 'j%d' % row['id']
     if row['kind'] in DAILY:
-        revision, args = _revision(row)
+        revision, args = _revision(row, c)
         rec = c.execute("SELECT id FROM lab_jobs WHERE user_id=? AND kind=? AND pack IS ? AND status='complete' AND " + DAY_SQL +
                         "=date(?+28800,'unixepoch') AND " + RECORD + revision, (uid, row['kind'], row['pack'], row['created'], *args)).fetchone()
         return 'j%d' % rec['id'] if rec else ''

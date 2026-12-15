@@ -251,11 +251,12 @@ class GrammarWrites(Db):
             paper = es.paper(self.c, self.uid, next(k for k in es.EXAMS if es.EXAMS[k]['book'] in vs.book_words()))[0]
             grammar = [x['id'] for x in next(p for p in paper['parts'] if p['key'] == 'grammar')['items']]
             items = [x['id'] for x in nx.get(self.c, self.uid, '/api/next/placement', {})[0]['items']]
-            show([grammar[0], items[0]], NOW - 60)
+            placed = next(i for i in items if i not in grammar)  # both are drawn at random; one in both would be answered twice at one instant
+            show([grammar[0], placed], NOW - 60)
             with switched():
                 es.submit(self.c, self.uid, {'paper': paper['paper'], 'answers': {'grammar': [self.right(i) for i in grammar]}, 'seconds': 60})
                 GB.placement_score(self.c, self.uid, {'answers': [{'question': i, 'choice': self.right(i)} for i in items], 'final': True}, NOW)
-        for src, first in (('next-exam', grammar[0]), ('next-place', items[0])):
+        for src, first in (('next-exam', grammar[0]), ('next-place', placed)):
             rows = {r['item']: r['assisted'] for r in self.c.execute('SELECT item, assisted FROM learning_events WHERE source LIKE ?', (src + ':%',))}
             self.assertGreater(len(rows), 1)
             self.assertEqual(rows.pop(str(first)), 1, src)

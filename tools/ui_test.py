@@ -696,6 +696,20 @@ def run_device(pw, dev, opts):
     shown = pg.evaluate("() => [...document.querySelectorAll('#gains [data-gp]')].filter(p => !p.hidden).map(p => p.dataset.gp)")
     check(dev, 'read: a tab of 这篇的收获 shows only its own part', shown == ['words'], shown)
     pg.evaluate("document.getElementById('gains').open = false")
+    # a move of 2 px or less (a finger resting on the glass, a rubber-band settling) leaves the bar as it is; more than that
+    # hides it on the way down and shows it on the way up (handoff 5.16: it flickered). Each move is followed by its own
+    # scroll event, so nothing depends on how long the machine takes. The page is made taller for it:
+    # on the upright tablet, where this bar is drawn, the text alone scrolls less than the 140 px the bar stays for.
+    bar_seq = pg.evaluate("""async () => {
+        const bar = document.querySelector('.bar'), out = [], page = document.getElementById('view'), was = page.style.paddingBottom;
+        page.style.paddingBottom = '1200px'; scrollTo(0, 0); await new Promise(r => setTimeout(r, 100));
+        for (const y of [200, 201, 203, 202, 200, 190, 191, 189, 220, 218, 219, 100]) {
+          const done = new Promise((yes, no) => { addEventListener('scroll', () => yes(), { once: true }); setTimeout(() => no(new Error('no scroll event at ' + y)), 5000); });
+          scrollTo(0, y); await done; out.push([Math.round(scrollY), bar.classList.contains('hide')]);
+        }
+        page.style.paddingBottom = was; return out; }""")
+    check(dev, 'read: the bar hides on the way down, shows on the way up, and a move of 1–2 px changes nothing',
+          bar_seq == [[200, True], [201, True], [203, True], [202, True], [200, True], [190, False], [191, False], [189, False], [220, True], [218, True], [219, True], [100, False]], bar_seq)
     # step switch from far down the page: the first question is visible right under the step bar
     pg.evaluate("scrollTo(0, document.scrollingElement.scrollHeight)")
     pg.wait_for_timeout(200)
@@ -7550,6 +7564,110 @@ PHASE1_COOKIE = {'name': 'flow_phase1', 'value': '1', 'url': BASE}
 IELTS_COOKIE = {'name': 'flow_ielts', 'value': '1', 'url': BASE}
 
 
+def round2_checks(browser, errs):
+    """Four things found on an iPad when the day's changes were tried together (B8's second round, 2026-12-15): 理解's 下一题
+    in the column, the word list's filter when the window becomes a narrow one, the filters' words in English, and 全部练习
+    on the way back from one of its rows."""
+    dev = 'tablet-pages'
+    sizes = ((1024, 768), (1180, 688), (1180, 820))
+
+    def open_(w, h, hash_, en=False, big=False, first_week=False):
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True,
+                                  service_workers='block', reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english' if en else 'tablet']['token'], 'url': BASE}] + ([PHASE1_COOKIE] if first_week else []))
+        if en:
+            ctx.add_init_script(EN_ONCE)
+        if big:
+            ctx.add_init_script("localStorage.setItem('flow-next-text', JSON.stringify({ look: 'big' }))")
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        if big:  # this page only: the account's other pages keep their size
+            pg.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {'look': 'big'}}))
+        if first_week:  # changed in the page, not by a route that asks the server again: that one has no second try when a connection is refused
+            pg.add_init_script("""(() => { const real = window.fetch; window.fetch = (u, o) => real(u, o).then(r => !String(u && u.url || u).includes('/api/next/home') ? r : r.clone().json().then(b => {
+              if (b && b.path && b.path.line) b.path.line.stage = 'first-week';
+              return new Response(JSON.stringify(b), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }, () => r)); })()""")
+        pg.goto(BASE + '/' + hash_, wait_until='load'); settle(pg); pg.wait_for_timeout(400)
+        return ctx, pg
+
+    # ---- 理解 sideways: after an answer 下一题 is on screen without scrolling the column, and what the learner chose still shows
+    for w, h, en in [(*x, False) for x in sizes] + [(1024, 768, True)]:  # English in large text: the longest
+        ctx, pg = open_(w, h, f'#/m/{PID}/check', en=en, big=en)
+        pg.wait_for_selector('#studySide .ans', timeout=8000)
+        bad = []
+        for k in range(12):
+            pg.evaluate("""() => { const key = [...document.querySelectorAll('#studySide .ans')]; key[key.length - 1].click(); }""")
+            pg.wait_for_selector('#studySide #chkGo', timeout=6000); pg.wait_for_timeout(400)
+            got = pg.evaluate("""() => { const col = document.querySelector('#studySide'), c = col.getBoundingClientRect(), b = document.querySelector('#chkGo').getBoundingClientRect(),
+                res = document.querySelector('#studySide .chk-res').getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+              const kept = [...document.querySelectorAll('#studySide .chk-o:not(.gone) .ans')].map(x => x.getBoundingClientRect().bottom);
+              col.scrollTop = 1e5; const last = [...document.querySelectorAll('#studySide .chk-it')].pop().getBoundingClientRect(), under = document.querySelector('#studySide .chk-res').getBoundingClientRect();
+              const reach = last.bottom <= under.top + 1; col.scrollTop = 0;
+              return { button: [Math.round(b.top), Math.round(b.bottom)], column: [Math.round(c.top), Math.round(c.bottom)], hit: !!at && at.id === 'chkGo', answers: Math.max(...kept) <= res.top + 1, reach, go: document.querySelector('#chkGo').textContent }; }""")
+            if not (got['hit'] and got['button'][1] <= got['column'][1] and (got['answers'] or en) and got['reach']):
+                bad.append((k + 1, got))
+            if got['go'] in ('看结果', 'See results'):
+                break
+            pg.click('#chkGo'); pg.wait_for_timeout(300)
+        check(dev, f'理解 sideways, {w}×{h}{", English, large text" if en else ""}: after each answer 下一题 can be tapped without scrolling the column{"" if en else ", the answers stay in sight"} and the list of questions can be scrolled clear of it',
+              not bad and got['go'] in ('看结果', 'See results'), bad[:2])
+        ctx.close()
+
+    # ---- the word list: a filter of the wide page stays chosen, and named, when the window becomes a narrow one
+    pressed = "[...document.querySelectorAll('.wp-filt [data-f]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.f)"
+    for f in ('known', 'new'):
+        ctx, pg = open_(1024, 768, '#/cards')
+        asked, rows = [], "document.querySelectorAll('#listSlot [data-card]').length"
+        pg.on('request', lambda r: asked.append(re.search(r'[?&]f=([a-z]*)', r.url).group(1)) if '/api/next/cards?' in r.url else None)
+        whole = pg.evaluate(rows)
+        pg.click(f'.wp-filt [data-f="{f}"]'); pg.wait_for_timeout(600)
+        pg.set_viewport_size({'width': 507, 'height': 768}); pg.wait_for_timeout(1200)
+        narrow = pg.evaluate(pressed); drawn = asked[-1:]
+        wide = pg.evaluate("document.documentElement.scrollWidth - innerWidth")
+        pg.click('.wp-filt [data-f=""]'); pg.wait_for_timeout(500)
+        every = (pg.evaluate(pressed), pg.evaluate(rows))
+        check(dev, f'单词 from 1024 to a split window of 507 with the filter "{f}": the filter in force is the one shown as chosen, and 全部 takes it off',
+              narrow == drawn == [f] and wide <= 0 and every == ([''], whole) and whole > 0, (narrow, drawn, wide, every))
+        ctx.close()
+    ctx, pg = open_(507, 768, '#/cards/word')
+    pg.set_viewport_size({'width': 1024, 'height': 768}); pg.wait_for_timeout(1200)
+    check(dev, '单词 from a split window with the filter 单词 to the whole screen: 单词 is still the one chosen', pg.evaluate(pressed) == ['word'], pg.evaluate(pressed))
+    ctx.close()
+
+    # ---- the filters in English: no word runs out of its own button
+    for w, h, big, f in ((1024, 768, False, ''), (1180, 820, False, ''), (1366, 1024, False, ''), (1024, 768, False, 'word'), (820, 1180, False, ''), (507, 768, False, 'known'), (320, 768, False, 'known'), (1024, 768, True, ''), (320, 768, True, 'known')):
+        ctx, pg = open_(w, h, '#/cards' + ('/' + f if f else ''), en=True, big=big)
+        got = pg.evaluate("""() => { const all = [...document.querySelectorAll('.wp-filt button')].map(b => { const r = document.createRange(); r.selectNodeContents(b);
+            const t = r.getBoundingClientRect(), x = b.getBoundingClientRect(); return { t: b.textContent, spill: Math.round(Math.max(x.left - t.left, t.right - x.right)), h: Math.round(x.height), lines: r.getClientRects().length }; });
+          const box = document.querySelector('.wp-filt').getBoundingClientRect(), last = [...document.querySelectorAll('.wp-filt button')].map(b => b.getBoundingClientRect().right);
+          return { look: document.documentElement.dataset.look, on: [...document.querySelectorAll('.wp-filt [aria-pressed="true"]')].map(b => b.dataset.f), all, out: Math.max(...last) > box.right + 1, wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, f'the word filters in English, {w}×{h}{", large text" if big else ""}{", " + f if f else ""}: every word inside its own button on one line, the one in force chosen',
+              got['look'] == ('big' if big else 'std') and got['on'] == [f] and len(got['all']) >= 3 and all(x['spill'] <= 0 and x['lines'] == 1 for x in got['all']) and not got['out'] and got['wide'] <= 0, got)
+        ctx.close()
+
+    # ---- 练习 in the first week: 全部练习 opened, a row of it, then back: open still, where it was left
+    for w, h in ((1024, 768), (768, 1024), (390, 844)):
+        for how in ('back', 'link') if w == 1024 else ('back',):
+            ctx, pg = open_(w, h, '#/practice', first_week=True)
+            pg.wait_for_selector('details.pc-fold', state='attached', timeout=8000); pg.wait_for_timeout(800)
+            first = pg.evaluate("document.querySelector('details.pc-fold').open")
+            pg.click('details.pc-fold > summary'); pg.wait_for_timeout(200)
+            row = pg.locator('details.pc-fold .pc-row[href="#/follow"]'); row.scroll_into_view_if_needed(); pg.wait_for_timeout(200)
+            before = pg.evaluate("Math.round(scrollY)"); row.click()
+            pg.wait_for_function("location.hash === '#/follow'"); settle(pg); pg.wait_for_timeout(600)
+            if how == 'back':
+                pg.go_back()
+            else:
+                pg.evaluate("location.hash = '#/practice'")
+            pg.wait_for_selector('details.pc-fold', state='attached', timeout=8000); settle(pg); pg.wait_for_timeout(1200)
+            after = pg.evaluate("({ open: document.querySelector('details.pc-fold').open, y: Math.round(scrollY), row: (r => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('details.pc-fold .pc-row[href=\"#/follow\"]').getBoundingClientRect()) })")
+            pg.click('details.pc-fold > summary') if after['open'] else None
+            pg.wait_for_timeout(200); go(pg, '#/follow'); go(pg, '#/practice'); pg.wait_for_timeout(600)
+            shut = pg.evaluate("document.querySelector('details.pc-fold').open")
+            check(dev, f'全部练习 opened, a row of it and back ({how}), {w}×{h}: still open, the page where it was left; folded by the learner it stays folded',
+                  not first and after['open'] and abs(after['y'] - before) <= 2 and after['row'] and not shut, (first, before, after, shut))
+            ctx.close()
+
+
 def tablet_pages_run(pw):
     """考试做题、雅思写作、口语情景 on a tablet held sideways (B9, 2026-12-09; 99-zz-tablet-b4.css, examPaged, speakTablet): the
     run of devices has a tablet upright only. Sideways the question is beside its options and the text beside its
@@ -7699,6 +7817,7 @@ def tablet_pages_run(pw):
               return { shown: !!a && a.offsetParent !== null, tall: r ? Math.round(r.height) : 0, focus: document.body.classList.contains('focus'), bar: document.querySelector('.bar').getClientRects().length > 0 }; }""")
             check(dev, f'口语情景 in the home-screen app, {w}×{h}: no bar, so the page\'s own 「← 口语路线」 stays, 44 px to tap', back['focus'] and not back['bar'] and back['shown'] and back['tall'] >= 44, back)
             ctx.close()
+        round2_checks(browser, errs)
         check(dev, 'no script errors', not errs, errs[:3])
     finally:
         browser.close()
