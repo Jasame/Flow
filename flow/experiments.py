@@ -7,7 +7,8 @@
   in the repository), and keeps it: the same on every device. None means "do it the ordinary way": no comparison running,
   no salt, not the 内测版, not signed in, a teacher, under 14 or no age on record, or 「参加效果对比」 switched off.
 - Only that one row is kept (which comparison, which group, when): 90 days past the end it goes (prune), and switching
-  off deletes the account's rows at once. Nothing else is collected, and the pages of consent, privacy, fees and AI
+  off deletes the account's rows at once. The picture comparison splits words, not accounts: its group is
+  next_reviews.pic_held (vocab_service.pic_pair), emptied at the same moment. Nothing else is collected, and the pages of consent, privacy, fees and AI
   quota are never what is compared.
 """
 import hashlib, os, time
@@ -45,7 +46,7 @@ def state(c, uid):
 
 
 def set_switch(c, uid, data):
-    """POST /api/next/experiments {on: bool}: off deletes the account's groups at once."""
+    """POST /api/next/experiments {on: bool}: off deletes the account's groups at once, the ones in its reviews too."""
     on = data.get('on')
     if type(on) is not bool:
         return {'error': '参数不正确'}, 400
@@ -54,6 +55,7 @@ def set_switch(c, uid, data):
     else:
         c.execute('INSERT OR IGNORE INTO exp_optout(user_id, created) VALUES(?,?)', (uid, time.time()))
         c.execute('DELETE FROM exp_assignments WHERE user_id=?', (uid,))
+        c.execute('UPDATE next_reviews SET pic_held=NULL WHERE user_id=? AND pic_held IS NOT NULL', (uid,))
     c.commit()
     return {'on': on}, 200
 

@@ -113,6 +113,20 @@ class HoldOutTests(WordImageBase):
         with patch.dict(ex.EXPERIMENTS, {}, clear=True):    # and as it ships, with no comparison listed
             self.assertEqual(self.rating(pic=1, claim='know', view='simple'), (None, None, None, None))
 
+    def test_switching_off_empties_the_learners_own_groups_at_once(self):  # 隐私和数据「可以关掉」, B6
+        self.salt(True)
+        self.rating(pic=0, claim='know', view='simple', mode='recognize')
+        self.c.execute('INSERT INTO next_reviews(user_id, card, rating, created, pic, pic_held) '
+                       'SELECT 2, card, rating, created, 1, 0 FROM next_reviews'); self.c.commit()
+        held = lambda uid: [tuple(r) for r in self.c.execute('SELECT pic, pic_held FROM next_reviews WHERE user_id=?', (uid,))]
+        self.assertEqual(ex.set_switch(self.c, 1, {'on': True}), ({'on': True}, 200))
+        self.assertEqual((held(1), held(2)), ([(0, 1)], [(1, 0)]))     # on: nothing changes
+        self.assertEqual(ex.set_switch(self.c, 1, {'on': False}), ({'on': False}, 200))
+        self.assertEqual((held(1), held(2)), ([(0, None)], [(1, 0)]))  # off: one's own, nobody else's; the review stays
+        self.everyone_keeps_the_picture('switched off from the page')
+        self.assertEqual(ex.set_switch(self.c, 1, {'on': True}), ({'on': True}, 200))
+        self.assertEqual(held(1), [(0, None)])                         # on again: not brought back
+
     def test_a_round_writes_the_group_row_and_a_rating_does_not(self):
         self.rating(pic=1)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM exp_assignments').fetchone()[0], 0)
