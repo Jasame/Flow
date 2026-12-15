@@ -2978,3 +2978,10 @@
   - #938 「已达成 N 周」不再变少：达成的周单独记一条（内测版）（听和说、今日和计划、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 8 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49479536421
+
+### b365 · 2026-12-15 14:52
+- main `5867ac2`，构建 `bf85326`
+- 新合并的 PR（自 b364 起）：
+  - #948 CI：msi-watch 遇到 GitHub 5xx 不再把整轮判红（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49482860211
