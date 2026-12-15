@@ -45,7 +45,8 @@ export class Bridge {
    * (mail, 加到手机日历); notify/ stays ready, and the commands still answer.
    * 'privacy' as Android's (docs/native-bridge.md §10): the first start's question and what 「我的 → 设置」 offers about it.
    */
-  static readonly FEATURES: string[] = Site.beta ? ['audio', 'rec', 'privacy', 'lesson'] : ['audio', 'rec', 'privacy'];
+  /** 'filepick': a page's <input type=file> opens the system's picker (onShowFileSelector, 1000003 on); an older shell lacks it. */
+  static readonly FEATURES: string[] = Site.beta ? ['audio', 'rec', 'privacy', 'filepick', 'lesson'] : ['audio', 'rec', 'privacy', 'filepick'];
 
   readonly proxy: BridgeProxy = new BridgeProxy(this);
   private web: webview.WebviewController;

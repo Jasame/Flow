@@ -420,6 +420,7 @@ product `default`（cn.flowlang.app.beta，「语流内测」，flow.jasa.hk）�
   - 后台继续放、来电打断后接着放：用原来的长时任务和 AVSession，没改。
   - 提醒：鸿蒙的后台代理提醒还没开通（`has('notify')` 为 false），所以 `GET /api/next/remind` 的本地通知这一块鸿蒙没有做，仍用邮件和日历。
   - 模拟器上试过：章节上一段、下一段、`seekTo`、pin 和从文件放、换账号清掉。真机（锁屏、控制中心、来电）要用户试。
+- **选文件 `filepick`**（鸿蒙，版本号 1000003 起）：`FlowApp.has('filepick')` 为真，说明网页的 `<input type=file>` 会弹系统自己的选择器（文档走「文件」选择器按 accept 的后缀过滤，图片走图库）。旧壳（1000002 及以前）没有这一项，网页照旧藏起「从字幕文件导入」「从 PDF 导入」。
 - **静音开关**：`hdc shell aa start -a EntryAbility -b cn.flowlang.app.beta --pb flow.mute true`（调试包和内测包）。打开以后：AVPlayer 音量 0，网页的 `<audio>` 静音，Web Audio 接一个音量为 0 的节点，speechSynthesis 不出声。
 - **测试**：
   - 本地单元测试（hypium）：排期、句子、WAV、.ics 解析、第一次打开的规则；
