@@ -4127,6 +4127,18 @@ def speak_bar_check(browser):
     y2 = pg.evaluate('scrollY')
     check(dev, '口语情景, the finger moves, a sentence is written in, then the scroll event comes (in that order): the page stays where the finger took it, also with the sentences after',
           y[0] > 300 and y[1] == y[0] - 300 and abs(y1 - y[1]) <= 2 and abs(y2 - y[1]) <= 2 and not errors, {'at the end': y[0], 'the finger took it to': y[1], 'a moment later': y1, 'after two more sentences': y2, 'errors': errors[:1]})
+    finish(pg)
+    # A light flick on an iPad (B8): the finger has moved, the page has not heard of any scroll yet, and a sentence is
+    # written in. The page does not go after it while the hand is on the page (that stopped the flick dead); with no
+    # scrolling come of it, it follows a moment later. When the page asked to scroll is timed from the finger's move.
+    begin(pg); pg.wait_for_timeout(1800)
+    pg.evaluate("""() => { const real = window.scrollBy.bind(window), t0 = performance.now(); window.__by = [];
+      window.scrollBy = function (o) { window.__by.push(Math.round(performance.now() - t0)); real(o); };
+      window.dispatchEvent(new Event('touchmove'));
+      const b = [...document.querySelectorAll('#chat .msg.ai .b')].pop(); b.textContent += ' ' + 'One more sentence is written in just now. '.repeat(3); }""")
+    pg.wait_for_timeout(1500); by = pg.evaluate('window.__by'); x = pg.evaluate(READ)
+    check(dev, '口语情景, the finger has just moved and a sentence is written in: the page waits (0.4 s) before it goes after it, then follows',
+          len(by) >= 1 and by[0] >= 380 and x['stuck'] and clear(x) and not errors, {'asked to scroll at (ms after the finger)': by, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
     finish(pg); ctx.close()
     # the screen turned upright some seconds after the learner scrolled by hand (back, and to the end again), the browser
     # throwing the page to its top first as iOS does: that jump is not the learner reading back, the last answer is in sight

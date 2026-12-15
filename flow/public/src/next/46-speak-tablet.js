@@ -92,7 +92,11 @@
     //   in the second after. An iPad still turning drops a smooth scroll begun then and sends nothing more, or moves
     //   the page itself up to 0.6 s later (B8), so the last answer stayed out of sight. A learner who has scrolled
     //   back by then is left where they are, as always.
-    let tail = null, due = 0, atEnd = true, byHand = 0, lastY = 0, jump = 0;
+    // - While the learner's hand is on the page (hold: a moment after each move of theirs, and while their scrolling goes
+    //   on) the page does not go after a growing answer; it looks again once that is over. An iPad moves the page first
+    //   and tells of the scroll a frame or two later, or not before the finger has lifted: the page going to the end in
+    //   between stopped a light flick dead, and the learner was back at the end without having read anything (B8).
+    let tail = null, due = 0, atEnd = true, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0;
     const HAND = ['touchmove', 'wheel', 'keydown', 'mousedown'];
     const vv = window.visualViewport;
     const where = () => {
@@ -115,6 +119,8 @@
       if (!w) { tail = chat.lastElementChild; return; }
       const fresh = w.m !== tail; tail = w.m;
       if (fresh) atEnd = true;
+      const wait = hold - Date.now();
+      if (!fresh && wait > 0) { clearTimeout(later); later = setTimeout(soon, wait + 20); return; }
       if (!atEnd || w.under <= 1) return;  // reading back; or clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
       if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED || Date.now() < jump ? 'auto' : 'smooth' });
@@ -126,12 +132,12 @@
       const now = Date.now(), y = vv ? vv.pageTop : scrollY, back = y < lastY - 1;
       lastY = y;
       if (gone() || now > byHand) return;
-      byHand = now + 400;
+      byHand = now + 400; hold = Math.max(hold, now + 200);
       const w = where();
       if (!w) return;
       if (w.under <= 24 || w.over <= 24) atEnd = true; else if (back) atEnd = false;
     }
-    function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) byHand = Date.now() + 1200; }
+    function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
     lastY = vv ? vv.pageTop : scrollY;
