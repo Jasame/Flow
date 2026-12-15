@@ -54,7 +54,7 @@ class QuotaTests(unittest.TestCase):
   self.assertEqual(status,429);model.assert_not_called()
 
  def used(self,uid,*days_ago):
-  for d in days_ago:self.c.execute('INSERT OR REPLACE INTO ai_usage VALUES(?,?,3)',(uid,time.strftime('%Y-%m-%d',time.gmtime(time.time()-d*86400))))
+  for d in days_ago:self.c.execute('INSERT OR REPLACE INTO ai_usage VALUES(?,?,3)',(uid,time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600-d*86400))))
   self.c.commit()
 
  def test_site_ceiling_grows_with_learners_who_come_back(self):  # the owner 2026-11-25: 「按照人数动态设置」 → 「两层都做」

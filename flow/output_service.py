@@ -216,12 +216,30 @@ def _setup_line(scene, role):
     return bool(role) and bool(re.search(r'(?:你|you)\s*(?:是|来?扮演|演|are|play)[^，。；,.;]*?' + re.escape(role), scene, re.I))
 
 
+def _round_mode(c, uid, data, sid):
+    """The mode of the round this request belongs to. 结束 saves the round, which moves the learner's next round on
+    (first -> challenge), so the same request sent again (a lost reply) must not read the mode afresh: it would be a
+    different request (409, and the page's new number cost another call and booked another round, 2026-12-15, Q1).
+    A finished 结束 under this number has its round's mode in its stored result; that mode is used."""
+    rid = data.get('request_id')
+    if data.get('end') and isinstance(rid, str):
+        row = c.execute("SELECT result FROM lab_jobs WHERE user_id=? AND request_id=? AND kind='next-dialog' AND status='complete'",
+                        (uid, rid)).fetchone()
+        try:
+            got = json.loads(row['result']).get('mode') if row and row['result'] else None
+        except ValueError:
+            got = None
+        if got in ('first', 'challenge', 'swap'):
+            return got
+    return __import__('scenarios').mode_for(c, uid, sid)
+
+
 def dialog(c, uid, data):
     """Role-play around the material's speaking task, or a scene of the speaking route (data['scenario']).
     The client keeps the history; each call is one AI turn."""
     SC = __import__('scenarios')
     sid = data.get('scenario') if isinstance(data.get('scenario'), str) else None
-    sc = SC.pack(sid, SC.mode_for(c, uid, sid)) if sid in SC.SCENES else None
+    sc = SC.pack(sid, _round_mode(c, uid, data, sid)) if sid in SC.SCENES else None
     prof = nx.profile(c, uid) or {}
     if sc:
         p, level = sc, prof.get('level') or sc['cefr']

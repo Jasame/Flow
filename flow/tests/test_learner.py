@@ -467,7 +467,7 @@ class TranslationSourceUI(unittest.TestCase):
         script = """
 const assert = require('assert').strict;
 const id = 'pack', variant = {variant_level: 'B1'}, esc = s => s, zhEn = (zh, en) => en, enLookup = () => null;
-const calls = [], rid = () => String(calls.length);
+const calls = [], sameRid = () => String(calls.length);
 const api = (path, body) => new Promise((resolve, reject) => calls.push({body, resolve, reject}));
 const retry = {}, source = {isConnected: true, querySelector: () => retry}, button = {};
 """ + loader + """

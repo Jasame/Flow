@@ -992,7 +992,7 @@
       else if (name === 'radar') { setNav('radar'); await (a === 'goals' ? radarGoals() : a === 'test' && (b === 'reading' || b === 'listening') ? assessComprehension(b) : a === 'test' && (b === 'speaking' || b === 'writing') ? assessJudged(b) : a === 'test' ? radarTests() : radarView()); }
       else if (name === 'growth') { setNav('me'); await growthView(a ? decodeURIComponent(a) : ''); }
       else if (name === 'two') { setNav('today'); await twoView(decodeURIComponent(a || '')); }  // 听两句、答一句 (26-two-lines.js)
-      else if (name === 'mix') { setNav('practice'); await mixView(a === 'pair' || a === 'topic' || a === 'exam' || a === 'more' ? a : 'due', b ? decodeURIComponent(b) : ''); }
+      else if (name === 'mix') { setNav('practice'); await mixView(['pair', 'topic', 'exam', 'more', 'node', 'firm', 'recheck'].indexOf(a) >= 0 ? a : 'due', b ? decodeURIComponent(b) : ''); }
       else if ((name === 'm' && a) || name === 'walk') {
         const walk = name === 'walk';
         setNav(walk ? 'practice' : 'today');

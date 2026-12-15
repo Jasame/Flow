@@ -181,7 +181,7 @@
     };
     view.querySelectorAll('[data-enrich]').forEach(b => b.onclick = async () => {
       b.disabled = true; b.innerHTML = '<span class="spin"></span> 正在出题…';
-      try { await api('/api/next/import/enrich', { id: b.dataset.enrich, request_id: rid('ie') }); if (!current()) return; delete MAT[b.dataset.enrich]; toast('已生成导读、理解题和表达'); importView(); }
+      try { await api('/api/next/import/enrich', { id: b.dataset.enrich, request_id: sameRid('ie', b.dataset.enrich) }); if (!current()) return; delete MAT[b.dataset.enrich]; toast('已生成导读、理解题和表达'); importView(); }
       catch (x) { if (!current()) return; toast(x.message); b.disabled = false; b.textContent = '✦ AI 出题和挑表达'; }
     });
     view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm(zhEn('删除这篇文章？'))) return; try { await api('/api/next/import/delete', { id: b.dataset.del }); if (current()) importView(); } catch (x) { if (current()) toast(x.message); } });

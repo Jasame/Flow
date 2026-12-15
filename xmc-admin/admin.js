@@ -120,7 +120,7 @@
       var todo = [];
       if (isAdmin() && d.feedback_open) todo.push(['#feedback', '待处理的问题反馈', n(d.feedback_open) + ' 条']);
       if (isAdmin() && d.errors_24h) todo.push(['#errors', '近 24 小时服务器出错', n(d.errors_24h) + ' 次']);
-      if (d.daily.status === 'failed' || d.daily.status === 'interrupted') todo.push(['#tasks', '今日热点没有生成成功', '去重新生成']);
+      if (d.daily.status === 'failed' || d.daily.status === 'interrupted') todo.push(['#tasks', '今日一读没有生成成功', '去重新生成']);
       if (d.task === 'running') todo.push(['#tasks', '例句预生成正在运行', '看进度']);
       if (d.backup && !d.backup.ok) todo.push(['#tasks', '最近一次备份失败', when(d.backup.created)]);
       if (isAdmin() && d.paused && d.paused.due) todo.push(['#tasks', d.paused.on ? '暂停满 30 天的账号还没删（备份不在）' : '暂停满 30 天、等待删除的账号', n(d.paused.due) + ' 个']);
@@ -152,10 +152,10 @@
             '<dt>全站每日上限</dt><dd>' + (ai.site_limit ? n(ai.site_limit) + ' 次' : '不限') + (lim.site_limit_source === 'console' ? ' <span class="pill">后台设置</span>' : '') + '</dd>' +
             '<dt>重置时间</dt><dd>每天北京时间 00:00</dd></dl>' +
             '<p><a class="btn" href="#ai">看明细' + (isAdmin() ? '、改额度' : '') + '</a></p></section>' +
-          '<section class="card"><h2>备份和每日热点</h2><dl class="kv">' +
+          '<section class="card"><h2>备份和今日一读</h2><dl class="kv">' +
             '<dt>最近备份</dt><dd>' + (d.backup ? (d.backup.ok ? '成功 · ' : '<span class="err">失败</span> · ') + esc(when(d.backup.created)) : '还没有备份记录') + '</dd>' +
-            '<dt>今日热点</dt><dd>' + esc(DAILY[d.daily.status] || d.daily.status) +
-              (d.daily.enabled ? '' : '（服务器没有开启联网检索，FLOW_AI_GROUNDING）') + (d.daily.error ? '<div class="muted">' + esc(d.daily.error) + '</div>' : '') + '</dd>' +
+            '<dt>今日一读</dt><dd>' + esc(DAILY[d.daily.status] || d.daily.status) +
+              (d.daily.enabled ? '' : '（服务器没有开启，FLOW_AI_GROUNDING）') + (d.daily.error ? '<div class="muted">' + esc(d.daily.error) + '</div>' : '') + '</dd>' +
             '<dt>最近几天</dt><dd>' + (d.daily.latest.length ? d.daily.latest.map(function (x) { return esc(x.day.slice(5)); }).join('、') : '—') + '</dd>' +
           '</dl><p><a class="btn" href="#tasks">后台任务 →</a></p></section>' +
         '</div>';
@@ -1581,13 +1581,13 @@
       '<dt>全站</dt><dd>' + n(t.tts_site_chars) + ' · ' + ts('tts_site_chars') + '</dd>' +
       '<dt>导入文章（每账号）</dt><dd>' + n(t.tts_import_chars) + ' · ' + ts('tts_import_chars') + '</dd>' +
       '<dt>导入文章最多用到全站的</dt><dd>' + t.tts_import_percent + '%（剩下的留给 AI 回复和口语）· ' + ts('tts_import_percent') + '</dd>' +
-      '<dt>夜里和今日热点提前生成</dt><dd>' + n(t.tts_prewarm_chars) + ' · ' + ts('tts_prewarm_chars') + '</dd></dl>' +
+      '<dt>夜里和今日一读提前生成</dt><dd>' + n(t.tts_prewarm_chars) + ' · ' + ts('tts_prewarm_chars') + '</dd></dl>' +
       (isAdmin() ? '<form class="form" id="ttsF" style="margin-top:14px"><div class="row">' +
         '<label><span>每账号（字符）</span>' + inp('ttsU', 'tts_user_chars', 10000000) + '</label>' +
         '<label><span>全站（字符）</span>' + inp('ttsS', 'tts_site_chars', 10000000) + '</label></div><div class="row">' +
         '<label><span>导入文章每账号（字符）</span>' + inp('ttsI', 'tts_import_chars', 10000000) + '</label>' +
         '<label><span>导入文章最多用到全站的（%）</span>' + inp('ttsP', 'tts_import_percent', 100) + '</label></div>' +
-        '<label><span>夜间和热点提前生成（字符）</span>' + inp('ttsWarm', 'tts_prewarm_chars', 10000000) + '</label>' +
+        '<label><span>夜间和今日一读提前生成（字符）</span>' + inp('ttsWarm', 'tts_prewarm_chars', 10000000) + '</label>' +
         '<p class="muted small" style="margin:0">每账号每日基础额度也适用于 AI 次数不限的账号。可在「学员 → AI 额度」单独调整个人朗读额度。导入文章自动合成，同时计入个人总量。汉字计 2 字符，其他计 1。北京时间 00:00 重置。填 0 停止对应的新合成，留空恢复服务器配置。保存立即生效。已有录音可继续听，超额时网页改用浏览器朗读。约 1 万字符 1 元（CosyVoice 标价）。</p>' +
         '<div class="row"><button class="btn primary">保存</button></div></form>' : '') + '</section>';
   };
@@ -1834,7 +1834,7 @@
     }).catch(function (e) { if (current() && !lost(e)) box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
   }
 
-  /* ---------- 后台任务：例句预生成、每日热点、备份 ---------- */
+  /* ---------- 后台任务：例句预生成、今日一读、备份 ---------- */
   var TK = { timer: null };
   var TASK_STATE = { idle: ['还没运行过', 'off'], running: ['正在运行', ''], waiting: ['等半价时段', 'off'], done: ['做完了', ''], left: ['停在中途（到了请求上限或连续失败）', 'warn'], budget: ['今天的 AI 预算用完了，明天再跑', 'warn'], stopped: ['已停止', 'off'], 'no-model': ['服务器没有配置 AI 模型', 'danger'], failed: ['出错了', 'danger'], ended: ['已结束', 'off'] };
   // 数据存放在香港: accounts paused by 不同意 or 撤回; 30 days on they are deleted (privacy_service.purge_paused), but only
@@ -1857,7 +1857,7 @@
       if (!current()) return;
       var ex = d.examples, pg = ex.progress || {}, tk = ex.task || {}, st = TASK_STATE[ex.state] || [ex.state, 'off'], dl = d.daily;
       main.innerHTML =
-        '<div class="head-row"><div><h1>后台任务</h1><p class="muted">在服务器上跑的活：给词书里还没有例句的词提前写好 AI 例句、每天的热点材料、数据库备份。</p></div>' +
+        '<div class="head-row"><div><h1>后台任务</h1><p class="muted">在服务器上跑的活：给词书里还没有例句的词提前写好 AI 例句、每天的今日一读、数据库备份。</p></div>' +
         '<div class="toolbar"><button class="btn" id="reload">刷新</button></div></div>' +
         '<section class="card"><h2>例句预生成 <span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></h2>' +
           '<p class="muted">学员打开一张没有例句的单词卡时，要等几秒让 AI 现写。这里提前把例句写好存起来，学员打开就有。已经有例句的词会跳过，所以随时可以停、下次接着做。用的是网站自己的 AI 额度，不算进任何学员的次数。</p>' +
@@ -1874,8 +1874,8 @@
               '<p class="muted small" style="margin:0">一次请求写 16 个词。先试一小批（比如 20 次）看看例句质量，再放开跑。今天的 AI 预算用完时会自动停下。</p>' +
               '<div class="row"><button class="btn primary">开始</button></div></form>') : '') + '</section>' +
         '<div class="grid2">' +
-          '<section class="card"><h2>今日热点 <span class="pill ' + (dl.status === 'complete' ? '' : dl.status === 'failed' || dl.status === 'interrupted' ? 'danger' : 'off') + '">' + esc(DAILY[dl.status] || dl.status) + '</span></h2>' +
-            '<p class="muted">每天自动联网检索一条新闻，改写成一篇学习材料（未经人工审核）。每天最多试两轮。</p><dl class="kv">' +
+          '<section class="card"><h2>今日一读 <span class="pill ' + (dl.status === 'complete' ? '' : dl.status === 'failed' || dl.status === 'interrupted' ? 'danger' : 'off') + '">' + esc(DAILY[dl.status] || dl.status) + '</span></h2>' +
+            '<p class="muted">每天早上 8:10 左右，AI 写一篇原创英文短文，不联网、不写新闻，通过程序检查和模型自查才发布（没有人工审核）。没通过就马上再写一次，每天最多两次；两次都不过，学员看到往期。' + (isBeta() ? '内测版没有这个定时任务，只能在这里手动生成。' : '') + '</p><dl class="kv">' +
             '<dt>今天</dt><dd>' + esc(dl.day) + ' · 试了 ' + n(dl.attempts) + ' 次' + (dl.error ? '<div class="muted small">' + esc(dl.error) + '</div>' : '') + '</dd>' +
             '<dt>最近几天</dt><dd>' + (dl.latest && dl.latest.length ? dl.latest.map(function (x) { return esc(x.day.slice(5)); }).join('、') : '—') + '</dd></dl>' +
             (isAdmin() ? '<p>' + (dl.status === 'failed' || dl.status === 'interrupted' ? '<button class="btn primary" id="dailyAgain">重新生成</button>' :
@@ -1907,7 +1907,7 @@
     getJSON('/log').then(function (d) {
       if (!current()) return;
       main.innerHTML =
-        '<div class="head-row"><div><h1>操作记录</h1><p class="muted">管理员在后台做的每一件事都记在这里：谁、什么时候、对哪一项、结果。停用和恢复账号、退出所有设备、改水平和每日新词、员工账号、下架材料、AI 额度、例句预生成、公告、热点、导出、重设密码链接（链接本身不记录）。</p></div>' +
+        '<div class="head-row"><div><h1>操作记录</h1><p class="muted">管理员在后台做的每一件事都记在这里：谁、什么时候、对哪一项、结果。停用和恢复账号、退出所有设备、改水平和每日新词、员工账号、下架材料、AI 额度、例句预生成、公告、今日一读、导出、重设密码链接（链接本身不记录）。</p></div>' +
         '<div class="toolbar"><button class="btn" id="reload">刷新</button></div></div>' +
         (ST.me && !ST.me.roles_set ? '<section class="card"><p><b>现在所有能登录后台的人都是管理员。</b>想让一部分人只看数据：在服务器的 /etc/flow.env 里加一行 <code>FLOW_ADMIN_EMAILS=你的邮箱,另一个管理员的邮箱</code>，再重启 flow。不在名单里的人只能看数字（数据、内容、AI 用量、后台任务），看不到学员个人、问卷原文、错误详情，也不能做任何操作。</p></section>' : '') +
         '<section class="card">' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>时间</th><th>谁</th><th>做了什么</th><th>对象</th><th>结果</th></tr></thead><tbody>' + d.items.map(function (r) {

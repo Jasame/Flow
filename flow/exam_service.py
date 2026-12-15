@@ -140,12 +140,12 @@ def _vocab(rnd, book, n):
     return items
 
 
-def _grammar(c, rnd, levels, n):
+def _grammar(c, uid, rnd, levels, n):
     nodes = [x for x in nx.nodes_meta(c) if nx.node_level(x) in levels]
     rnd.shuffle(nodes)
     out = []
     for node in nodes[:n]:
-        out.extend(GB.draw(c, node, 1, rnd.random()))
+        out.extend(GB.draw(c, node, 1, rnd.random(), uid))
     return out
 
 
@@ -180,7 +180,7 @@ def paper(c, uid, exam):
         c.execute('DELETE FROM next_exam_papers WHERE user_id IS NULL AND id NOT IN (SELECT id FROM next_exam_papers WHERE user_id IS NULL ORDER BY created DESC LIMIT 299)')
     rnd = random.Random()
     n, minutes = _sized(c, uid, exam)
-    vocab, grammar, reading = _vocab(rnd, e['book'], VOCAB_N), _grammar(c, rnd, e['levels'], GRAMMAR_N), _reading(c, uid, rnd, e['reading'], n)
+    vocab, grammar, reading = _vocab(rnd, e['book'], VOCAB_N), _grammar(c, uid, rnd, e['levels'], GRAMMAR_N), _reading(c, uid, rnd, e['reading'], n)
     pid = secrets.token_urlsafe(12)
     content = {'vocab': vocab, 'grammar': [{'id': q['id']} for q in grammar],
                'reading': [{'pack': p['id'], 'answer': q['answer'], 'evidence': q.get('evidence', '')} for p in reading for q in p['questions'][:READING_Q]],

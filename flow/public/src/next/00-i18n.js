@@ -37,7 +37,8 @@
     const exact = {}, pats = [], outs = {}, all = enTable.all || {};
     Object.keys(all).forEach(k => {
       if (ZH_CHAR.test(all[k])) outs[all[k]] = 1;  // English that keeps some Chinese (「AI 生成 · AI-generated」): already done
-      if (k.indexOf('{x}') < 0) { exact[k] = all[k]; return; }
+      // {n} beside digits of its own (「每天 {n}:00」) is a pattern too: the exact look-up turns every number into {n}
+      if (k.indexOf('{x}') < 0 && !(k.indexOf('{n}') >= 0 && /\d/.test(k.replace(/\{n\}/g, '')))) { exact[k] = all[k]; return; }
       const parts = k.split(/(\{[nx]\})/), lit = parts.filter((p, i) => i % 2 === 0 && p);
       const re = new RegExp('^' + parts.map((p, i) => (i % 2 ? (p === '{n}' ? '(\\d+(?:\\.\\d+)?)' : '(.+?)') : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('') + '$');
       pats.push({ re, en: all[k], lit: lit.slice().sort((a, b) => b.length - a.length)[0] || '', size: lit.join('').length });
@@ -89,10 +90,15 @@
   // text left alone: Chinese meant to stay, and what a field holds (a field's placeholder and name are still put into English)
   const enSkip = el => !!(el && el.closest && el.closest('[data-zh],[translate="no"],script,style,textarea,[contenteditable="true"],noscript'));
   const enKeep = el => !!(el && el.closest && el.closest('[data-zh],[translate="no"]'));
+  // the closing mark left alone after a <b> (「选「<b>添加到主屏幕</b>」」): no Chinese character in it, and still Chinese.
+  // Only right after a <b>: the same marks between the words of a learner's own text stay as written
+  const EN_MARKS = { '」': '”', '）': ')' };
   function enTextNode(n) {
     const v = n.nodeValue;
-    if (!v || !ZH_CHAR.test(v) || EN_SET.get(n) === v || enSkip(n.parentElement)) return;
-    const en = enLookup(v.replace(/\s+/g, ' ').trim());
+    if (!v || EN_SET.get(n) === v) return;
+    const mark = n.previousSibling && n.previousSibling.nodeName === 'B' && EN_MARKS[v.trim()];
+    if (!mark && !ZH_CHAR.test(v) || enSkip(n.parentElement)) return;
+    const en = mark || enLookup(v.replace(/\s+/g, ' ').trim());
     if (en == null) return;
     const out = (/^\s/.test(v) ? ' ' : '') + en + (/\s$/.test(v) ? ' ' : '');
     EN_SET.set(n, out); n.nodeValue = out;

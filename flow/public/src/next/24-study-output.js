@@ -28,8 +28,9 @@
         const owner = snapOwner(), clearSent = recording ? null : submittedDraft(input);
         const current = () => out.isConnected && owner === snapOwner();
         try {
-          const body = { pack: id, request_id: rid('rt') };
+          const body = { pack: id };
           if (recording) body.audio = await MIC.payload(recording); else body.text = text;
+          body.request_id = sameRid('rt', body);
           if (!current()) return;
           const x = (await api('/api/next/retell', body)).result;
           if (!current()) return;
@@ -175,7 +176,7 @@
         submit.disabled = true;
         src.innerHTML = '<span class="spin"></span>';
         try {
-          const reply = await api('/api/next/translate/source', { pack: id, i, ...variant, request_id: rid('ts') });
+          const reply = await api('/api/next/translate/source', { pack: id, i, ...variant, request_id: sameRid('ts', [id, i, variant]) });
           if (!src.isConnected) return;
           if (!reply || typeof reply.zh !== 'string' || !reply.zh.trim()) throw new Error();
           src.textContent = reply.zh;
