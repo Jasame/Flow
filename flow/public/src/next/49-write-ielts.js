@@ -221,7 +221,7 @@
       stop(); keep();
       go.disabled = true; ta.readOnly = true; go.innerHTML = '<span class="spin"></span> 正在批改…';  // the text sent is the text on the page until the answer is back
       try {
-        const r = rid('wr'), x = (await api('/api/next/writing', { type: q.type, prompt: q.id, text, seconds: took, prev, request_id: r })).result;
+        const r = sameRid('wr', [q.type, q.id, text, prev]), x = (await api('/api/next/writing', { type: q.type, prompt: q.id, text, seconds: took, prev, request_id: r })).result;
         if (!live() || !out.isConnected || ta.value !== text) return;  // the learner moved on: nothing written into the newer page
         // a text marked on this page is a draft: what is handed in after it is compared with the first one
         if (!first) first = r;
