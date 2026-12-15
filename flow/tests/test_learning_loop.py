@@ -52,9 +52,11 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(g['labels']['tried'], '做对过')
 
 
-    def test_every_point_has_ten_questions_and_a_round_is_four_in_random_order_with_shuffled_options(self):
+    def test_every_point_has_ten_or_twenty_questions_and_a_round_is_four_in_random_order_with_shuffled_options(self):
         counts = dict(self.c.execute("SELECT node, COUNT(*) FROM questions WHERE status='published' AND node IS NOT NULL GROUP BY node").fetchall())
-        self.assertEqual(len(counts), 44); self.assertEqual(set(counts.values()), {10})
+        more = {p['node'] for b in json.loads(GB.MORE.read_text(encoding='utf-8'))['batches'] for p in b['points']}
+        self.assertEqual((len(counts), len(more)), (44, 33))
+        self.assertEqual(counts, {n: 20 if n in more else 10 for n in counts})  # ten more on 33 of them (B4, 2026-12-15)
         stored = {r['id']: json.loads(r['options']) for r in self.c.execute("SELECT id, options FROM questions WHERE node='voice-basic'")}
         seen = set()
         for _ in range(12):
