@@ -357,6 +357,66 @@ class MsiRunnerTests(unittest.TestCase):
         self.cr.watch(self.env(), api, sleep=lambda s: None, minutes=0)  # a pull request: cancelled, not re-run
         self.assertEqual([c[1] for c in calls if c[0] == 'POST'], ['actions/runs/5/cancel'])
 
+    # 2026-12-15: one 502 from GitHub made msi-watch exit with an error, and the run, with all 8 test shares green, was red:
+    # main_guard then stopped #943. The watch's own trouble must never decide a run; a real refusal still must.
+    def watch_with(self, answers, env=None, minutes=0.5):
+        """watch() against an api whose job listing answers from `answers` (an exception is raised, the last one repeats)."""
+        import urllib.error
+        calls, queue, clock = [], list(answers), [0.0]
+
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path.startswith('actions/runs/5/jobs'):
+                a = queue.pop(0) if len(queue) > 1 else queue[0]
+                if isinstance(a, Exception):
+                    raise a
+                return {'jobs': [{'name': 'ui 1/6', 'labels': ['self-hosted', 'msi'], 'status': a}]}
+            return {}
+        old = self.cr.time.monotonic
+        self.cr.time.monotonic = lambda: clock[0]
+        try:
+            out = self.cr.watch(env or self.env(GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='main'), api,
+                                sleep=lambda s: clock.__setitem__(0, clock[0] + s), minutes=minutes)
+        finally:
+            self.cr.time.monotonic = old
+        return out, calls
+
+    def http(self, code):
+        import urllib.error
+        return urllib.error.HTTPError('https://api.github.com/x', code, 'x', {}, None)
+
+    def test_a_502_once_is_asked_again_and_the_watch_goes_on(self):
+        out, calls = self.watch_with([self.http(502), 'in_progress'], minutes=5)
+        self.assertEqual(out, 'every MSI job has a machine')
+        self.assertEqual([c[0] for c in calls], ['GET', 'GET'])
+        out, calls = self.watch_with([TimeoutError('timed out'), self.http(503), 'queued', 'in_progress'], minutes=5)
+        self.assertEqual(out, 'every MSI job has a machine')
+
+    def test_a_502_every_time_ends_the_watch_without_a_verdict_and_cancels_nothing(self):
+        out, calls = self.watch_with([self.http(502)], minutes=2)
+        self.assertIn('not asked', out)
+        self.assertEqual([c for c in calls if c[0] == 'POST'], [])  # no cancel, no new run on main
+        self.assertGreater(len(calls), 2)  # it did ask again
+        out, calls = self.watch_with([OSError('network unreachable')], env=self.env(), minutes=2)
+        self.assertIn('not asked', out)
+        self.assertEqual([c for c in calls if c[0] == 'POST'], [])
+
+    def test_a_refusal_is_still_an_error(self):
+        for code in (401, 403, 404):
+            with self.assertRaises(Exception) as caught:
+                self.watch_with([self.http(code)], minutes=5)
+            self.assertEqual(caught.exception.code, code)
+
+    def test_a_machine_that_is_really_gone_is_still_cancelled_even_after_a_502(self):
+        out, calls = self.watch_with([self.http(502), 'queued'], minutes=2)
+        self.assertIn('run cancelled', out)
+        self.assertIn(('POST', 'actions/runs/5/cancel', None), calls)
+        self.assertIn(('POST', 'actions/workflows/tests.yml/dispatches', {'ref': 'main'}), calls)
+        # but not when the last question was the one GitHub did not answer: it cannot be told that the MSI is gone
+        out, calls = self.watch_with(['queued', self.http(502)], minutes=2)
+        self.assertIn('not asked', out)
+        self.assertEqual([c for c in calls if c[0] == 'POST'], [])
+
     def test_only_the_shares_can_go_to_the_msi_and_nothing_secret_goes_with_them(self):
         for job in ('backend-share', 'ui-share'):
             # a fork's pull request never reaches the MSI, whatever ci_runner.py (the pull request's own copy) printed

@@ -162,31 +162,67 @@ def decide(env, api, sleep=time.sleep):
                                       f'({busy} jobs of other runs on it, {room}); the rest to GitHub\'s machines')
 
 
+def transient(e):
+    """An answer GitHub did not give (a 5xx or 429, a timeout, no network, a half-sent body): ask again later. A refusal
+    (401, 403, 404 …) is a mistake in the setup and stays an error."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code >= 500 or e.code == 429
+    return isinstance(e, (urllib.error.URLError, OSError, ValueError))  # URLError, a timeout, a reset, bad JSON
+
+
+def ask(api, method, path, body=None, tries=1, sleep=time.sleep):
+    """api(...), asked again (after 20 s) when GitHub gave no answer; None when it still gave none after `tries`."""
+    for k in range(tries):
+        try:
+            return api(method, path, body)
+        except Exception as e:  # noqa: BLE001 - what is not transient is raised again below
+            if not transient(e):
+                raise
+            if k + 1 < tries:
+                sleep(20)
+    return None
+
+
 def watch(env, api, sleep=time.sleep, minutes=WATCH_MINUTES):
     """Wait until every job of this run sent to the MSI has started; past `minutes`, cancel the run (and for main, ask
-    for a new Tests run there). Returns what it did."""
+    for a new Tests run there). Returns what it did.
+    The watch only guards against a lost MSI, so its own trouble never decides a run: when GitHub gives no answer (a
+    502 on 2026-12-15 turned a green main red) it asks again until its time is up, and if the last question got none,
+    it ends and says so, without cancelling anything. A refusal (401, 403 …) is still an error."""
     run = env['GITHUB_RUN_ID']
     if is_main(env) and minutes == WATCH_MINUTES:
         minutes = MAIN_WATCH_MINUTES  # main may wait in the MSI's queue (decide): give it longer before calling the MSI gone
     start = time.monotonic()
     deadline = start + minutes * 60
+    unanswered = 0
     while True:
-        jobs = [j for j in api('GET', f'actions/runs/{run}/jobs?per_page=100').get('jobs', []) if on_msi(j)]
-        waiting = [j['name'] for j in jobs if j.get('status') in ('queued', 'waiting', 'pending', 'requested')]
-        if jobs and not waiting:
-            return 'every MSI job has a machine'
-        if not jobs and time.monotonic() - start > 60:
-            return 'no job of this run went to the MSI'
+        answer = ask(api, 'GET', f'actions/runs/{run}/jobs?per_page=100')
+        if answer is None:
+            unanswered += 1
+            waiting = None
+        else:
+            jobs = [j for j in answer.get('jobs', []) if on_msi(j)]
+            waiting = [j['name'] for j in jobs if j.get('status') in ('queued', 'waiting', 'pending', 'requested')]
+            if jobs and not waiting:
+                return 'every MSI job has a machine'
+            if not jobs and time.monotonic() - start > 60:
+                return 'no job of this run went to the MSI'
         if time.monotonic() >= deadline:
             break
         sleep(20)
+    if waiting is None:
+        return (f'not asked: GitHub gave no answer to the last of {unanswered} questions in {minutes} min, so the watch '
+                f'ends without a verdict (nothing cancelled; the tests decide this run)')
     if env.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch') and env.get('GITHUB_REF_NAME') == (env.get('DEFAULT_BRANCH') or 'main'):
-        api('POST', f"actions/workflows/{env.get('WORKFLOW_FILE', 'tests.yml')}/dispatches", {'ref': env.get('GITHUB_REF_NAME')})
-        again = 'a new Tests run on main was asked for'
+        again = ('a new Tests run on main was asked for'
+                 if ask(api, 'POST', f"actions/workflows/{env.get('WORKFLOW_FILE', 'tests.yml')}/dispatches",
+                        {'ref': env.get('GITHUB_REF_NAME')}, tries=3, sleep=sleep) is not None else
+                 'a new Tests run on main could not be asked for (GitHub gave no answer)')
     else:
         again = 'run it again: the next one finds the MSI gone'
-    api('POST', f'actions/runs/{run}/cancel')
-    return f'MSI jobs {waiting or "(none listed)"} found no machine in {minutes} min: run cancelled; {again}'
+    cancelled = ask(api, 'POST', f'actions/runs/{run}/cancel', tries=3, sleep=sleep) is not None
+    return (f'MSI jobs {waiting or "(none listed)"} found no machine in {minutes} min: '
+            + ('run cancelled' if cancelled else 'run NOT cancelled (GitHub gave no answer)') + f'; {again}')
 
 
 def main(argv):
