@@ -9084,6 +9084,18 @@ def english_grammar_walk(browser):
         ctx.close()
 
 
+WORDS_NARROW_JS = """() => {
+  const q = document.querySelector('.wp-search input'); q.scrollIntoView({ block: 'center' });
+  const r = q.getBoundingClientRect(), cut = [...document.querySelectorAll('.wp-tools > *')].filter(t => {
+    const text = document.createRange(); text.selectNodeContents(t.querySelector('span'));
+    const a = text.getBoundingClientRect(), b = t.getBoundingClientRect();
+    return a.left < b.left || a.right > b.right || a.bottom > b.bottom;
+  }).map(t => t.textContent.trim());
+  return { search: Math.round(r.width), tap: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === q, cut,
+           wide: document.scrollingElement.scrollWidth - innerWidth };
+}"""
+
+
 def english_run(pw):
     dev = 'english'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
@@ -9116,6 +9128,14 @@ def english_run(pw):
                     print(f'INFO [{dev}] {h}: {len(left)} pieces of Chinese left: {left[:6]}', flush=True)
                 wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
                 check(dev, f'{h}: no sideways scrolling in English', wide <= 1, wide)
+                if h == '#/cards':  # B8 2026-12-15: narrow windows squeezed the search to 26-62px and cut the tools' names
+                    for w in (280, 320, 360):
+                        pg.set_viewport_size({'width': w, 'height': 667}); pg.wait_for_timeout(150)
+                        got = pg.evaluate(WORDS_NARROW_JS)
+                        pg.screenshot(path=str(OUT / f'english-{w}-cards.png'))
+                        check(dev, f'#/cards at {w} wide: the search has room and takes a tap, each tool shows its whole name',
+                              got['search'] >= 130 and got['tap'] and got['cut'] == [] and got['wide'] <= 1, got)
+                    pg.set_viewport_size({'width': 375, 'height': 667})
             check(dev, f'{scheme}: no script errors on the English pages', not errs, errs[:3])
             ctx.close()
         english_exam_walk(pw)
