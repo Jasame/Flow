@@ -32,7 +32,11 @@
 .radar-gap{margin:6px 0 0}
 .radar-about{margin:0 4px}
 .radar-page .rbar .down{color:var(--muted)}
-.rdim .tiny a.link.rgap{display:block;white-space:normal}
+/* 「差距最大：…」 under 去测 / 重测 (B8's device run, 2026-12-15): the two links' tap areas overlapped by 15 px, since each
+   small link takes taps 44 px high (99-tap.css). This one is a row of its own, 44 high, 10 px under the line above; the
+   lines of a skill sit a little further apart */
+.rdim .tiny a.link.rgap{display:flex;align-items:center;min-height:44px;margin-top:10px;padding:0;white-space:normal}
+.radar-each .rdim{gap:6px}
 @media (prefers-color-scheme:dark){.rdr .w1{fill:var(--line)}.rdr .w2{fill:var(--sunk);opacity:1}}
 .rdim{display:grid;gap:4px;padding:10px 4px}
 .rbar{display:flex;align-items:center;gap:10px}

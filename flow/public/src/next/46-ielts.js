@@ -90,7 +90,7 @@
       MIC.stop(); box.hidden = true; TTS.stop();
       const out = view.querySelector('#ieOut'); out.innerHTML = '<div class="card sunk small row"><span class="spin"></span><span>模拟考官在看你的回答，给四项估计分（约 10–20 秒）</span></div>';
       try {
-        const r = (await api('/api/next/ielts', { step: 'part1', topic: x.id, answers, request_id: rid('ie') })).result;
+        const r = (await api('/api/next/ielts', { step: 'part1', topic: x.id, answers, request_id: sameRid('ie', ['part1', x.id, answers]) })).result;
         const said = `<details class="card flat fold"><summary><b class="small">你的回答（${r.answered} 题）</b></summary><div class="stack-s">${answers.map(a => `<div class="small"><div class="muted ie-q">${esc(x.questions[a.q])}</div><div class="text"${asSaid(a.text)}>${esc(a.text)}</div></div>`).join('')}</div></details>`;
         out.innerHTML = ieltsFeedbackHTML(r, said);
         bindIeltsFeedback(out, r, () => ieltsPart1(d, x));
@@ -102,7 +102,7 @@
     async function send(text, blob) {
       busy(true);
       let r;
-      try { r = (await api('/api/next/ielts', { step: 'answer', topic: x.id, q, request_id: rid('ie'), ...(blob ? { audio: await MIC.payload(blob) } : { text }) })).result; }
+      try { const body = { step: 'answer', topic: x.id, q, ...(blob ? { audio: await MIC.payload(blob) } : { text }) }; r = (await api('/api/next/ielts', { ...body, request_id: sameRid('ie', body) })).result; }
       catch (e) { toast(e.message); busy(false); if (text) view.querySelector('#ieText').value = text; return; }
       busy(false);
       const said = (r.heard || text || '').trim() || '[听不清]';
@@ -157,7 +157,7 @@
       if (!alive()) return;
       stage.innerHTML = '<div class="card sunk small row"><span class="spin"></span><span>AI 在听你的回答，按四项标准估计分数（约 20–40 秒）</span></div>';
       try {
-        const r = (await api('/api/next/ielts', { step: 'part2', card: x.id, request_id: rid('ie'), ...body })).result;
+        const r = (await api('/api/next/ielts', { step: 'part2', card: x.id, request_id: sameRid('ie', ['part2', x.id, body]), ...body })).result;
         if (!alive()) return;
         stage.innerHTML = '';
         if (clearSent) clearSent();

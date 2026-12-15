@@ -1080,6 +1080,18 @@ def run_device(pw, dev, opts):
     # an upright phone shows the title, the radar and the button without scrolling (a phone on its side and wider screens are not held to it)
     first = rd['goBottom'] <= rd['floor'] if dev in ('phone', 'phone-360') else True
     check(dev, 'radar: one green button, on the first screen above the tab bar, nothing wider than the screen', rd['greens'] == 1 and first and not rd['wide'], rd)
+    # 每一项 (the list under the radar): no two links take the same spot, the invisible 44 px of 99-tap.css counted
+    # (B8's device run, 2026-12-15: 去测 and 「差距最大：…」 under it shared 15 px)
+    lap = pg.evaluate("""() => { const hit = e => { const r = e.getBoundingClientRect(), p = getComputedStyle(e, '::after'), on = p.content !== 'none' && p.position === 'absolute';
+        const w = Math.max(r.width, on ? parseFloat(p.minWidth) || 0 : 0), h = Math.max(r.height, on ? parseFloat(p.minHeight) || 0 : 0), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return { n: e.textContent.trim().slice(0, 8), l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 }; };
+      const ls = [...document.querySelectorAll('.radar-each a')].filter(e => e.offsetParent !== null).map(hit), over = [];
+      ls.forEach((a, i) => ls.slice(i + 1).forEach(b => { const x = Math.min(a.r, b.r) - Math.max(a.l, b.l), y = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (x > 0.5 && y > 0.5) over.push(a.n + ' × ' + b.n + ' ' + Math.round(x) + 'x' + Math.round(y)); }));
+      const each = document.querySelector('.radar-each');
+      return { shown: !!each && each.offsetParent !== null, links: ls.length, over }; }""")
+    # a tablet shows its own rows instead of this list (99-zz-tablet-b5.css): nothing to measure there
+    check(dev, 'radar: in 每一项 no two links share a tap area', lap['over'] == [] and (lap['links'] >= 7 if lap['shown'] else dev not in ('phone', 'phone-land', 'desktop')), lap)
     if dev == 'tablet':
         # 平板第 5 批 (48-radar.js radarSide, 99-zz-tablet-b5.css): three figures by the radar, the six skills a row each (a line
         # on the bar where the goal is, 去测 / 重测 56 high), and the one solid button is the tablet's; the phone's button and list give way
@@ -1312,7 +1324,25 @@ def run_device(pw, dev, opts):
     gp.goto(BASE + '/#/me'); settle(gp)
     gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000)
     tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
-    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level (登录 open, titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
+    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level; a device never signed in opens on 注册 (titled 注册语流, handoff 5.15)', tabs == ['注册*', '登录'] and gp.text_content('#sheetTitle') == '注册语流', tabs)
+    # a device that has signed in before (the mark refreshHome sets) opens on 登录
+    gp.evaluate("() => { document.querySelector('#sheet [data-close]').click(); localStorage.setItem('flow-signed-in', '1'); }"); gp.wait_for_timeout(300)
+    gp.click('#lg'); gp.wait_for_selector('#authForm [name=password]', timeout=4000)
+    tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
+    check(dev, 'sign-in: a device signed in before opens on 登录 (titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
+    # a device signed out before the mark existed: a trace signing out keeps opens it on 登录 at once; with only accounts
+    # remembered on the server it opens on 注册, does not jump, and opens on 登录 the next time
+    old, known = [], {}
+    gp.route('**/api/account/list', lambda r: r.fulfill(json=known))
+    for trace, items in (({'flow-progress:u7': '{}'}, []), ({'flow-goal-lower': '"2026-11-02"'}, []), ({}, [{'id': 7, 'username': 'Old', 'current': False, 'teacher': False}])):
+        known = {'items': items, 'staff': False}
+        gp.evaluate("t => { document.querySelector('#sheet [data-close]').click(); ['flow-signed-in', 'flow-progress:u7', 'flow-goal-lower'].forEach(k => localStorage.removeItem(k)); Object.keys(t).forEach(k => localStorage.setItem(k, t[k])); }", trace); gp.wait_for_timeout(300)
+        for again in range(2):
+            gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000); gp.wait_for_timeout(400)
+            old.append(gp.evaluate("() => document.querySelector('#sheet [role=tab][aria-selected=true]').textContent.trim() + ' ' + localStorage.getItem('flow-signed-in')"))
+            if not again: gp.evaluate("() => document.querySelector('#sheet [data-close]').click()"); gp.wait_for_timeout(300)
+    gp.unroute('**/api/account/list')
+    check(dev, 'sign-in: a device signed out before the mark existed opens on 登录 from what its account left; with only remembered accounts, from the next time', old == ['登录 1'] * 4 + ['注册 1', '登录 1'], old)
     gp.click('#authForm [data-tab=code]'); gp.wait_for_selector('#authForm [name=email]', timeout=4000)
     way = gp.evaluate("() => ({title: document.getElementById('sheetTitle').textContent, on: (document.querySelector('#sheet [role=tab][aria-selected=true]') || {}).textContent, back: !!document.querySelector('#authForm [data-tab=pw]')})")
     check(dev, 'sign-in: 用邮箱验证码登录 is a choice inside 登录 (登录 still the open tab), with 用密码登录 to go back', way == {'title': '登录语流', 'on': '登录', 'back': True}, way)
@@ -6991,7 +7021,9 @@ def review_side_run(pw):
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); asked = []
-        pg.route('**/api/next/lookup/ai', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'ai': {'known': True, 'pos': ['v.'], 'senses': ['收到'], 'example': 'Did you recieve it?', 'translation': '你收到了吗？'}})))
+        # just the word goes, with an opaque retry id (lk-…, 00-head.js sameRid): a resend after a lost reply is not counted twice
+        word_only = lambda b: (b.pop('request_id', None) or '').startswith('lk-') and b
+        pg.route('**/api/next/lookup/ai', lambda r: (asked.append(word_only(dict(r.request.post_data_json))), r.fulfill(json={'ai': {'known': True, 'pos': ['v.'], 'senses': ['收到'], 'example': 'Did you recieve it?', 'translation': '你收到了吗？'}})))
         pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#wpLookup .lk-in', timeout=8000)
         pg.fill('#wpLookup .lk-in', 'comm'); pg.wait_for_selector('#wpLookup .lk-opt', timeout=6000)
         opts = pg.evaluate("[...document.querySelectorAll('#wpLookup .lk-opt b')].map(b => b.textContent)")

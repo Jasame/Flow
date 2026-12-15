@@ -71,7 +71,7 @@
         <div class="mlist">${resume ? mrow(resume, ['继续', 'green'], `#/m/${encodeURIComponent(resume.id)}/${nextStep(resume.steps)}`, 'home-resume', readAi) : ''}${more.map(m => mrow(m, null, '', 'home-pick', readAi)).join('')}
           <a class="mrow more" href="#/library" data-tap="home-more"><span class="t"><b>更多材料</b><span class="tiny muted">按话题和级别挑一篇</span></span><span class="go" aria-hidden="true">›</span></a></div></section>`;
     view.innerHTML = `<div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span>
-        ${path ? todaySwitchHTML() : st && !st.habit ? `<span class="wk" title="本周学了 ${weekN} 天"><span class="tiny muted">本周 ${weekN} 天</span><span class="week" aria-hidden="true">${st.week.map(d => `<span class="${d.active ? 'on' : ''}"></span>`).join('')}</span></span>` : ''}</div>
+        ${path ? todaySwitchHTML() : st && !st.habit ? `<span class="wk" title="本周学了 ${weekN} 天"><span class="tiny muted">本周 ${weekN} 天</span><span class="week" aria-hidden="true">${st.week.map(d => `<span class="${d.active ? 'on' : ''}${d.heard ? ' heard' : ''}"></span>`).join('')}</span></span>` : ''}</div>
       ${deck ? `<div class="tv-notes">${notes}<div id="notice"></div><div id="recallSlot"></div></div>${deck.html}`
         // 列表 with a plan: from 1200 wide two columns (99-wide.css; the user's pick 2026-12-01, B1's terms): 这周 and 今天的
         // 计划 on the left, 通知 and 也可以读 on the right; the greeting, the switch and the reminders above, across both

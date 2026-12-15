@@ -17,7 +17,9 @@ def check(browser, width, height, lang):
         route.fulfill(status=409, json=dict(code='switch_gone', error='Expired'))
 
     ctx.route('https://flow.invalid/api/account/switch', expired)
+    # its accounts are remembered, so it has signed in before: the sheet opens on 登录 (handoff 5.15)
     ctx.add_init_script("""localStorage.setItem('flow-channel','"beta"');
+        localStorage.setItem('flow-signed-in','1');
         localStorage.setItem('flow-next-text','{"look":"big"}');""")
     p = ctx.new_page()
     p.set_default_timeout(4000)

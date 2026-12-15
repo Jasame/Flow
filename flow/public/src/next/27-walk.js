@@ -414,7 +414,7 @@
     if (!S.user) {
       walkWide(false);
       view.innerHTML = `${walkTop}<div class="card stack-s"><span>登录以后，语流把今天要复习的词和学过的课文拼成一节音频。</span><button class="btn primary" type="button" id="wkLogin">登录</button></div>`;
-      view.querySelector('#wkLogin').onclick = () => openLogin('');
+      view.querySelector('#wkLogin').onclick = () => openLogin('', 'pw');
       WALK.gen++; WALK.drop();
       return;
     }

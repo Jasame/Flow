@@ -49,6 +49,8 @@
 .wk-days>span{display:grid;justify-items:center;gap:3px;color:var(--muted)}
 .wk-days i{width:100%;max-width:36px;height:8px;border-radius:4px;background:var(--line)}
 .wk-days .on i{background:var(--green)}
+/* 「听过」 (内测版): a day with only 随身听 counts, in a lighter green than a day studied (every week row: 今日, the card, its sheet) */
+.wk-days .on.heard i,.week span.on.heard,.tv-days i.on.heard,.tv-wk7 i.on.heard,.one-dots i.on.heard{background:var(--green-line)}
 .wk-days .today i{outline:1.5px solid var(--green);outline-offset:1px}
 .wk-days .today .tiny{color:var(--green-ink);font-weight:700}
 .wk-words{display:flex;flex-wrap:wrap;gap:6px}

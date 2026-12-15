@@ -264,15 +264,15 @@
       button.disabled = true;
       out.innerHTML = '<p class="loading"><span class="spin"></span> AI 正在评估…</p>';
       try {
-        const x = (await api('/api/next/assess/' + kind, { question: t.question, request_id: rid('as'), ...body })).result;
+        const x = (await api('/api/next/assess/' + kind, { question: t.question, request_id: sameRid('as', [kind, t.question, body]), ...body })).result;
         if (!active()) return;
         const edited = ta && ta.value !== body.text;
         if (clearSent) clearSent();
         const DIMN = kind === 'speaking' ? { fluency: '流利度', accuracy: '准确度', range: '词汇句式', pronunciation: '发音清晰度' } : { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
         assessResult(name, x.recorded, `${aiScoreNote('评分和建议由 AI 估计，仅供参考')}${x.transcript ? `<div class="small"><span class="muted">AI 听到的：</span><span translate="no">${esc(x.transcript)}</span></div>` : ''}
           <div class="ab-list">${Object.entries(x.scores).map(([k2, v]) => `<div class="ab"><span class="nm">${DIMN[k2] || k2}</span><span class="vbar"><i data-w="${v * 20}"></i></span><span class="lv">${v} / 5</span></div>`).join('')}</div>
-          <div class="stack-s" data-ex-block>${x.strength ? `<div class="small"><span class="ok">做得好：</span><span data-ex>${esc(x.strength)}</span></div>` : ''}${(x.next || []).map(s => `<div class="small">· <span data-ex>${esc(s)}</span></div>`).join('')}</div>
-          ${(x.fixes || []).length ? `<div class="stack-s"><div class="small muted">改过的地方</div>${x.fixes.map(f => `<div class="small"><span lang="en">${f.from && f.from !== '—' ? `<del>${esc(f.from)}</del> → ` : ''}<b>${esc(f.to)}</b></span>${f.why && f.why !== '—' ? ` <span class="muted">${esc(f.why)}</span>` : ''}</div>`).join('')}</div>` : ''}`, null, edited ? out : view);
+          <div class="stack" data-ex-block><div class="stack-s">${x.strength ? `<div class="small"><span class="ok">做得好：</span><span data-ex>${esc(x.strength)}</span></div>` : ''}${(x.next || []).map(s => `<div class="small">· <span data-ex>${esc(s)}</span></div>`).join('')}</div>
+          ${(x.fixes || []).length ? `<div class="stack-s"><div class="small muted">改过的地方</div>${x.fixes.map(f => `<div class="small"><span lang="en">${f.from && f.from !== '—' ? `<del>${esc(f.from)}</del> → ` : ''}<b>${esc(f.to)}</b></span>${f.why && f.why !== '—' ? ` <span class="muted" data-ex>${esc(f.why)}</span>` : ''}</div>`).join('')}</div>` : ''}</div>`, null, edited ? out : view);
         if (edited) toast(zhEn('下方是上一稿的测评结果，新修改还未提交。', 'The result below is for the previous draft. Your edits haven’t been submitted.'));
       } catch (e) { if (active()) { out.innerHTML = ''; toast(e.message); } }
       finally { if (active()) button.disabled = false; }

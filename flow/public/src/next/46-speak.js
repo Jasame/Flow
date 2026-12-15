@@ -66,7 +66,7 @@
     async function turn(body, on) {
       busy(true);
       try {
-        const req = { scenario: sid, history: hist, request_id: (lastRid = rid('sp')), ...body };
+        const req = { scenario: sid, history: hist, request_id: (lastRid = sameRid('sp', [sid, hist, body])), ...body };
         const response = on && !body.end ? await requestStream('/api/next/dialog', req, on) : await api('/api/next/dialog', req);
         if (on && response.replayed) on('replay', response.replay_audio || []);
         return response.result;
@@ -187,7 +187,8 @@
       else if (live.replayed && !live.sounded) waitSent(null, false);
       else if (!live.replayed && !live.sounded && !live.urls.length && !speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
       const hint = view.querySelector('#dlgHint');
-      hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');
+      const say = r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '';
+      hint.innerHTML = r.hint ? exHint(r.hint, zhEn('', ' ') + say) : say;
       const sb = hint.querySelector('#dlgSay'); if (sb) sb.onclick = () => TTS.say(r.say);
       const n = mine(); view.querySelector('#dlgCount').textContent = n >= FULL ? `这一轮说满 ${FULL} 句了，点「结束并看反馈」`
         : n < 4 ? `已经说了 ${n} 句，说到 4 句左右就可以看反馈` : `已经说了 ${n} 句，可以看反馈了`;

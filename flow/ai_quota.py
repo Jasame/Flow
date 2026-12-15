@@ -6,7 +6,7 @@ The gates, in order (reserve): the day's ¥10 stop, the site's ceiling of the da
 own ceiling. An account's ceiling: an override in force (a number of calls a day, or a factor on the usual one) over
 FLOW_AI_USER_DAILY_LIMIT (the console's value over /etc/flow.env). Admins have no ceiling of their own but can be
 paused. Paused also stops AI voice (the page reads with the browser's voice); learning without AI goes on.
-Counting: ai_usage (a UTC day, reset at 08:00 Beijing), and per task in ai_usage_kind beside it, written and given
+Counting: ai_usage (a Beijing day, reset at 00:00 Beijing; until 12-15 a UTC day, 08:00), and per task in ai_usage_kind beside it, written and given
 back in the same places, so the parts always add up to the number the gates use. Kept KEEP_DAYS a person (D2, the
 privacy chapter's 「保存多久」): then folded into one row a day with no account (user_id TOTAL), so the site's daily
 totals stay; AI 朗读's characters a person (tts_usage, tts_import) go after KEEP_DAYS too, the site's row keeping the
@@ -18,13 +18,13 @@ DAILY_MAX, FACTOR_MIN, FACTOR_MAX, REASON_MAX, UNTIL_MAX_DAYS = 1000, 0.1, 10.0,
 JOB_KEEP_DAYS = 180  # each AI result (lab_jobs: a marking, a recording's transcript): the owner 2026-11-27, via D2
 KEEP_DAYS, TOTAL = 90, -1  # TOTAL: the no-account row of a day once its people are folded in (0 is the site's own, daily_service)
 PAUSED = '你的 AI 功能暂停中；学材料、背单词和做题照常可以用。有疑问请在「我的 → 帮助 → 问题反馈」里说。'  # D2: a way to reach someone
-SITE_FULL = '本站今日 AI 调用额度已用完，北京时间早上 8 点重置。'
-RESET_TEXT = '北京时间早上 8 点'
+SITE_FULL = '本站今日 AI 调用额度已用完，北京时间 00:00 重置。'
+RESET_TEXT = '北京时间 00:00'
 # English for an English page (全英文界面: ui_lang). The Chinese above stay the constants the gates compare with.
 PAUSED_EN = 'Your AI features are paused. Texts, words and practice work as usual. Questions? Me → Help → Feedback.'
-SITE_FULL_EN = "Today's AI use for the whole site is used up. It starts again at 8:00 Beijing time."
-DAY_FULL_EN = "Today's AI use is full. It starts again at 8:00 Beijing time."
-RESET_TEXT_EN = '8:00 Beijing time'
+SITE_FULL_EN = "Today's AI use for the whole site is used up. It starts again at midnight Beijing time."
+DAY_FULL_EN = "Today's AI use is full. It starts again at midnight Beijing time."
+RESET_TEXT_EN = 'midnight Beijing time'
 # What a learner calls each task in 「我的 → 设置 → AI 用量」 (各项功能各几次), Chinese and English (the English as
 # docs/english-ui.md's terms have them, E1). A kind that is not here
 # shows 「其他」 / "Other", never its key (the owner, 2026-11-26 22:1x: 「AI 用量显示界面存在一些汉化不完全的问题」).
@@ -60,13 +60,16 @@ CREATE TABLE IF NOT EXISTS ai_usage_kind(user_id INTEGER NOT NULL, day TEXT NOT 
  PRIMARY KEY(user_id, day, kind));''')
 
 
+BJ = 8 * 3600  # every AI count's day is Beijing's (the user 12-15 「全部按推荐」: one reset, 00:00, as AI 朗读 and 查词 have)
+
+
 def _today(now=None):
-    return time.strftime('%Y-%m-%d', time.gmtime(now or time.time()))
+    return time.strftime('%Y-%m-%d', time.gmtime((now or time.time()) + BJ))
 
 
 def _days_back(n, now=None):
     t = now or time.time()
-    return [time.strftime('%Y-%m-%d', time.gmtime(t - i * 86400)) for i in range(n)]
+    return [time.strftime('%Y-%m-%d', time.gmtime(t + BJ - i * 86400)) for i in range(n)]
 
 
 # ---------- the override ----------
@@ -236,6 +239,16 @@ def prune(c, now=None):
         if _table(c, 'next_redo'):  # 改完再写、再说 tries: they hang on the row (ON DELETE CASCADE); said here too, whatever the connection
             n += c.execute('DELETE FROM next_redo WHERE job IN (SELECT id FROM lab_jobs WHERE created<?)', (old,)).rowcount
         n += c.execute('DELETE FROM lab_jobs WHERE created<?', (old,)).rowcount
+    # the old 导师 and 私教 chats (their routes are closed): kept no longer than any other AI result (B6, 2026-12-15).
+    # What a 私教 turn left behind hangs on it (memories, reflections): first, as the site runs with foreign keys on.
+    old = (now or time.time()) - JOB_KEEP_DAYS * 86400
+    if _table(c, 'coach_turns'):
+        for t in ('coach_reflections', 'coach_memories'):
+            if _table(c, t):
+                n += c.execute(f'DELETE FROM {t} WHERE turn IN (SELECT id FROM coach_turns WHERE created<?)', (old,)).rowcount
+        n += c.execute('DELETE FROM coach_turns WHERE created<?', (old,)).rowcount
+    if _table(c, 'chat_turns'):
+        n += c.execute('DELETE FROM chat_turns WHERE created<?', (old,)).rowcount
     n += __import__('recite').prune(c, now)  # 背稿: each recitation's transcript lined up, as long as the AI result it came from
     c.commit()
     return n
@@ -307,10 +320,10 @@ def today(c, uid, now=None):
     import ui_lang
     L = ui_lang.L
     line = {'day_full': L(cs.DAY_FULL, DAY_FULL_EN), 'site': L(SITE_FULL, SITE_FULL_EN), 'paused': L(PAUSED, PAUSED_EN),
-            'user': L(f'今天的 {limit} 次 AI 用完了，{RESET_TEXT}重置。', f"Today's {limit} AI uses are used up. They start again at {RESET_TEXT_EN}.")}.get(stopped) or (
-        L(f'今天还能用 {left} 次 AI，{RESET_TEXT}重置。', f'{left} AI uses left today. They start again at {RESET_TEXT_EN}.') if left is not None
+            'user': L(f'今天的 {limit} 次 AI 用完了，{RESET_TEXT} 重置。', f"Today's {limit} AI uses are used up. They start again at {RESET_TEXT_EN}.")}.get(stopped) or (
+        L(f'今天还能用 {left} 次 AI，{RESET_TEXT} 重置。', f'{left} AI uses left today. They start again at {RESET_TEXT_EN}.') if left is not None
         else L('今天的 AI 不限次数。', 'No limit on AI today.'))
-    reset = (int(now // 86400) + 1) * 86400
+    reset = (int((now + BJ) // 86400) + 1) * 86400 - BJ  # the next 00:00 Beijing
     return {'used': n, 'limit': limit, 'remaining': left, 'level': _level(left, limit, stopped), 'adjusted': source == 'override', 'paused': is_paused,
             'paused_until': o['until'] if is_paused else None, 'reset_at': reset, 'reset_text': ui_lang.L(RESET_TEXT, RESET_TEXT_EN),
             'by_kind': _by_kind(c, uid, [day], n), 'stopped': stopped, 'note': line,

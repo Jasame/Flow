@@ -24,6 +24,56 @@ class QuotaTests(unittest.TestCase):
             self.c.execute('INSERT INTO users(username,password,admin) VALUES(?,?,?)', (n, 'h', admin))
         self.c.commit()
 
+    def test_every_ai_count_turns_over_at_midnight_beijing(self):
+        # the user 12-15 「全部按推荐」: AI calls, per-task counts, the ¥10 stop and the console all change day at 00:00
+        # Beijing, as AI 朗读 and 查词 already did (until then 00:00 UTC, 08:00 Beijing)
+        import ai_lang
+        midnight = 1797350400  # 2026-12-16 00:00 Beijing (12-15 16:00 UTC)
+        before, after = midnight - 1, midnight + 1
+        self.assertEqual((q._today(before), q._today(after)), ('2026-12-15', '2026-12-16'))
+        self.assertEqual(q._days_back(2, after), ['2026-12-16', '2026-12-15'])
+        self.assertEqual((ai_lang._day(before), ai_lang._day(after)), ('2026-12-15', '2026-12-16'))
+        for t, day in ((before, '2026-12-15'), (after, '2026-12-16')):
+            with patch('time.time', lambda t=t: t):
+                self.assertEqual(cs._today(), day)
+        self.assertEqual((ai_routes.learner_day_start(after), ai_routes.learner_day_start(before)), (midnight, midnight - 86400))
+        uid = self.c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
+        a = q.today(self.c, uid, midnight - 8 * 3600)  # 16:00 Beijing: the next reset is tonight's 00:00, not tomorrow 08:00
+        self.assertEqual(a['reset_at'], midnight)
+        self.assertIn('北京时间 00:00', a['reset_text'])
+
+    def test_regulars_look_back_seven_beijing_days(self):
+        # at 01:00 Beijing on 12-16 the window is 12-10 to 12-16; by UTC it would still reach back to 12-09
+        for uid, days in ((1, ('2026-12-09', '2026-12-16')), (2, ('2026-12-10', '2026-12-16'))):
+            for d in days:
+                self.c.execute('INSERT INTO ai_usage VALUES(?,?,1)', (uid, d))
+        with patch('time.time', lambda: 1797350400 + 3600):
+            self.assertEqual(cs.regulars(self.c), 1)
+
+    def test_at_one_in_the_morning_every_reader_uses_the_learners_day(self):
+        # 01:00 Beijing is still yesterday in UTC: the daily texts' calls, the console and the gate must share one date
+        import console_data, daily_service, flow_admin, learning_service
+        uid = self.c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
+        real = console_data.datetime.datetime
+        one = 1797350400 + 3600  # 2026-12-16 01:00 Beijing
+
+        class Clock(real):
+            @classmethod
+            def now(cls, tz=None):
+                return real.fromtimestamp(one, tz)
+        with patch('time.time', lambda: one), patch('datetime.datetime', Clock):
+            self.assertEqual(cs.reserve_with_day(self.c, uid), (None, '2026-12-16'))
+            self.c.commit()
+            daily_service.reserve_call(self.c)
+            rows = self.c.execute('SELECT user_id, day, count FROM ai_usage ORDER BY user_id').fetchall()
+            self.assertEqual([tuple(r) for r in rows], [(0, '2026-12-16', 1), (uid, '2026-12-16', 1)])
+            a = console_data.ai(self.c)
+            self.assertEqual((a['today'], a['by_day'][-1]), (2, {'day': '2026-12-16', 'count': 2}))
+            m = learning_service.get(self.c, uid, True, '/api/manage/monitor', {})[0]
+            o = flow_admin.overview(self.c)['ai']
+            self.assertEqual((o['today'], o['week'][-1]), (2, {'day': '2026-12-16', 'count': 2}))
+            self.assertEqual((m['day'], m['used']), ('2026-12-16', 2))
+
     def test_daily_voice_is_separate_from_unlimited_calls_and_resets_at_beijing_midnight(self):
         import tts_service as tts
         with patch.dict(os.environ, {'FLOW_TTS_USER_CHARS': '100', 'FLOW_TTS_IMPORT_CHARS': '80',
@@ -115,7 +165,7 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual((t['used'], t['limit'], t['remaining'], t['stopped']), (3, 5, 2, None))
         self.assertEqual([(k['kind'], k['count']) for k in t['by_kind']], [('next-rewrite', 2), ('chat', 1)])
         self.assertEqual(sum(k['count'] for k in t['by_kind']), t['used'])
-        self.assertIn('还能用 2 次', t['note']); self.assertEqual(t['reset_at'] % 86400, 0)
+        self.assertIn('还能用 2 次', t['note']); self.assertEqual((t['reset_at'] + 8 * 3600) % 86400, 0)
         self.use(1, 2)
         t = q.today(self.c, 1)
         self.assertEqual((t['remaining'], t['stopped']), (0, 'user')); self.assertIn('用完了', t['note'])
@@ -263,6 +313,21 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual([r[0] for r in self.c.execute('SELECT correction FROM feedback_disputes')], ['这里不对'])
         self.assertEqual(sorted(tuple(r) for r in self.c.execute('SELECT kind, correction FROM teaching_corrections')), [('feedback', '这里不对'), ('memory', 'not this')])
         self.assertEqual(q.prune(self.c, now), 0)
+
+    def test_the_old_tutor_and_coach_chats_go_after_180_days_with_what_hangs_on_them(self):
+        import coach_service
+        coach_service.schema(self.c)
+        now = time.time()
+        topic = self.c.execute('SELECT id FROM topics LIMIT 1').fetchone()[0]
+        for rid, at in (('old', now - 181 * 86400), ('new', now - 179 * 86400)):
+            self.c.execute("INSERT INTO chat_turns(user_id,topic,request_id,message,status,created,updated) VALUES(1,?,?,'m','complete',?,?)", (topic, rid, at, at))
+            turn = self.c.execute("INSERT INTO coach_turns(user_id,request_id,message,reply,status,created) VALUES(1,?,'m','r','complete',?)", (rid, at)).lastrowid
+            self.c.execute("INSERT INTO coach_reflections(user_id,turn,summary,created) VALUES(1,?,?,?)", (turn, rid, at))
+            self.c.execute("INSERT INTO coach_memories(user_id,kind,text,evidence,turn,created) VALUES(1,'goal',?,'e',?,?)", (rid, turn, at))
+        self.c.commit()
+        self.assertEqual(q.prune(self.c, now), 4)
+        for sql in ('SELECT request_id FROM chat_turns', 'SELECT request_id FROM coach_turns', 'SELECT summary FROM coach_reflections', 'SELECT text FROM coach_memories'):
+            self.assertEqual([r[0] for r in self.c.execute(sql)], ['new'], sql)
 
     def test_read_aloud_characters_go_after_90_days_with_the_account_and_into_the_export(self):  # B6, D2
         import account_data

@@ -22,14 +22,14 @@ def daily_limit(name):
  try:return max(0,int(os.getenv(name,'0') or 0))
  except ValueError:return 0
 
-def _today():return time.strftime('%Y-%m-%d',time.gmtime())
+def _today():return time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600))  # Beijing's day: resets at 00:00 (12-15)
 
 SITE_PER_LEARNER=40;SITE_MAX=15000
 
 def regulars(c):
- """Learners who used AI on at least 2 of the last 7 days (UTC days, as ai_usage counts them). An account opened today
+ """Learners who used AI on at least 2 of the last 7 days (Beijing days, as ai_usage counts them). An account opened today
  has one day at most, so a batch of new accounts cannot raise the site's ceiling."""
- since=time.strftime('%Y-%m-%d',time.gmtime(time.time()-6*86400))
+ since=time.strftime('%Y-%m-%d',time.gmtime(time.time()+8*3600-6*86400))
  return c.execute('SELECT COUNT(*) FROM (SELECT user_id FROM ai_usage WHERE day>=? AND count>0 GROUP BY user_id HAVING COUNT(DISTINCT day)>=2)',(since,)).fetchone()[0]
 
 def site_limit(c):
@@ -53,7 +53,7 @@ def remaining(c,uid,day=None):
  row=c.execute('SELECT count FROM ai_usage WHERE user_id=? AND day=?',(uid,day or _today())).fetchone()
  return max(0,limit-(row[0] if row else 0))
 
-DAY_FULL='今天的 AI 用量已满，北京时间早上 8 点恢复。'  # ai_routes.day_full: the ¥10 stop (code ai_day_full)
+DAY_FULL='今天的 AI 用量已满，北京时间 00:00 恢复。'  # ai_routes.day_full: the ¥10 stop (code ai_day_full)
 
 def refusal(problem,c,uid):
  """The 429 body for a refused call: the stop of the day carries code ai_day_full, a paused account ai_paused; the page
@@ -67,10 +67,10 @@ def reserve(c,uid,kind=None):
 def reserve_with_day(c,uid,kind=None):
  """Count one model call inside the caller's write transaction (kind: the task, counted beside the total, ai_quota).
 
- Returns (None, charged UTC day) so a late refund uses the same day, or (error message, None)
+ Returns (None, charged Beijing day) so a late refund uses the same day, or (error message, None)
  without counting when, in this order: the day's ¥10 stop is reached; the site-wide
  ceiling (site_limit: FLOW_AI_DAILY_LIMIT grown with the learners); the account is paused (ai_quota, set in a console);
- its own ceiling (ai_quota.limit_for: its override over FLOW_AI_USER_DAILY_LIMIT). Ceilings reset at 00:00 UTC; 0
+ its own ceiling (ai_quota.limit_for: its override over FLOW_AI_USER_DAILY_LIMIT). Ceilings reset at 00:00 Beijing; 0
  disables one; admins have no ceiling of their own but can be paused.
  """
  import ai_quota
@@ -81,7 +81,7 @@ def reserve_with_day(c,uid,kind=None):
   return ai_quota.SITE_FULL,None
  if ai_quota.paused(c,uid):return ai_quota.PAUSED,None
  if remaining(c,uid,day)==0:
-  return f"你今天的 {ai_quota.limit_for(c,uid)[0]} 次 AI 调用已用完，北京时间早上 8 点重置。",None
+  return f"你今天的 {ai_quota.limit_for(c,uid)[0]} 次 AI 调用已用完，北京时间 00:00 重置。",None
  c.execute('UPDATE ai_usage SET count=count+1 WHERE user_id=? AND day=?',(uid,day))
  ai_quota.note(c,uid,day,kind)
  return None,day
@@ -93,7 +93,7 @@ def history(c,uid,topic):
  for row in out:
   if row['status']=='pending' and row['updated']<time.time()-PENDING_TTL:
    row.update(status='failed',error='上次请求未完成，可以重试。')
- return {'items':out,'remaining':remaining(c,uid),'enabled':ai_enabled(),'reset_timezone':'UTC'},200
+ return {'items':out,'remaining':remaining(c,uid),'enabled':ai_enabled(),'reset_timezone':'Asia/Shanghai'},200
 
 def context(c,uid,topic,question):
  rows=c.execute("SELECT message,reply FROM chat_turns WHERE user_id=? AND topic=? AND status='complete' ORDER BY id DESC LIMIT 4",(uid,topic['id'])).fetchall()
