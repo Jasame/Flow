@@ -367,7 +367,7 @@ function todayLine(readHref = '#/m/demo') {
       getElementById: id => [...nodes].find(n => n.id === id) },
     phase1On: () => true, sceneDay: () => 'today', load: () => ({ day: 'today' }),
     zhEn: zh => zh, esc: String, greeting: () => '', todayScene: () => 'desk',
-    sceneOffered: () => false, announceHTML: () => '', updateCardHTML: () => '', trialSurveyHTML: () => '',
+    sceneOffered: () => false, announceHTML: () => '', updateCardHTML: () => '', trialSurveyHTML: () => '', phrasesRow: () => null,
     clearInterval() {}, setInterval(fn) { env.poll = fn; }, refreshHome: async () => {},
   };
   vm.runInNewContext([

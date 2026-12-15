@@ -84,11 +84,12 @@ def fuzz(days, rnd=random.random):
     return min(math.floor(rnd() * (hi - lo + 1) + lo), MAX_INTERVAL)
 
 
-def review(card, rating, now, retention=0.9, rnd=random.random):
+def review(card, rating, now, retention=0.9, rnd=random.random, steps=True):
     """Apply one rating ('again'|'hard'|'good'|'easy') at time `now` (epoch seconds).
 
     card: mapping with state, step, stability, difficulty, last, lapses (missing = new item).
     rnd: random source for spreading due dates (None = exact intervals, for tests).
+    steps: False leaves out the same-day steps, for an item asked once a day at most (say_service): every answer is days away.
     Returns the new values: state, step, stability, difficulty, last, due, lapses, interval (days, 0 while in steps).
     """
     g = GRADES[rating]
@@ -111,10 +112,10 @@ def review(card, rating, now, retention=0.9, rnd=random.random):
     if state == 'review':
         if g == 1:
             lapses += 1
-            if RELEARNING_STEPS:
+            if steps and RELEARNING_STEPS:
                 state, step, wait = 'relearning', 0, RELEARNING_STEPS[0]
     else:
-        steps = LEARNING_STEPS if state == 'learning' else RELEARNING_STEPS
+        steps = (LEARNING_STEPS if state == 'learning' else RELEARNING_STEPS) if steps else ()
         if steps and not (step >= len(steps) and g >= 2):
             if g == 1:
                 step, wait = 0, steps[0]
