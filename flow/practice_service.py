@@ -13,7 +13,8 @@ def family(p):return 'family:'+p['family'] if p.get('family') else p['id']
 
 # ---- The questions of a text as items of the evidence contract (G1-events.md §2, batch 2, 2026-12-15) ----
 # Item rq:<pack>:<i>, family rf:<family>:<i>: a rewritten version of a text, and the same question answered by listening
-# (先盲听), are one family, so an answer shown in one makes it an old question in the others. Its version is the
+# (先盲听), are one family, so an answer shown in one makes it an old question in the others. Some rewritten versions ask
+# something else under the same number; they count as the same question all the same, the strict side. Its version is the
 # question's rev (content_v50: reworded wrong options count up; the family stays, so it is still an old question).
 _FLAWS=None
 def flaws():
@@ -37,29 +38,26 @@ def items(p,n=None):
  return [(f"rq:{p['id']}:{i}",f'rf:{family(p)}:{i}',str(rev(q))) for i,q in enumerate((p.get('questions') or [])[:n])]
 def _before(c,uid,p,i,now):
  """An answer to this question, or to its family's, in the records from before the ledger."""
- nx=__import__('next_service');end=f':q{i}'
- for r in c.execute("SELECT DISTINCT source FROM learning_events WHERE user_id=? AND node='skill:reading' AND source LIKE ? AND created<?",(uid,'next:%'+end,now)).fetchall():
-  pid=r[0][5:-len(end)]
-  if pid==p['id']:return True
-  row=nx._pack_row(c,uid,pid) if p.get('family') else None
-  if row and family(json.loads(row['content']))==family(p):return True
- return False
+ return bool(c.execute("SELECT 1 FROM learning_events e LEFT JOIN lab_packs k ON k.id=e.item WHERE e.user_id=? AND e.node='skill:reading' AND e.source LIKE ? "
+ "AND e.created<? AND (e.item=? OR json_extract(k.content,'$.family')=?) LIMIT 1",(uid,f'next:%:q{i}',now,p['id'],p.get('family'))).fetchone())
+def _reveal(c,uid,p,i,surface,now):
+ """Its answer shown, in the wording they had."""
+ __import__('event_service').expose(c,uid,'revealed',surface,[(*items(p)[i][:2],str(rev_given(c,uid,p,i,now)))],now)
 def shown(c,uid,p,i,surface,tried,now):
  """Its answer shown on a result page that keeps no learning_events row for it (the exam's reading, 考试小练, the
  starting checks): only the ledger knows, so the question is an old one from here on. tried: not left blank."""
- ev=__import__('event_service');it=items(p)[i]
- if tried:ev.firsts(c,uid,it[1],None,now)
- ev.expose(c,uid,'revealed',surface,[it],now)
+ if tried:__import__('event_service').firsts(c,uid,items(p)[i][1],None,now)
+ _reveal(c,uid,p,i,surface,now)
 def answered(c,uid,p,i,surface,level,now):
  """One answer to a text's question, in the caller's transaction: its answer is shown with the reply. The columns for
  learning_events; {} on the 正式版, where nothing of this is kept."""
  if not uid or not __import__('next_service').phase1():return {}
- ev=__import__('event_service');it=items(p)[i]
- led=c.execute('SELECT first_attempt FROM item_ledger WHERE user_id=? AND family=?',(uid,it[1])).fetchone()
+ fam=items(p)[i][1]
+ led=c.execute('SELECT first_attempt FROM item_ledger WHERE user_id=? AND family=?',(uid,fam)).fetchone()
  known=bool(led and led[0] is not None and led[0]<now)  # the older records are read only until the ledger has an answer
- first,seen=ev.firsts(c,uid,it[1],level,now,not known and _before(c,uid,p,i,now))
- ev.expose(c,uid,'revealed',surface,[it],now)
- return {'support':level,'first':first,'family':it[1],'format':'choice','seen_answer':seen}
+ first,seen=__import__('event_service').firsts(c,uid,fam,level,now,not known and _before(c,uid,p,i,now))
+ _reveal(c,uid,p,i,surface,now)
+ return {'support':level,'first':first,'family':fam,'format':'choice','seen_answer':seen}
 
 def metadata(p):
  parts=__import__('next_service').sentences(p['body']);words=re.findall(r"[A-Za-z]+(?:'[a-z]+)?",p['body'])

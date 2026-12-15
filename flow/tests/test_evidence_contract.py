@@ -373,12 +373,12 @@ class ReadingWrites(Db):
         self.assertEqual(status, 200)
         return body
 
-    def answer(self, sent=NOW + 60, pid=None, i=0, wrong=False, **data):
-        """What 23-study-check.js sends (at: when it was answered, if sent later), its answer event back."""
+    def answer(self, now=NOW + 60, pid=None, i=0, wrong=False, **data):
+        """What 23-study-check.js sends (at, sent: when it was answered and sent, by the device's clock), its answer event back."""
         pid = pid or self.PACK
         q = self.pack(pid)['questions'][i]
         body = {'pack': pid, 'index': i, 'choice': (q['answer'] + wrong) % len(q['options']), 'assisted': False, 'support': [], **data}
-        with patch('time.time', return_value=sent):
+        with patch('time.time', return_value=now):
             out, status = nx.check(self.c, self.uid, {k: v for k, v in body.items() if v is not None})
         self.assertEqual((status, out['correct']), (200, not wrong))
         return dict(self.c.execute('SELECT * FROM learning_events WHERE source=?', (f'next:{pid}:q{i}',)).fetchone())
@@ -430,9 +430,49 @@ class ReadingWrites(Db):
         self.assertEqual((e['created'], e['first'], e['seen_answer']), (NOW + 60, 1, 0))
         self.assertNotIn('late', json.loads(e['details']))
         self.assertEqual(self.led(f'{self.FAM}:0')['first_attempt'], NOW + 60)
-        for k, at in ((0, NOW - 30 * DAY), (1, NOW + 2 * DAY)):  # too old, or a clock far ahead: counted when it came
+        later = self.c.execute("SELECT * FROM learning_events WHERE item='graded-quiet-room-b1'").fetchone()
+        self.assertEqual((later['first'], later['seen_answer']), (0, 1))  # the fourth day's answer was not the first after all
+        for k, at in ((0, NOW + 60 - 7.1 * DAY), (1, NOW + 2 * DAY)):  # too old, or a clock far ahead: counted when it came
             e = self.answer(pid='graded-deadline-a2', i=k, at=at)
             self.assertEqual((e['created'], json.loads(e['details'])['late']), (NOW + 60, 1))
+        for k, at, when in ((0, NOW + 60 - 6.9 * DAY, NOW + 60 - 6.9 * DAY), (1, NOW + 70, NOW + 60)):  # within the window; a little ahead
+            e = self.answer(pid='graded-club-budget-a2', i=k, at=at)
+            self.assertEqual((e['created'], json.loads(e['details']).get('late')), (when, None))
+
+    def test_a_wrong_clock_does_not_move_an_answer(self):
+        for off in (-2 * DAY, -120, 3600, 30 * DAY):  # how far the device's clock is from the right time
+            at = NOW + off
+            self.answer(NOW + 1, at=at, sent=at + 1)  # answered and sent at once
+            e = self.answer(NOW + 2 * DAY, 'graded-quiet-room-b1', at=at + DAY, sent=at + 2 * DAY)  # the next day, sent a day later
+            self.assertEqual((e['created'], e['first'], e['seen_answer'], json.loads(e['details']).get('late')), (NOW + DAY, 0, 1, None), off)
+            self.assertEqual(self.led(f'{self.FAM}:0')['first_attempt'], NOW)
+            for t in ('learning_events', 'next_check_answers', 'item_ledger', 'item_exposures'):
+                self.c.execute('DELETE FROM ' + t)
+        for k, (at, sent) in enumerate(((True, 5), ('9', 5), (float('nan'), NOW), (-5, NOW), (10 ** 400, NOW), (None, NOW))):  # nothing to go by: now
+            self.assertEqual(nx._answered_at({'at': at, 'sent': sent})[1], False, k)
+        with patch('time.time', return_value=NOW):
+            for sent in ('x', True, 10 ** 400, float('inf')):  # no telling when it was sent: at as it is
+                self.assertEqual(nx._answered_at({'at': NOW - 100, 'sent': sent}), (NOW - 100, False))
+
+    def test_an_answer_sent_late_is_one_study_day(self):
+        n = len(self.pack()['questions'])
+        for k in range(n):
+            self.answer(NOW + 2 * DAY, i=k, at=NOW + k)
+        self.assertEqual(len(ps.study_days(self.c, self.uid)), 1)
+        self.assertEqual(self.c.execute("SELECT created FROM next_progress WHERE step='check'").fetchone()[0], NOW + n - 1)
+
+    def test_nobody_elses_records_count(self):
+        mine, self.uid = self.uid, 2
+        row = nx._pack_row(self.c, 2, self.PACK)
+        p = json.loads(row['content']); p['questions'][0]['rev'] = 2
+        self.give()
+        self.beta.return_value = False
+        self.answer(NOW, 'graded-quiet-room-b1')  # in the records from before the ledger
+        self.beta.return_value, self.uid = True, mine
+        self.assertFalse(hs.listing(self.c, mine, {})[0]['marks'])
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(p, ensure_ascii=False), self.PACK)); self.c.commit()
+        e = self.answer()
+        self.assertEqual((e['first'], e['seen_answer'], json.loads(e['details'])['rev']), (1, 0, 2))
 
     def test_a_copy_on_the_phone_is_sent_not_seen(self):
         """The app keeps today's texts on the phone by itself, answers and all (99-boot.js keepTodayOffline)."""
@@ -486,6 +526,7 @@ class ReadingWrites(Db):
         wording(2)
         d = json.loads(self.answer(NOW + 60, pid, 1)['details'])  # the page still showed the first wording
         self.assertEqual((d['rev'], d.get('flawed')), (1, 1))
+        self.assertEqual([v for *_, v in self.rows('revealed')], ['1'])
         self.c.execute('DELETE FROM learning_events'); self.c.execute('DELETE FROM next_check_answers')
         self.give(NOW + 120, pid)  # the same day, the page opened again: the second wording is on record too
         self.assertEqual([v for q, _, _, v in self.rows('issued') if q == f'rq:{pid}:1'], ['1', '2'])

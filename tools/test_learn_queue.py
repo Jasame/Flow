@@ -598,7 +598,7 @@ class LearningQueue(unittest.TestCase):
         b.wait_for_function("document.querySelector('.fb').textContent.includes('Reopen')")
         b.evaluate("restore();void 0")
         self.assertEqual(b.evaluate('marked'), 0)
-        self.assertEqual(a.evaluate('OUTBOX.list().map(x=>x.body)'), [dict(first,index=1,choice=0,at=119)])  # a's clock
+        self.assertEqual(a.evaluate('OUTBOX.list().map(x=>x.body)'), [dict(first,index=1,choice=0,at=119.999)])  # a's clock
 
     def test_aborted_claim_does_not_queue_or_confirm_and_can_retry(self):
         self.interrupted()

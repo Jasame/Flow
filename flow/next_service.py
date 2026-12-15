@@ -1976,13 +1976,16 @@ def sentence_zh(c, pid, level, ss):
 
 
 def _answered_at(data):
-    """(when, late): when an answer was given. One sent later from the offline queue says so itself (at): taken within
-    the same window as a review's (vocab_service._apply_rating); beyond it, or ahead of the clock, it counts as given
-    now, late."""
+    """(when, late): when an answer was given. The page says when it was tapped (at) and when it was sent (sent), both by
+    the device's clock, which may be wrong: only the time between them is used (G1-events §4). One from before sent goes
+    by at itself. Taken within the same window as a review's (vocab_service._apply_rating); beyond it, or ahead of the
+    clock, it counts as given now, late."""
     from relisten_service import AHEAD, LATE_DAYS
-    now, at = time.time(), data.get('at')
-    if not isinstance(at, (int, float)) or isinstance(at, bool):
+    now, at, sent = time.time(), data.get('at'), data.get('sent')
+    time_of = lambda x: type(x) in (int, float) and 0 < x < 1e11
+    if not time_of(at):
         return now, False
+    at += now - sent if time_of(sent) else 0
     return (float(min(at, now)), False) if now - LATE_DAYS * 86400 <= at <= now + AHEAD else (now, True)
 
 
@@ -2029,23 +2032,23 @@ def check(c, uid, data):
         level = ER.support_level('check', ER.client_level(data))
         details = {'choice': choice, 'rev': q.get('rev', 1), **({'support': kinds} if kinds else {})}  # rev: which wording was answered
         ps = __import__('practice_service')
-        when, late = _answered_at(data)
+        when, late = _answered_at(data) if phase1() else (None, False)  # None: now, as ever
         more = ps.answered(c, uid, p, i, 'check', level, when)
         if more:  # the 内测版: the wording they were given, and whether its length gives the answer away (G1-rules LAD-21)
             details['rev'] = ps.rev_given(c, uid, p, i, when)
             details.update({k: 1 for k, on in (('flawed', ps.flawed(p['id'], i, details['rev'])), ('late', late)) if on})
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), ER.assisted(assisted, level), 'rule', details, when if more else None, **more)
+                                           int(correct), ER.assisted(assisted, level), 'rule', details, when, **more)
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
         score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]
         if score:
-            sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False)
+            sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False, at=when)  # one answer, one study day
         if score and not correct:
             sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
                            extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'rev': q.get('rev', 1)}, commit=False)
         if c.execute('SELECT COUNT(*) FROM next_check_answers WHERE ' + where, key).fetchone()[0] == len(qs):
-            mark(c, uid, p['id'], 'check', commit=False)
+            mark(c, uid, p['id'], 'check', commit=False, at=when)
     return result, 200
 
 
