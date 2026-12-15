@@ -186,6 +186,29 @@ class LearnerTests(Console):
         self.assertIn('自己导入的文章', [m['title'] for m in one['materials']])
         self.assertNotIn('外婆', json.dumps(one, ensure_ascii=False)); self.assertNotIn('grandmother', json.dumps(one, ensure_ascii=False))
 
+    def test_study_days_are_the_ones_the_learner_sees_and_listening_alone_counts_on_the_beta(self):
+        self.at_noon()
+        self.register('xiaolin')
+        uid = self.uid('xiaolin')
+        now = time.time()
+        with app.db() as c:  # one day with only a scored practice, another with only 随身听
+            c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'listening','gist',1,'B1','x',?)", (uid, now - 2 * DAY))
+            c.execute("INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,'l','words','1','w',1,60,?)",
+                      (uid, 'd', now - 4 * DAY))
+            c.commit()
+
+        def seen():
+            row = self.console('/learners')[1]['items'][0]
+            study = self.console(f'/learner?id={uid}')[1]['study']
+            return row['days_total'], study['days_total'], sorted((x['other'], x['heard']) for x in study['calendar'] if x['other'] or x['heard'])
+
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            self.assertEqual(seen(), (1, 1, [(1, 0)]))
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            self.assertEqual(seen(), (2, 2, [(0, 1), (1, 0)]))
+        overview = self.console('/overview')[1]
+        self.assertEqual((overview['active_7d'], overview['never_started']), (1, 0))
+
     def test_stopping_an_account_signs_it_out_and_keeps_it_out_until_restored(self):
         cookie = self.register('xiaolin')
         uid = self.uid('xiaolin')
