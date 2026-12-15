@@ -45,6 +45,7 @@
     return practiceGroup('复习', practiceRow(['#/review/other', '错题和句型', '做错的题和学过的句型，隔几天再练一遍', 'retry'], n, 'practice-review-other', '', n ? `${n} 道该复习了` : '')
       + practiceRow(['#/cards/mistake', '错题本', '做错过的题都收在这里', 'bookx'], 0));
   }
+  let foldOpenFor = '';  // whose 全部练习 is open: kept while the app is, so coming back from a row finds it as it was left
   async function practiceView(fresh) {
     // today's words as the review gives them (today's share, the same as the 单词 tab's dot): reviews due and new words
     const st = S.home && S.home.stats, words = { due: st ? st.due || 0 : 0, new: st ? st.new || 0 : 0 }, due = words.due + words.new;
@@ -52,7 +53,8 @@
     const said = words.due && words.new ? `复习单词，${words.due} 个到期，${words.new} 个新词` : words.due ? '' : `复习单词，今天还有 ${words.new} 个新词`;
     const col = side => (side === 'left' ? reviewGroup(st) + walkGroup() : ieltsGroup()) + PRACTICE.filter(g => g[1] === side)
       .map(([name, , items]) => practiceGroup(name, items.map(x => x[4] === 'due' ? practiceRow(x, due, '', said, wordsNow) : practiceRow(x, 0)).join('') + (name === '说和写' ? reciteRow() + followRow() : ''))).join('');
-    const open = !!view.querySelector('details.pc-fold[open]');  // drawn again (fresher data): 全部练习 stays as the learner left it
+    const whose = snapOwner(), drawn = view.querySelector('details.pc-fold');  // drawn again (fresher data): 全部练习 stays as the learner left it
+    const open = drawn ? drawn.open : foldOpenFor === whose;
     view.innerHTML = `<h1 class="h1">练习</h1>
       <div id="pSuggest">${practiceTip(null, words)}</div>
       <div class="pc-cols"><div class="pc-col">${col('left')}</div><div class="pc-col">${col('right')}</div></div>
@@ -67,6 +69,7 @@
       const three = [['#/easy', '轻松读', '', 'read', '读比你低一级的短文，练速度、攒阅读量'], ['#/walk', '随身听', '', 'phones', '戴上耳机听一节，锁屏也接着放'],
         ['#/speak', '口语路线', '', 'chat', '12 个生活和校园情景，和 AI 对话']].map(x => practiceRow(x, 0, '', '', x[4])).join('');
       const fold = document.createElement('details'); fold.className = 'pc-fold'; fold.open = open;
+      fold.addEventListener('toggle', () => { if (fold.isConnected) foldOpenFor = fold.open ? whose : ''; });
       fold.innerHTML = `<summary>${zhEn(`全部练习 ${n} 项`, `All practice (${n})`)}</summary>`; cols.parentNode.insertBefore(fold, cols); fold.appendChild(cols);
       fold.insertAdjacentHTML('beforebegin', `<section class="pc-card" aria-label="${zhEn('先从这几样开始', 'Start with these')}"><h2 class="pc-h">${zhEn('先从这几样开始', 'Start with these')}</h2>${three}</section>`);
     }
