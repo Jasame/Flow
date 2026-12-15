@@ -115,7 +115,7 @@ class ResumeTests(unittest.TestCase):
         src = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '23-study-check.js').read_text()
         self.assertIn("(item.version === version || (was !== null && item.version === was))", src)
         self.assertIn("roundId = item.round; version = item.version;", src)
-        self.assertIn("check_version: version }", src)
+        self.assertIn("check_version: version,", src)
         self.assertNotIn("check_version: m.check_version", src)
 
 

@@ -365,6 +365,7 @@ flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
 flow/tests/test_access_check.py
 flow/tests/test_account_data.py
+flow/tests/test_account_ids.py
 flow/tests/test_account_switch.py
 flow/tests/test_account_tables.py
 flow/tests/test_adaptive.py
@@ -482,6 +483,7 @@ flow/tests/test_release_signing.py
 flow/tests/test_reliability.py
 flow/tests/test_relisten.py
 flow/tests/test_relisten_retry.py
+flow/tests/test_replay_compat.py
 flow/tests/test_request_size.py
 flow/tests/test_review_summary.py
 flow/tests/test_rewrite_minimal.py

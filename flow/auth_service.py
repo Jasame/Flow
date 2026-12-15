@@ -87,8 +87,19 @@ def hash_sessions(c,now=None):
  return n
 
 
+# An account number is never given out twice: 注销账号 may free the highest one, and a plain INSERT would hand it to the next
+# sign-up, together with whatever a device still keeps under that number (the offline queue, drafts) and anything written
+# for the old account after it went. users_retired keeps the highest number ever deleted (a trigger, so every way of
+# deleting counts); every sign-up takes its id from NEW_ID, inside the INSERT itself.
+NEW_ID='(SELECT MAX(COALESCE((SELECT MAX(id) FROM users),0),COALESCE((SELECT high FROM users_retired),0))+1)'
+
+
 def schema(c):
  hash_sessions(c)
+ c.execute('CREATE TABLE IF NOT EXISTS users_retired(one INTEGER PRIMARY KEY CHECK(one=1),high INTEGER NOT NULL)')
+ c.execute('''CREATE TRIGGER IF NOT EXISTS users_retire AFTER DELETE ON users BEGIN
+ INSERT INTO users_retired(one,high) VALUES(1,OLD.id) ON CONFLICT(one) DO UPDATE SET high=MAX(high,excluded.high);
+ END''')
  c.executescript('''CREATE TABLE IF NOT EXISTS email_codes(id INTEGER PRIMARY KEY,email TEXT NOT NULL,purpose TEXT NOT NULL,salt TEXT NOT NULL,digest TEXT NOT NULL,expires REAL NOT NULL,tries INTEGER NOT NULL DEFAULT 0,used INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);
  CREATE INDEX IF NOT EXISTS email_codes_lookup ON email_codes(email,purpose,used);
  CREATE TABLE IF NOT EXISTS login_failures(key TEXT PRIMARY KEY,count INTEGER NOT NULL,first REAL NOT NULL,until REAL NOT NULL DEFAULT 0);''')
@@ -289,7 +300,7 @@ def register(c,data,hash_password,ip=''):
  if not account.configured():
   if link and not ts.claim(c,link['id']):return None,taken
   if invite and not bi.claim(c,invite['id']):c.rollback();return None,gone
-  c.execute('INSERT INTO users(username,password,created) VALUES(?,?,?)',(name,hash_password(p),time.time()))
+  c.execute('INSERT INTO users(id,username,password,created) VALUES('+NEW_ID+',?,?,?)',(name,hash_password(p),time.time()))
   u=c.execute('SELECT * FROM users WHERE username=?',(name,)).fetchone()
   if link:ts.made(c,link['id'],u['id'])
   if invite:bi.record(c,invite['id'],u['id'])
@@ -302,7 +313,7 @@ def register(c,data,hash_password,ip=''):
  if problem:return None,({'error':problem,'field':'code'},400)
  if link and not ts.claim(c,link['id']):return None,taken
  if invite and not bi.claim(c,invite['id']):c.rollback();return None,gone
- c.execute('INSERT INTO users(username,password,email,created) VALUES(?,?,?,?)',(name,hash_password(p),email,time.time()))
+ c.execute('INSERT INTO users(id,username,password,email,created) VALUES('+NEW_ID+',?,?,?,?)',(name,hash_password(p),email,time.time()))
  u=c.execute('SELECT * FROM users WHERE username=?',(name,)).fetchone()
  if link:ts.made(c,link['id'],u['id'])
  if invite:bi.record(c,invite['id'],u['id'])

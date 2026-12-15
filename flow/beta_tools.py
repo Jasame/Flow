@@ -42,7 +42,7 @@ def make(c, kind, by, now=None):
         if not c.execute('SELECT 1 FROM users WHERE username=?', (name,)).fetchone():
             break
     password = ''.join(secrets.choice(LETTERS) for _ in range(12))
-    uid = c.execute('INSERT INTO users(username, password, created, role) VALUES(?,?,?,?)',
+    uid = c.execute('INSERT INTO users(id, username, password, created, role) VALUES(' + __import__('auth_service').NEW_ID + ',?,?,?,?)',
                     (name, app.password(password), now, 'teacher' if kind == 'teacher' else None)).lastrowid
     c.execute('INSERT INTO beta_test_accounts(user_id, kind, created, by) VALUES(?,?,?,?)', (uid, kind, now, str(by or '')[:200]))
     if kind != 'paused':

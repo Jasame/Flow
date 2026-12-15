@@ -128,6 +128,7 @@
       localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-review-other');
       // Only OUTBOX.migrate retires the legacy queue, after verifying its account copy.
       localStorage.removeItem('flow-lookup-recent'); localStorage.removeItem('flow-next-follow-last');
+      localStorage.removeItem('flow-next-help');  // help used on a text (20-study.js HELP; its memory copy is per account)
       Object.keys(localStorage).filter(k => k.startsWith('flow-next-steps-')).forEach(k => localStorage.removeItem(k));
     } catch (e) { /* private mode */ }
   }

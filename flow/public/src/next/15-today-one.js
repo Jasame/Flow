@@ -139,5 +139,5 @@
     const open = uiLang() === 'en' ? '' : (m.sentences || []).slice(0, 2).join(' ');
     const words = (m.preread || []).filter(w => w.word && w.meaning).slice(0, 4);
     box.innerHTML = (open ? `<p class="en-open" lang="en">${esc(open)}</p>` : '')
-      + (words.length ? `<div class="one-words"><span class="k">${zhEn('读之前先认这几个词', 'Words to know first')}</span><div class="ow-row">${words.map(w => `<span class="ow"><b lang="en">${esc(w.word)}</b><span>${esc(w.meaning)}</span></span>`).join('')}</div></div>` : '');
+      + (words.length ? `<div class="one-words"><span class="k">${zhEn('读之前先认这几个词', 'Words to know first')}</span><div class="ow-row">${words.map(w => `<span class="ow"><b lang="en">${esc(w.word)}</b><span data-zh>${esc(w.meaning)}</span></span>`).join('')}</div></div>` : '');
   }

@@ -136,6 +136,23 @@ STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出
 # Right answers short of that are 做对过 (tried), not lit up as 已验证.
 SOLID_DISTINCT = 2
 
+# Help before an answer (G1 review, 2026-12-15: assisted used to be written as 0 here, so 独立完成 had no data behind it).
+# The page says what help it showed: assisted, and which kinds (SUPPORT_KINDS). The server adds what only it knows:
+# this question's answer came back with an answer in the last day (attempt_service.FAMILIAR_WINDOW). A page that says
+# nothing (an older page, an answer queued before the update) is stored as unknown, assisted NULL: still a rule-checked
+# answer, never independent (event_service.summarize and every independence count test assisted == 0).
+SUPPORT_KINDS = ('lookup', 'explain', 'zh', 'hint')
+ANSWER_SEEN_WINDOW = 86400
+
+
+def _support(data):
+    """(assisted, kinds) as the page said it: 1 / 0 / None (not said or malformed), and the known kinds it named."""
+    a, kinds = data.get('assisted'), data.get('support')
+    kinds = sorted({k for k in kinds if k in SUPPORT_KINDS}) if isinstance(kinds, list) else []
+    if kinds or a is True or a == 1 and type(a) is int:
+        return 1, kinds
+    return (0 if a is False or a == 0 and type(a) is int else None), []
+
 _DICT = None
 
 
@@ -1270,9 +1287,18 @@ def node_answer(c, uid, data):
     correct = choice == q['answer']
     out = {'correct': correct, 'answer': q['answer'], 'explanation': q['explanation'] or ''}
     if uid:
-        day = int(time.time() // 86400)
+        now = time.time()
+        day = int(now // 86400)
+        assisted, kinds = _support(data)
+        seen = c.execute('SELECT MAX(created) FROM learning_events WHERE user_id=? AND node=? AND source LIKE ?',
+                         (uid, q['node'], f"next-node:{q['id']}:%")).fetchone()[0]
+        if seen is not None and seen > now - ANSWER_SEEN_WINDOW:  # its answer was shown with that earlier reply
+            assisted, kinds = 1, kinds + ['answer']
+        details = {'choice': choice, 'from': data.get('from') if data.get('from') in ('review', 'mix', 'exam') else 'node-page'}
+        if kinds:
+            details['support'] = kinds
         __import__('event_service').record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
-                                           int(correct), 0, 'rule', {'choice': choice, 'from': data.get('from') if data.get('from') in ('review', 'mix', 'exam') else 'node-page'})
+                                           int(correct), assisted, 'rule', details, now)
         if not correct and data.get('from') not in ('review', 'mix', 'exam'):  # those rounds already reschedule the point
             __import__('skills_service').add_mistake(c, uid, 'question', q['prompt'], f"gq:{q['id']}", '', '', 'grammar', node=q['node'],
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
@@ -1944,8 +1970,10 @@ def check(c, uid, data):
                 return {'error': ui_lang.L('本轮已答过这道题，按最先同步成功的答案计分。', 'Already answered. The first answer synced this round counts.'),
                         'code': 'check_already_answered', 'first_correct': prior == q['answer']}, 409
             return result, 200  # old clients may still ask for feedback on a different choice
+        assisted, kinds = _support(data)
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), 0, 'rule', {'choice': choice, 'rev': q.get('rev', 1)})  # which wording was answered
+                                           int(correct), assisted, 'rule', dict({'choice': choice, 'rev': q.get('rev', 1)},  # rev: which wording was answered
+                                                                                **({'support': kinds} if kinds else {})))
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
         score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]

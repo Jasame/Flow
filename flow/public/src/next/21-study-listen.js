@@ -2,6 +2,7 @@
        (m.sentence_zh: the translation written with a sentence's AI 讲解; nothing is asked of the AI when the page opens) */
     const sentZh = (s, cls) => {
       const zh = zhHelp() && (m.sentence_zh || {})[s];
+      if (zh) HELP.use('zh', id);  // shown with the text: help for its 理解 questions (20-study.js HELP)
       return zh ? `<span class="${cls}" data-zh lang="zh-CN">${esc(zh)}</span>` : '';
     };
     const zhHelpNote = ls => zhHelp() && ls.some(s => !(m.sentence_zh || {})[s])
