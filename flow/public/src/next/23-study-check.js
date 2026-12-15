@@ -16,7 +16,10 @@
       // options fold away, the learner's pick and the right one stay, and the block under them says which was right,
       // shows the sentence in the text, and holds the one button (下一题, 看结果 after the last). The result page lists
       // the questions (a tap opens one again, as it was answered) and leads on to 用出来.
-      const n = m.questions.length, got = {}, version = m.check_version;
+      const n = m.questions.length, got = {};
+      // was: the version before v2- (2026-12-15); a round saved on this device under it goes on under it, not lost
+      const was = typeof m.check_version_was === 'string' && m.check_version_was.trim() ? m.check_version_was : null;
+      let version = m.check_version;
       const all = () => Object.keys(got).length === n;
       // Use the step-data prefix so logout and account removal also clear partial rounds.
       // Save only acknowledged outcomes, never choices, answer keys or evidence text.
@@ -35,13 +38,13 @@
           if (sameOwner()) {
             raw = localStorage.getItem(slot);
             const item = JSON.parse(raw);
-            const matches = item && item.owner === studyOwner && item.pack === id && item.version === version;
+            const matches = item && item.owner === studyOwner && item.pack === id && (item.version === version || (was !== null && item.version === was));
             expired = !!(matches && item.expired === true);
             if (matches && !expired &&
                 typeof item.round === 'string' && /^check[-a-zA-Z0-9_]{1,75}$/.test(item.round) &&
                 Array.isArray(item.marks) && item.marks.length === n && item.marks.includes(null) &&
                 item.marks.some(v => typeof v === 'boolean') && item.marks.every(v => v === null || typeof v === 'boolean')) {
-              roundId = item.round;
+              roundId = item.round; version = item.version;
               item.marks.forEach((correct, k) => { if (correct !== null) got[k] = { correct, resumed: true }; });
             }
           }
@@ -89,7 +92,7 @@
       const result = k => { const g = got[k];
         if (g.resumed) return `<p class="chk-h"><b>${g.correct ? zhEn('上次答对了', 'Previously correct') : zhEn('上次答错了', 'Previously incorrect')}</b></p>
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`;
-        return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[g.answer]}</b>${g.evidence ? `<span class="tiny muted">${aside() ? '左边原文已经标出来' : '答案在原文这里'}</span>` : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
+        return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[optionOrder(id + ':' + k, m.questions[k].options.length).indexOf(g.answer)]}</b>${g.evidence ? `<span class="tiny muted">${aside() ? '左边原文已经标出来' : '答案在原文这里'}</span>` : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`; };
       // The question goes to the top of the screen (the material's title scrolls away), so that on a short phone the two
       // options that stay and the block under them are all on screen; the first question is left where the step opened.
@@ -153,7 +156,7 @@
         H().innerHTML = `<div class="stack-s chk1">${note}<div class="q" data-q="${k}"><div class="chk-top"><span class="tiny muted">第 ${k + 1} / ${n} 题${q.type ? ` · ${esc(q.type)}` : ''}</span>
           ${aside() ? '' : `<span class="chk-dots" aria-hidden="true">${m.questions.map((x, i) => `<i${i <= k || got[i] ? ' class="on"' : ''}></i>`).join('')}</span>`}</div>
           <div class="prompt">${esc(q.prompt)}</div>
-          ${q.options.map((o, j) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}
+          ${optionOrder(id + ':' + k, q.options.length).map((j, pos) => [q.options[j], j, pos]).map(([o, j, pos]) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[pos]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}
           ${aside() ? '<nav class="chk-nav"></nav>' : ''}<div class="fb card flat chk-res" aria-live="polite">${g ? result(k) : ''}</div></div></div>`;
         onward(); navOn(k);
         const box = H().querySelector('.q');
@@ -170,7 +173,7 @@
             box.querySelector('.fb').textContent = zhEn('账号已切换，请刷新后再练习。', 'Account changed. Reload before answering.');
             return;
           }
-          if (version !== m.check_version || typeof version !== 'string' || !version.trim()) {
+          if ((version !== m.check_version && version !== was) || typeof version !== 'string' || !version.trim()) {
             box.querySelector('.fb').textContent = zhEn('无法确认题目版本，请联网刷新页面后重新作答。',
               'Cannot verify the question version. Reconnect and reload the page before answering.');
             return;
@@ -180,11 +183,11 @@
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
             // help used on this text before the answer (20-study.js HELP): 查词, AI 讲解, 中文
-            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version, assisted: help.length > 0, support: help };
+            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: version, assisted: help.length > 0, support: help };
             validateAnswer(k);
             // Keep a second attempt behind the first answer during a reconnect.
             const pendingAnswer = () => OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&
-              it.body.pack === id && it.body.index === k && it.body.check_version === m.check_version);
+              it.body.pack === id && it.body.index === k && it.body.check_version === version);
             if (navigator.onLine !== false && pendingAnswer()) {
               await OUTBOX.flush();
               if (studyOwner !== snapOwner()) return;

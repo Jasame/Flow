@@ -195,7 +195,7 @@
     const tok = lookupView.tok;
     async function ask(failed) {
       try {
-        const r = await api('/api/next/lookup/ai', { q: o.q });
+        const r = await api('/api/next/lookup/ai', { q: o.q, request_id: sameRid('lk', [o.q]) });
         if (lookupView.tok !== tok || !document.body.contains(box)) return;  // another look-up since
         if (r.held) { box.innerHTML = '<p class="small muted">这个词的 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
         lookupAi(box, o, r.ai);
@@ -216,8 +216,9 @@
       return;
     }
     lookupRemember(o.q.toLowerCase());
-    box.innerHTML = `<div class="lk-ai stack-s">${aiMark()}
-        <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses" data-zh>${(ai.senses || []).map(s => `<p>${esc(s)}</p>`).join('')}</div>
+    const en = uiLang() === 'en';  // the answer is in the page's language: English senses get 「看中文」
+    box.innerHTML = `<div class="lk-ai stack-s"${en ? ' data-ex-block' : ''}>${aiMark()}
+        <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses"${en ? '' : ' data-zh'}>${(ai.senses || []).map(s => `<p${exEn(s) ? ' data-ex' : ''}>${esc(s)}</p>`).join('')}</div>
         <p class="small"><span lang="en">${esc(ai.example)}</span>${ai.translation ? `<br><span class="muted" data-zh>${esc(ai.translation)}</span>` : ''}</p>
         <div class="row">${lookupMine(o, o.q.toLowerCase(), (ai.senses || []).join('；'), true)}<button class="link small" type="button" id="lkWrong">这条不对</button></div></div>`;
     bindAdd();

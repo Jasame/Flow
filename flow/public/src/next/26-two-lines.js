@@ -35,7 +35,7 @@
     $('#twPlay').onclick = () => CLIP.sentence({ pack: pid, i, text: lines[0], audio: voice }, () => CLIP.sentence({ pack: pid, i: i + 1, text: lines[1], audio: voice }));
     $('#twShow').onclick = e => { $('#twLines').hidden = !$('#twLines').hidden; e.currentTarget.textContent = $('#twLines').hidden ? '看原文' : '收起原文'; };
     try {
-      q = (await api('/api/next/two/ask', { pack: pid, i, lines, request_id: rid('ta') })).result;
+      q = (await api('/api/next/two/ask', { pack: pid, i, lines, request_id: sameRid('ta', [pid, i, lines]) })).result;
       if (!$('#twQen')) return;
       $('#twQen').textContent = q.question; $('#twQzh').textContent = q.zh || '';
     } catch (e) { if ($('#twQen')) $('#twQen').textContent = e.message; return; }
@@ -44,7 +44,7 @@
     const send = async body => {
       $('#twOut').innerHTML = '<p class="small muted"><span class="spin"></span> 正在看…</p>';
       try {
-        const x = (await api('/api/next/two/check', Object.assign({ pack: pid, i, lines, question: q.question, assisted: hinted, request_id: rid('tc') }, body))).result;
+        const x = (await api('/api/next/two/check', Object.assign({ pack: pid, i, lines, question: q.question, assisted: hinted, request_id: sameRid('tc', [pid, i, lines, q.question, hinted, body]) }, body))).result;
         if (!$('#twOut')) return;
         if (x.heard_nothing) { $('#twOut').innerHTML = `<p class="small">${esc(x.note || '没听清，再说一次吧')}</p>`; return; }  // no answer: say it again
         twoFeedback(pid, m, x, body.text || '', hinted);

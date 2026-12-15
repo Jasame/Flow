@@ -52,6 +52,7 @@ flow/auth_service.py
 flow/beta_invites.py
 flow/beta_tools.py
 flow/card_again.py
+flow/card_evidence.py
 flow/chat_service.py
 flow/class_service.py
 flow/coach_service.py
@@ -98,6 +99,7 @@ flow/corpus_data/pilot/flow-pack-001.json
 flow/corpus_data/pilot/pilot-001-audio.json
 flow/corpus_data/pron-scorer.json
 flow/corpus_data/pron-vocab.json
+flow/corpus_data/question-flaws.json
 flow/corpus_data/revised-packs.json
 flow/corpus_data/say_samples.json
 flow/corpus_data/shadow-eval.json
@@ -361,6 +363,7 @@ flow/state_service.py
 flow/studio_setup.py
 flow/survey_service.py
 flow/teacher_service.py
+flow/tests/question_flaws_1215.txt
 flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
 flow/tests/test_access_check.py
@@ -393,6 +396,7 @@ flow/tests/test_beta_invites.py
 flow/tests/test_beta_tools.py
 flow/tests/test_builtin_paragraphs.py
 flow/tests/test_card_again.py
+flow/tests/test_card_evidence.py
 flow/tests/test_channels.py
 flow/tests/test_chat.py
 flow/tests/test_class_show.py
@@ -413,8 +417,10 @@ flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
 flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
+flow/tests/test_distractor_sync.py
 flow/tests/test_evidence.py
 flow/tests/test_evidence_contract.py
+flow/tests/test_ex_zh_marks.py
 flow/tests/test_exam_mistakes.py
 flow/tests/test_exam_sprint.py
 flow/tests/test_experiments.py
@@ -465,6 +471,7 @@ flow/tests/test_migration.py
 flow/tests/test_next.py
 flow/tests/test_no_gemini.py
 flow/tests/test_old_queue_replay.py
+flow/tests/test_option_balance.py
 flow/tests/test_origin_install.py
 flow/tests/test_output_draft_guard.py
 flow/tests/test_package.py
@@ -497,6 +504,7 @@ flow/tests/test_shadow_eval.py
 flow/tests/test_slim.py
 flow/tests/test_slow_audio.py
 flow/tests/test_speak_rounds.py
+flow/tests/test_spell_rating.py
 flow/tests/test_spelling_variants.py
 flow/tests/test_survey.py
 flow/tests/test_tablet_b5.py

@@ -236,6 +236,16 @@ def prune(c, now=None):
         if _table(c, 'next_redo'):  # 改完再写、再说 tries: they hang on the row (ON DELETE CASCADE); said here too, whatever the connection
             n += c.execute('DELETE FROM next_redo WHERE job IN (SELECT id FROM lab_jobs WHERE created<?)', (old,)).rowcount
         n += c.execute('DELETE FROM lab_jobs WHERE created<?', (old,)).rowcount
+    # the old 导师 and 私教 chats (their routes are closed): kept no longer than any other AI result (B6, 2026-12-15).
+    # What a 私教 turn left behind hangs on it (memories, reflections): first, as the site runs with foreign keys on.
+    old = (now or time.time()) - JOB_KEEP_DAYS * 86400
+    if _table(c, 'coach_turns'):
+        for t in ('coach_reflections', 'coach_memories'):
+            if _table(c, t):
+                n += c.execute(f'DELETE FROM {t} WHERE turn IN (SELECT id FROM coach_turns WHERE created<?)', (old,)).rowcount
+        n += c.execute('DELETE FROM coach_turns WHERE created<?', (old,)).rowcount
+    if _table(c, 'chat_turns'):
+        n += c.execute('DELETE FROM chat_turns WHERE created<?', (old,)).rowcount
     n += __import__('recite').prune(c, now)  # 背稿: each recitation's transcript lined up, as long as the AI result it came from
     c.commit()
     return n

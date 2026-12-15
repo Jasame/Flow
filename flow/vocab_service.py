@@ -94,6 +94,25 @@ IMG_WHY = ('wrong', 'unclear', 'upsetting', 'other')  # 「这张图不合适」
 IMG_FLAG_DAY = 30  # marks a learner can make in 24 hours
 
 
+def reading_question_now(c, norm, extra, prompt):
+    """The question of a reading mistake card (norm q:<pack>:<number>) as it is today, when only its wrong options
+    were reworded since the card was made (a higher rev, content_v50.distractors_only); else None. The question as it
+    was is the card's own: its prompt (the card text), options, answer and evidence, so any other change is caught."""
+    import content_v50
+    try:
+        pack, i = norm[2:].rsplit(':', 1)
+        i = int(i)
+    except ValueError:
+        return None
+    row = c.execute('SELECT content FROM lab_packs WHERE id=?', (pack,)).fetchone()
+    qs = (json.loads(row['content']).get('questions') or []) if row else []
+    if not 0 <= i < len(qs) or qs[i].get('rev', 1) == extra.get('rev', 1):
+        return None
+    was = {**qs[i], 'prompt': prompt, 'options': extra.get('options'), 'answer': extra.get('answer'),
+           'evidence': extra.get('evidence', ''), 'rev': extra.get('rev', 1)}
+    return qs[i] if content_v50.distractors_only(was, qs[i]) else None
+
+
 def pic_name(text):
     """The name a word's or a phrase's picture and animation go by: the file (512/<name>.webp), index.tsv, the URL, a
     learner's 「这张图不合适」 and the console's takedown. Lower case, a space or a slash a hyphen, an apostrophe dropped
@@ -983,6 +1002,9 @@ def card_out(r, now=None, level=None, rich=False, c=None):
             norm = r['norm'] or ''
             if r['kind'] == 'question' and norm.startswith('q:') and c is not None:
                 out['passage'] = nx.excerpt(c, r['pack'], out['extra'].get('evidence') or r['meaning'] or '')
+                now = reading_question_now(c, norm, out['extra'], r['text'])
+                if now:  # its wrong options were reworded since (5.11): the card shows today's, and says the question changed
+                    out['extra'].update(options=now['options'], rev=now.get('rev', 1)); out['updated'] = True
             elif r['kind'] == 'question' and norm.startswith('xq:') and out['extra'].get('passage'):
                 out['passage'] = out['extra']['passage']  # 题型专练 (exam_sprint._mistake): its part of the text, kept on the card
             elif r['kind'] == 'question' and norm.startswith('wq:'):
@@ -1131,6 +1153,7 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
         reviews = sorted((r for r in rows if r['state'] == 'review'), key=lambda r: recall_now(r, now) or 0)
         rest = sorted((r for r in rows if r['state'] != 'review'), key=lambda r: r['due'])
         level = _level(c, uid)
+        __import__('card_evidence').issued(c, uid, (reviews + rest)[:limit], mode, now)  # G1 batch 3: the round given (内测版)
         return {'items': [card_out(r, now, level, rich=True, c=c) for r in (reviews + rest)[:limit]], **other_view(c, uid, now), 'more': bool(more),
                 'veteran': _veteran(c, uid), 'part': 'other'}
     introduce(c, uid, now)
@@ -1142,9 +1165,11 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
     cap = None if more else word_cap(c, uid, now)
     if cap is None:
         picked = (reviews + steps + new)[:limit]
+        __import__('card_evidence').issued(c, uid, picked, mode, now)
         return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
     n = counts(c, uid, now, cap)
     picked = ((reviews + steps)[:n['due']] + new[:n['new']])[:limit]
+    __import__('card_evidence').issued(c, uid, picked, mode, now)
     return {'items': _goal_first(c, uid, [card_out(r, now, level, rich=True, c=c) for r in picked]), **n, 'more': False, 'veteran': _veteran(c, uid)}
 
 
@@ -1440,8 +1465,9 @@ def _apply_rating(c, uid, data, r):
     # device answered it since): booked now — the answer still counts and the card moves on, only its time is not trusted.
     from relisten_service import AHEAD, LATE_DAYS
     at = data.get('at')
-    if isinstance(at, (int, float)) and not isinstance(at, bool) and now - LATE_DAYS * 86400 <= at <= now + AHEAD and at >= (r['last'] or 0):
-        now = float(min(at, now))
+    late = isinstance(at, (int, float)) and not isinstance(at, bool)  # an answer from the offline queue ...
+    if late and now - LATE_DAYS * 86400 <= at <= now + AHEAD and at >= (r['last'] or 0):
+        now, late = float(min(at, now)), False  # ... booked at its time; otherwise on arrival (its evidence row says late)
     m = data.get('mode') if data.get('mode') in ('recognize', 'recall', 'spell', 'cloze') else None
     ms = data.get('ms') if isinstance(data.get('ms'), int) and 0 <= data.get('ms') < 3600000 else None
     elapsed = (now - r['last']) / fsrs.DAY if r['last'] else None
@@ -1453,6 +1479,7 @@ def _apply_rating(c, uid, data, r):
               (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], known, r['id']))
     rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability) VALUES(?,?,?,?,?,?,?,?)',
                     (uid, r['id'], rating, now, m, ms, elapsed, n['stability'])).lastrowid
+    __import__('card_evidence').answered(c, uid, r, data, rating, now, rid, mode(r), late=late and at < now - 60)  # G1 batch 3 (内测版)
     after = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (r['id'], uid)).fetchone()
     prior = {k: r[k] for k in UNDO_FIELDS}
     prior['operation_id'] = data.get('operation_id')
@@ -1509,6 +1536,7 @@ def undo(c, uid, data):
             return stale
         if not c.execute('DELETE FROM next_reviews WHERE id=? AND user_id=? AND card=?', (u['review'], uid, card)).rowcount:
             return stale
+        __import__('card_evidence').taken_back(c, uid, card, prior.get('operation_id'), u['review'])  # its evidence row too
         c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in UNDO_FIELDS) + ' WHERE id=? AND user_id=?',
                   (*[prior[k] for k in UNDO_FIELDS], card, uid))
         c.execute('DELETE FROM next_undo WHERE user_id=?', (uid,))

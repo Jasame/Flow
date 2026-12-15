@@ -92,6 +92,7 @@
     '{x}一周学够 {n} 天就算达成一周；哪天、哪周没学都不会清零，只会越攒越多。': '{1} A week counts once you study {2} {2|day|days} in it. Missed days or weeks never reset anything; the count only grows.',
     '学一步材料、复习几个词、做一组练习或读一篇轻松读，都算学了这一天。': 'One step of a text, a few review words, a set of exercises or an Easy reading text: each counts as a study day.',
     '改每周目标': 'Change weekly goal',
+    '浅色的那天是「听过」：只听了随身听，也算学了这一天。': 'A lighter day is Listened: only Listen on the go, and it still counts as a study day.',
     '新词要隔天复习时还记得才算，一个词只算一次。上周 {n} 个。': 'A new word counts when you still know it at a review on a later day, and only once. Last week: {1}.',
     '这周还没有。今天学的新词，明天复习还记得就会出现在这里。': "None yet this week. New words from today show up here if you still know them at tomorrow's review.",
     '做完一篇的理解题就算学完。上周 {n} 篇。': 'A text counts as finished once you do its check questions. Last week: {1}.',

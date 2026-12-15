@@ -59,3 +59,12 @@
 
 /* The voice status is independent of the request count. Keep both visible. */
 #meAiV{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+/* 常用 (81-me.js meQuick): four entries under who, on a phone and every touch tablet (three there: 设置 is on the first
+   screen beside it, 99-zz-tablet-b5.css); a computer's two columns (1200 wide, a mouse) show all of 我的 at once */
+.me-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.me-q{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;padding:8px 4px;border:0;border-radius:16px;
+  background:var(--paper);color:var(--ink);font:inherit;font-size:var(--t-sub);line-height:1.3;text-align:center;cursor:pointer}
+.me-q .fi{color:var(--ink2)}
+.me-q:active{background:var(--sunk)}
+.me-q:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+@media (min-width:1200px) and (pointer:fine){.me-quick{display:none}}

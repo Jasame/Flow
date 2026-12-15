@@ -171,6 +171,17 @@
   .me-pane .mv-card .chip,.me-pane .mv-card .chip[aria-pressed=true]{width:100%;min-height:56px;padding:0;justify-content:flex-start;border:0;border-radius:0;background:none;box-shadow:none;font-size:var(--t-body);font-weight:600;color:var(--ink);text-align:left}
   .me-pane .mv-card.on .chip{color:var(--green-ink)}
   .me-pane .mv-try.tb-only{grid-row:3;display:inline-flex;flex-wrap:wrap;min-width:56px;max-width:100%;align-items:center;gap:2px 6px;min-height:56px;font-size:var(--t-sub)}
+  /* 我的 (A0 2026-12-15): 常用 without 设置 (on the first screen already); 账号和隐私 a fold, folded at first and tapped
+     open (81-me.js foldFixed), the other groups headings */
+  body.wide-me .me-quick{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.wide-me #meQSet{display:none}
+  body.wide-me .me-cols .me-fold[data-fold=account]{border-radius:20px;background:var(--sunk)}
+  body.wide-me .me-cols .me-fold[data-fold=account][open]{background:none}
+  body.wide-me .me-cols .me-fold[data-fold=account] .fold-s{pointer-events:auto}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-r{min-height:56px;padding:8px 16px}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-r .fi,body.wide-me .me-cols .me-fold[data-fold=account] .fold-a{display:block}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-v{display:block}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-n{font-size:var(--t-body);line-height:1.35;color:var(--ink)}
 }
 
 /* ---- upright, an opened fold ---- */
@@ -335,4 +346,15 @@
   .me-pane .mv-card .chip,.me-pane .mv-card .chip[aria-pressed=true]{width:100%;min-height:56px;padding:0;justify-content:flex-start;border:0;border-radius:0;background:none;box-shadow:none;font-size:var(--t-body);font-weight:600;color:var(--ink);text-align:left}
   .me-pane .mv-card.on .chip{color:var(--green-ink)}
   .me-pane .mv-try.tb-only{grid-row:3;display:inline-flex;flex-wrap:wrap;min-width:56px;max-width:100%;align-items:center;gap:2px 6px;min-height:56px;font-size:var(--t-sub)}
+  /* 我的 (A0 2026-12-15): 常用 without 设置 (on the first screen already); 账号和隐私 a fold, folded at first and tapped
+     open (81-me.js foldFixed), the other groups headings */
+  body.wide-me .me-quick{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.wide-me #meQSet{display:none}
+  body.wide-me .me-cols .me-fold[data-fold=account]{border-radius:20px;background:var(--sunk)}
+  body.wide-me .me-cols .me-fold[data-fold=account][open]{background:none}
+  body.wide-me .me-cols .me-fold[data-fold=account] .fold-s{pointer-events:auto}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-r{min-height:56px;padding:8px 16px}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-r .fi,body.wide-me .me-cols .me-fold[data-fold=account] .fold-a{display:block}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-v{display:block}
+  body.wide-me .me-cols .me-fold[data-fold=account]:not([open]) .fold-n{font-size:var(--t-body);line-height:1.35;color:var(--ink)}
 }

@@ -262,6 +262,87 @@ class WeeksTests(Db):
             self.assertEqual(gr._days(c, self.uid, at(2026, 11, 23), NOW + 1), 2)
 
 
+    def test_a_day_with_only_listening_counts_on_the_beta_and_says_heard(self):
+        # the user, 2026-12-15: 只用了随身听的那天也算学习日，标成「听过」. On the 内测版; the 正式版 keeps the days it had.
+        import class_service
+        D = datetime.date
+        mon, tue = at(2026, 11, 23, 8), at(2026, 11, 24, 19)
+        with patch('time.time', return_value=NOW), app.db() as c:
+            self.studied(c, mon)
+            c.execute('INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,?,?,?,?,?,?,?)',
+                      (self.uid, '2026-11-24', 'lesson-2026-0001', 'listen', PID, None, 1, 600, tue))
+            c.commit()
+            with patch.object(nx, 'phase1', return_value=False):
+                st = nx.stats(c, self.uid)
+                self.assertEqual((st['habit']['done'], [d['day'] for d in st['week'] if d['active']]), (1, ['2026-11-23']))
+                self.assertFalse(any('heard' in d for d in st['week'] + st['habit']['days']))  # the 正式版's answer is as before
+                self.assertEqual(ps.active_minutes(c, self.uid, at(2026, 11, 24), at(2026, 11, 25)), 0)
+            with patch.object(nx, 'phase1', return_value=True):
+                st = nx.stats(c, self.uid)
+                self.assertEqual(st['habit']['done'], 2)
+                self.assertEqual([(d['day'], d['heard']) for d in st['habit']['days'] if d['active']], [('2026-11-23', False), ('2026-11-24', True)])
+                self.assertEqual([(d['day'], d['heard']) for d in st['week'] if d['active']], [('2026-11-23', False), ('2026-11-24', True)])
+                self.assertEqual(ps.study_day_kinds(c, self.uid), {D(2026, 11, 23): 'studied', D(2026, 11, 24): 'heard'})
+                self.assertEqual(ps.active_minutes(c, self.uid, at(2026, 11, 24), at(2026, 11, 25)), 0)  # the day counts, its minutes do not (G1)
+                self.assertEqual(ps.study_days(c, self.uid, heard=False), {D(2026, 11, 23)})  # what the teacher's view asks for
+                self.studied(c, at(2026, 11, 24, 20))  # listened and studied: a study day, not 听过
+                self.assertEqual(ps.study_day_kinds(c, self.uid)[D(2026, 11, 24)], 'studied')
+        # the class keeps its days (随身听 there is B6's call); the page marks a 听过 day in a lighter green, and says why
+        self.assertIn("heard=False", Path(class_service.__file__).read_text(encoding='utf-8'))
+        for row in ("x.heard ? ' heard'", "d.heard ? ' heard'", "d.heard ? '听过'", '浅色的那天是「听过」',
+                    "i >= hb.done - heard ? ' heard'"):  # the last: 今天这一件's dots, the 听过 days last and lighter
+            self.assertIn(row, JS)
+        self.assertIn('.tv-wk7 i.on.heard,.one-dots i.on.heard{background:var(--green-line)}', CSS)
+
+    def test_a_quick_recall_answered_is_studying_and_one_passed_over_is_nothing(self):
+        # 快速回想 is kept in next_heard too (kind 'recall', count 1 right / 0 wrong / -1 passed over): answering is a
+        # question answered, so the day is 学了, not 听过 (G1, 2026-12-15)
+        D = datetime.date
+        with app.db() as c:
+            for day, hour, count in ((24, 9, 0), (25, 8, -1)):
+                c.execute('INSERT INTO next_heard(user_id,day,lesson,kind,ref,word,count,seconds,created) VALUES(?,?,?,?,?,?,?,?,?)',
+                          (self.uid, f'2026-11-{day}', 'recall:1:heard', 'recall', '7', 'quiet', count, 0, at(2026, 11, day, hour)))
+            c.commit()
+            self.assertEqual(ps.study_day_kinds(c, self.uid, heard=True), {D(2026, 11, 24): 'studied'})
+            self.assertEqual(ps.study_day_kinds(c, self.uid, heard=False), {})
+
+    def test_a_text_is_finished_by_its_questions_on_the_beta(self):
+        # the user, 2026-12-15: 文章学完以做完理解检查为准. On the 内测版 an output step alone no longer ticks 今天这篇 or
+        # counts in 成长报告; the 正式版 keeps counting it.
+        import growth_report as gr
+        with app.db() as c:
+            nx.save_profile(c, self.uid, {'level': 'B1', 'goal': next(iter(nx.GOALS)), 'themes': [], 'minutes': 30})
+            for step in ('listen', 'read', 'output'):
+                nx.mark(c, self.uid, PID, step)
+            c.commit()
+            read = lambda: next(x for x in nx.home(c, self.uid)['path']['steps'] if x['key'] == 'read')
+            now = __import__('time').time()
+            with patch.object(nx, 'phase1', return_value=False):
+                self.assertEqual((read()['mode'], read()['done']), ('core', True))
+                self.assertEqual(gr._figures(c, self.uid, now - 3600, now + 1)['materials'], 1)
+            with patch.object(nx, 'phase1', return_value=True):
+                self.assertEqual((read()['mode'], read()['done']), ('core', False))
+                self.assertEqual(gr._figures(c, self.uid, now - 3600, now + 1)['materials'], 0)
+                nx.mark(c, self.uid, PID, 'check')
+                self.assertTrue(read()['done'])
+                self.assertEqual(gr._figures(c, self.uid, now - 3600, now + 1)['materials'], 1)
+
+    def test_a_text_finished_today_stays_todays_when_another_only_gets_an_output(self):
+        # Q1, 2026-12-15: A's questions done and ticked, then only 用出来 on B: the day's text is still A, still done
+        with app.db() as c:
+            nx.save_profile(c, self.uid, {'level': 'B1', 'goal': next(iter(nx.GOALS)), 'themes': [], 'minutes': 30})
+            other = c.execute("SELECT id FROM lab_packs WHERE id!=? AND id LIKE 'v5-%' ORDER BY id", (PID,)).fetchone()[0]
+            now = __import__('time').time()
+            for pid, step, ago in ((PID, 'check', 2), (other, 'output', 1)):
+                c.execute('INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,?,?)', (self.uid, pid, step, now - ago))
+            c.commit()
+            read = lambda: next(x for x in nx.home(c, self.uid)['path']['steps'] if x['key'] == 'read')
+            with patch.object(nx, 'phase1', return_value=True):
+                self.assertEqual((read()['href'], read()['done']), ('#/m/' + PID, True))
+            with patch.object(nx, 'phase1', return_value=False):  # the 正式版 as it was: an output finishes a text too
+                self.assertEqual((read()['href'], read()['done']), ('#/m/' + other, True))
+
+
 class SummaryTests(Db):
     def test_the_three_lines_after_a_text(self):
         with app.db() as c:

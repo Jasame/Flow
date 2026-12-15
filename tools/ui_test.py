@@ -143,8 +143,8 @@ def typing(pg):
 
 
 def answer_all(pg, pick=0):
-    """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option, -1 = the last), then 下一题,
-    and 看结果 after the last. Returns what each screen showed after its answer."""
+    """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option on screen, -1 = the last),
+    then 下一题, and 看结果 after the last. Returns what each screen showed after its answer."""
     seen = []
     for _ in range(12):
         opts = pg.query_selector_all('#pane .q .ans:not([disabled])')
@@ -154,8 +154,11 @@ def answer_all(pg, pick=0):
         seen.append(pg.evaluate("""() => { const b = document.getElementById('chkGo').getBoundingClientRect(), tabs = document.querySelector('nav.tabs'), t = tabs ? tabs.getBoundingClientRect() : null;
           return { qs: document.querySelectorAll('#pane .q').length, left: document.querySelectorAll('#pane .chk-o:not(.gone)').length, right: document.querySelectorAll('#pane .ans.right').length,
                    mine: document.querySelectorAll('#pane .ans .me').length, wrong: document.querySelectorAll('#pane .ans.wrong').length, go: document.getElementById('chkGo').textContent,
-                   head: document.querySelector('#pane .chk-h b').textContent, dots: document.querySelectorAll('#pane .chk-dots i').length, on: document.querySelectorAll('#pane .chk-dots i.on').length,
+                   head: document.querySelector('#pane .chk-h b').textContent, rightK: (document.querySelector('#pane .ans.right .k') || {}).textContent, dots: document.querySelectorAll('#pane .chk-dots i').length, on: document.querySelectorAll('#pane .chk-dots i.on').length,
                    goBottom: Math.round(b.bottom), floor: t && getComputedStyle(tabs).position === 'fixed' && t.top > innerHeight / 2 ? Math.round(t.top) : innerHeight }; }"""))
+        h = seen[-1]['head']
+        if h[-1:] in 'ABCD' and h[-2:-1] == ' ':  # 「正确答案是 X」 names the letter shown on the right answer (5.11: options shown in their own order)
+            assert h[-1] == seen[-1]['rightK'], seen[-1]
         pg.click('#chkGo'); pg.wait_for_timeout(300)
     return seen
 
@@ -1094,6 +1097,18 @@ def run_device(pw, dev, opts):
     # an upright phone shows the title, the radar and the button without scrolling (a phone on its side and wider screens are not held to it)
     first = rd['goBottom'] <= rd['floor'] if dev in ('phone', 'phone-360') else True
     check(dev, 'radar: one green button, on the first screen above the tab bar, nothing wider than the screen', rd['greens'] == 1 and first and not rd['wide'], rd)
+    # 每一项 (the list under the radar): no two links take the same spot, the invisible 44 px of 99-tap.css counted
+    # (B8's device run, 2026-12-15: 去测 and 「差距最大：…」 under it shared 15 px)
+    lap = pg.evaluate("""() => { const hit = e => { const r = e.getBoundingClientRect(), p = getComputedStyle(e, '::after'), on = p.content !== 'none' && p.position === 'absolute';
+        const w = Math.max(r.width, on ? parseFloat(p.minWidth) || 0 : 0), h = Math.max(r.height, on ? parseFloat(p.minHeight) || 0 : 0), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return { n: e.textContent.trim().slice(0, 8), l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 }; };
+      const ls = [...document.querySelectorAll('.radar-each a')].filter(e => e.offsetParent !== null).map(hit), over = [];
+      ls.forEach((a, i) => ls.slice(i + 1).forEach(b => { const x = Math.min(a.r, b.r) - Math.max(a.l, b.l), y = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (x > 0.5 && y > 0.5) over.push(a.n + ' × ' + b.n + ' ' + Math.round(x) + 'x' + Math.round(y)); }));
+      const each = document.querySelector('.radar-each');
+      return { shown: !!each && each.offsetParent !== null, links: ls.length, over }; }""")
+    # a tablet shows its own rows instead of this list (99-zz-tablet-b5.css): nothing to measure there
+    check(dev, 'radar: in 每一项 no two links share a tap area', lap['over'] == [] and (lap['links'] >= 7 if lap['shown'] else dev not in ('phone', 'phone-land', 'desktop')), lap)
     if dev == 'tablet':
         # 平板第 5 批 (48-radar.js radarSide, 99-zz-tablet-b5.css): three figures by the radar, the six skills a row each (a line
         # on the bar where the goal is, 去测 / 重测 56 high), and the one solid button is the tablet's; the phone's button and list give way
@@ -1140,8 +1155,9 @@ def run_device(pw, dev, opts):
           return { title: (p.querySelector('h1,h2') || {}).textContent, on: on.map(e => e.id || e.getAttribute('href')), fill: Math.round(100 * (p.firstElementChild ? p.firstElementChild.getBoundingClientRect().bottom : 0) / innerHeight), right: r.left >= l.right && r.width > l.width, sheet: !document.getElementById('sheet').hidden,
             x: [...p.querySelectorAll('button[data-close]')].filter(b => getComputedStyle(b).display !== 'none').length, keys: getComputedStyle(document.getElementById('meKeys')).display !== 'none',
             low: [...document.querySelectorAll('.me-main .grow, .me-side .grow, .me-main .me-tile')].filter(e => e.getBoundingClientRect().height < 56).length, wide: document.documentElement.scrollWidth > innerWidth }; }""")
-        check(dev, 'me on a tablet: the groups all open on the left, 使用习惯 open on the right with its row lit (the column is not left bare), no sheet and no ✕, rows 56 high',
-              box == '#mePane' and shut == [['account', True], ['help', True]] and pg.is_visible('#chPw') and pg.is_visible('[data-tap="me-guide"]') and tb['title'] == '使用习惯' and tb['on'] == ['#/me/habits'] and tb['fill'] >= 55
+        # upright, 账号和隐私 starts folded as on a phone (A0 2026-12-15: 退出登录 not two screens down); 帮助 is a heading
+        check(dev, 'me on a tablet: 帮助 open on the left, 账号和隐私 folded (upright), 使用习惯 open on the right with its row lit (the column is not left bare), no sheet and no ✕, rows 56 high',
+              box == '#mePane' and shut == [['account', False], ['help', True]] and not pg.is_visible('#chPw') and pg.is_visible('[data-tap="me-guide"]') and tb['title'] == '使用习惯' and tb['on'] == ['#/me/habits'] and tb['fill'] >= 55
               and tb['right'] and not tb['sheet'] and tb['x'] == 0 and tb['keys'] and tb['low'] == 0 and not tb['wide'], (box, shut, tb))
         pg.click('#meKeys'); pg.wait_for_selector('#mePane dl.keys', timeout=4000)
         keys = pg.evaluate("() => [document.querySelector('#mePane h2').textContent, document.querySelectorAll('#mePane dl.keys dt').length, [...document.querySelectorAll('.me-cols .me-on')].map(e => e.id), !document.getElementById('sheet').hidden]")
@@ -1159,7 +1175,9 @@ def run_device(pw, dev, opts):
         check(dev, 'me on a tablet: a sheet that is not a row\'s (了解更多) stays a sheet right after a tap on a row', q['sheet'] == '按我的学习记录推荐' and q['pane'] == '每周目标', q)
         pg.click('#sheetCard [data-close]'); pg.wait_for_timeout(300); q = pg.evaluate(ME_PANE)
         check(dev, 'me on a tablet: closing that sheet leaves the column as it was', q['sheet'] is None and q['pane'] == '每周目标' and q['on'] == ['meHabit'], q)
-        # 修改密码 opened by a tap: no field focused (a finger would get the keyboard over the page)
+        # 修改密码 opened by a tap: no field focused (a finger would get the keyboard over the page); 账号和隐私 is folded at
+        # first (A0 2026-12-15), so it is tapped open first; it stays open from here on
+        pg.click('#meFold-account summary'); pg.wait_for_timeout(300)
         pg.click('#chPw'); pg.wait_for_selector('#mePane #cp', timeout=4000); q = pg.evaluate(ME_PANE)
         check(dev, 'me on a tablet: 修改密码 opens in the column, focus on the column itself (no field), nothing to close', q['pane'] == '修改密码' and not q['field'] and q['act'] == 'DIV#' and q['close'] == 0 and not q['nested'] and q['sheet'] is None, q)
         # what is opened from inside the column has its 完成, which leads back to the row's own; focus back on the row
@@ -1215,10 +1233,13 @@ def run_device(pw, dev, opts):
           document.querySelector('#mePane [data-hb=look][data-v=std]').click(); return { was, now, back: row(), low }; }""")
         check(dev, 'me on a tablet: 使用习惯 opens on the right under one h1, its switches 56 to tap', q['pane'] == '使用习惯' and q['h1'] == 1 and q['sheet'] is None and pg.evaluate('location.hash') == '#/me' and not hb['low'], (q, hb['low']))
         check(dev, 'me on a tablet: 显示 changed on the right, the row on the left says so at once', hb['was'] != hb['now'] and hb['back'] == hb['was'], hb)
-        # the groups are headings there: not a Tab stop, and a click does not fold them
-        pg.evaluate("document.querySelector('#meFold-help summary').click()")
+        # 帮助 is a heading there: not a Tab stop, and a click does not fold it; 账号和隐私 (upright) a fold a tap opens
+        pg.evaluate("document.querySelector('#meFold-help summary').click()"); pg.wait_for_timeout(300)
         fs = pg.evaluate("() => [...document.querySelectorAll('#view details.me-fold')].map(d => [d.open, d.querySelector('summary').getAttribute('tabindex')])")
-        check(dev, 'me on a tablet: the groups stay open, their headings are no Tab stop', fs == [[True, '-1'], [True, '-1']], fs)
+        check(dev, 'me on a tablet: 帮助 stays open and is no Tab stop; 账号和隐私, tapped open above, is still open and is one', fs == [[True, None], [True, '-1']] and pg.is_visible('#chPw'), fs)
+        # 常用 under who (A0 2026-12-15): 设置、AI 用量、切换账号、退出登录 on the first screen
+        qk = pg.evaluate("() => [...document.querySelectorAll('.me-quick .me-q')].filter(b => b.getBoundingClientRect().bottom <= innerHeight).map(b => b.textContent.trim())")
+        check(dev, 'me on a tablet: 设置、AI 用量、切换账号、退出登录 on the first screen', qk == ['设置', 'AI 用量', '切换账号', '退出登录'], qk)
         # turned with a form half filled in: nothing is drawn again; at a phone's width the form goes on in a sheet
         vp = pg.viewport_size
         pg.click('#chPw'); pg.wait_for_selector('#mePane #cp', timeout=4000); pg.fill('#cp [name=old]', 'old one'); pg.fill('#cp [name=new]', 'half typed'); pg.focus('#cp [name=new]')
@@ -1243,6 +1264,8 @@ def run_device(pw, dev, opts):
     else:
         check(dev, 'me: 账号和隐私 and 帮助 are two folds, shut until tapped', shut == [['account', False], ['help', False]] and not pg.is_visible('#chPw'), shut)
         check(dev, 'me: no column on the right, no 键盘快捷键 row', box == '#sheetCard' and not pg.is_visible('#meKeys') and not pg.is_visible('#mePane'), box)
+        qk = pg.evaluate("() => [...document.querySelectorAll('.me-quick .me-q')].filter(b => b.getBoundingClientRect().bottom <= innerHeight).map(b => b.textContent.trim())")
+        check(dev, 'me: 设置、AI 用量、切换账号、退出登录 on the first screen (A0 2026-12-15)', qk == ['设置', 'AI 用量', '切换账号', '退出登录'], qk)
         pg.click('#meFold-help summary'); pg.wait_for_timeout(300)
         check(dev, 'me: a tap on 帮助 opens it in place', pg.is_visible('[data-tap="me-guide"]') and not pg.is_visible('#chPw'))
     go(pg, '#/me/account'); pg.wait_for_function("() => !document.querySelector('#acctEmail .spin')", timeout=5000)
@@ -1318,7 +1341,25 @@ def run_device(pw, dev, opts):
     gp.goto(BASE + '/#/me'); settle(gp)
     gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000)
     tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
-    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level (登录 open, titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
+    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level; a device never signed in opens on 注册 (titled 注册语流, handoff 5.15)', tabs == ['注册*', '登录'] and gp.text_content('#sheetTitle') == '注册语流', tabs)
+    # a device that has signed in before (the mark refreshHome sets) opens on 登录
+    gp.evaluate("() => { document.querySelector('#sheet [data-close]').click(); localStorage.setItem('flow-signed-in', '1'); }"); gp.wait_for_timeout(300)
+    gp.click('#lg'); gp.wait_for_selector('#authForm [name=password]', timeout=4000)
+    tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
+    check(dev, 'sign-in: a device signed in before opens on 登录 (titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
+    # a device signed out before the mark existed: a trace signing out keeps opens it on 登录 at once; with only accounts
+    # remembered on the server it opens on 注册, does not jump, and opens on 登录 the next time
+    old, known = [], {}
+    gp.route('**/api/account/list', lambda r: r.fulfill(json=known))
+    for trace, items in (({'flow-progress:u7': '{}'}, []), ({'flow-goal-lower': '"2026-11-02"'}, []), ({}, [{'id': 7, 'username': 'Old', 'current': False, 'teacher': False}])):
+        known = {'items': items, 'staff': False}
+        gp.evaluate("t => { document.querySelector('#sheet [data-close]').click(); ['flow-signed-in', 'flow-progress:u7', 'flow-goal-lower'].forEach(k => localStorage.removeItem(k)); Object.keys(t).forEach(k => localStorage.setItem(k, t[k])); }", trace); gp.wait_for_timeout(300)
+        for again in range(2):
+            gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000); gp.wait_for_timeout(400)
+            old.append(gp.evaluate("() => document.querySelector('#sheet [role=tab][aria-selected=true]').textContent.trim() + ' ' + localStorage.getItem('flow-signed-in')"))
+            if not again: gp.evaluate("() => document.querySelector('#sheet [data-close]').click()"); gp.wait_for_timeout(300)
+    gp.unroute('**/api/account/list')
+    check(dev, 'sign-in: a device signed out before the mark existed opens on 登录 from what its account left; with only remembered accounts, from the next time', old == ['登录 1'] * 4 + ['注册 1', '登录 1'], old)
     gp.click('#authForm [data-tab=code]'); gp.wait_for_selector('#authForm [name=email]', timeout=4000)
     way = gp.evaluate("() => ({title: document.getElementById('sheetTitle').textContent, on: (document.querySelector('#sheet [role=tab][aria-selected=true]') || {}).textContent, back: !!document.querySelector('#authForm [data-tab=pw]')})")
     check(dev, 'sign-in: 用邮箱验证码登录 is a choice inside 登录 (登录 still the open tab), with 用密码登录 to go back', way == {'title': '登录语流', 'on': '登录', 'back': True}, way)
@@ -4914,7 +4955,7 @@ def privacy_run(pw):
         val = (pg.text_content('#meAgeV') or '').strip()
         check(dev, '老账号: asked once, Esc and the backdrop do not dismiss it, answered it is not asked again', stays and gone and not again and val == '18 岁及以上',
               (stays, gone, again, val))
-        pg.click('#meFold-account summary'); pg.wait_for_timeout(300)  # 我的 → 账号和隐私 → 隐私说明: three taps from the tab (D2)
+        pg.evaluate("() => { const d = document.getElementById('meFold-account'); if (!d.open) d.querySelector('summary').click(); }"); pg.wait_for_timeout(300)  # 我的 → 账号和隐私 → 隐私说明: three taps from the tab (D2); a fold opened earlier stays open
         pg.click('#meFold-account a[href="#/guide/privacy"]'); pg.wait_for_timeout(1200)
         text = pg.text_content('#view') or ''
         check(dev, '我的 → 账号和隐私 → 隐私说明 opens the chapter', '香港的服务器' in text and '阿里云百炼' in text, text[:60])
@@ -6976,7 +7017,9 @@ def review_side_run(pw):
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); asked = []
-        pg.route('**/api/next/lookup/ai', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'ai': {'known': True, 'pos': ['v.'], 'senses': ['收到'], 'example': 'Did you recieve it?', 'translation': '你收到了吗？'}})))
+        # just the word goes, with an opaque retry id (lk-…, 00-head.js sameRid): a resend after a lost reply is not counted twice
+        word_only = lambda b: (b.pop('request_id', None) or '').startswith('lk-') and b
+        pg.route('**/api/next/lookup/ai', lambda r: (asked.append(word_only(dict(r.request.post_data_json))), r.fulfill(json={'ai': {'known': True, 'pos': ['v.'], 'senses': ['收到'], 'example': 'Did you recieve it?', 'translation': '你收到了吗？'}})))
         pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#wpLookup .lk-in', timeout=8000)
         pg.fill('#wpLookup .lk-in', 'comm'); pg.wait_for_selector('#wpLookup .lk-opt', timeout=6000)
         opts = pg.evaluate("[...document.querySelectorAll('#wpLookup .lk-opt b')].map(b => b.textContent)")
