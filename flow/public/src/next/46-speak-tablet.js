@@ -106,6 +106,9 @@
     //   record key, 「有新回答」). A new line does not end it: the answer come while they read an earlier line stays
     //   under the bar, and 「有新回答」 over the bar says so and goes there (news: something came or grew under the bar
     //   since they left). 46-speak.js asks chat.dataset.back before its own scrolling to a new line or to the box.
+    // - The learner's own line (and the line that says the answer is on its way) is always gone to. Sending a line also
+    //   folds the hint in the bar: the page is shorter, an iPad steps it back some 40 px, and that is not them reading
+    //   back (B8): no scroll back with no hand seen counts for 0.6 s after a key of the bar, nor just after the page got shorter.
     let tail = null, tailH = 0, due = 0, atEnd = true, news = false, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0;
     const more = document.createElement('button'); more.type = 'button'; more.className = 'btn small dlg-new'; more.hidden = true;  // shown only while reading back, which a phone's page never is
     more.textContent = zhEn('有新回答', 'New reply') + ' ↓'; box.insertBefore(more, box.firstChild);
@@ -131,6 +134,7 @@
       const w = where();
       if (!w) { tail = chat.lastElementChild; return; }
       const fresh = w.m !== tail, h = w.m.offsetHeight;
+      if (fresh && !atEnd && (w.m.classList.contains('me') || w.m.classList.contains('dlg-wait'))) { atEnd = true; mark(); }
       if (!atEnd && (fresh || h > tailH) && w.under > 1) news = true;
       tail = w.m; tailH = h;
       if (!atEnd) { mark(); return; }  // reading back
@@ -155,11 +159,13 @@
       if (w.under <= 24 || w.over <= 24) { if (!atEnd) { atEnd = true; mark(); } }
       else if (back && atEnd && (handed || (now > jump && now > own))) { atEnd = false; left = handed ? 0 : now; mark(); }
     }
-    function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
+    // typing in the box is no hand on the page; the paging keys are, there too
+    function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target) || (e.type === 'keydown' && /^Page/.test(e.key || ''))) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
     lastY = vv ? vv.pageTop : scrollY;
-    box.addEventListener('click', e => { if (atEnd || !e.target.closest('button')) return; atEnd = true; hold = 0; mark(); soon(); }, true);
+    box.addEventListener('click', e => { if (!e.target.closest('button')) return; own = Math.max(own, Date.now() + 600); if (atEnd) return; atEnd = true; hold = 0; mark(); soon(); }, true);
+    if (window.ResizeObserver) { let docH = 0; new ResizeObserver(es => { const h = es[0].contentRect.height; if (h < docH - 1) own = Math.max(own, Date.now() + 300); docH = h; }).observe(document.documentElement); }
     addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', sized);
     HAND.forEach(n => addEventListener(n, hand, { passive: true }));
     if (vv) vv.addEventListener('resize', sized);

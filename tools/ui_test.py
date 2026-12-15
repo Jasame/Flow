@@ -4080,36 +4080,57 @@ def speak_bar_check(browser):
         pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000)
         pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]}))
         pg.wait_for_function("n => document.querySelectorAll('#chat .msg.ai').length > n", arg=n, timeout=8000)
-        # the page's own scroll to the new line is over: a short flick in the middle of it is swallowed by Chrome (CI, 476 → 594)
+        # the page's own scroll to the new line has only just ended: the finger comes at once, where the page once took it for its own scrolling
         pg.evaluate("""() => new Promise(done => { let y = scrollY, since = performance.now(); const t0 = since, t = setInterval(() => {
           const now = performance.now(), m = document.getElementById('chat').lastElementChild.getBoundingClientRect(), bar = document.getElementById('dlgIn').getBoundingClientRect();
           if (scrollY !== y) { y = scrollY; since = now; }
-          if ((m.bottom <= bar.top + 1 && now - since >= 300) || now - t0 > 6000) { clearInterval(t); done(); } }, 25); })""")
+          if ((m.bottom <= bar.top + 1 && now - since >= 100) || now - t0 > 6000) { clearInterval(t); done(); } }, 25); })""")
     def finish(pg):
         asked = pg.evaluate('window.__sse.asked')
         pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('result', {'result': {'heard': asked.get('text') or '', 'reply': ' '.join(parts), 'pace': 'same', 'hint': 'Say what size you would like.', 'say': ''}, 'remaining': 9, 'request_id': asked.get('request_id')}))
         pg.wait_for_function("!document.getElementById('dlgEnd').disabled", timeout=8000); pg.wait_for_timeout(1100)
     ctx, pg, seen, errors = talk(1180, 820, True, lines=3, motion='no-preference')
     cdp = ctx.new_cdp_session(pg); pg.evaluate(STREAM)
-    def flick(dy):  # a finger drawn down (dy > 0: the talk goes back) or up the talk, away from the bar
+    pg.evaluate("() => { window.__t = { moves: 0, scrolls: 0, top: scrollY }; addEventListener('touchmove', () => __t.moves++, { passive: true }); addEventListener('scroll', () => { __t.scrolls++; __t.top = Math.min(__t.top, scrollY); }, { passive: true }); }")
+    def flick(dy):  # a finger drawn down (dy > 0: the talk goes back) or up the talk, away from the bar, point by point: the one-call scroll gesture moved nothing on the CI's machines
         x = pg.evaluate("Math.round(document.getElementById('chat').getBoundingClientRect().left + 120)")
-        cdp.send('Input.synthesizeScrollGesture', {'x': x, 'y': 260 if dy > 0 else 420, 'yDistance': dy, 'speed': 3000, 'preventFling': True, 'gestureSourceType': 'touch'})
+        y = 160 if dy > 0 else 560
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+        for i in range(1, 6):
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x, 'y': y + dy * i / 5}]}); pg.wait_for_timeout(16)
+        pg.wait_for_timeout(80)  # still before it lifts: nothing carries on by itself
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    # The finger up the talk until the page is at its end, and down it until the talk is 100 px back or more: each says
+    # whether the page got there. On CI the old one-call gesture moved nothing, and the checks that only went back to the
+    # end with it, or turned the screen "after scrolling by hand", passed without the page having gone anywhere.
+    ROOM = 'Math.round(document.documentElement.scrollHeight - innerHeight - scrollY)'
+    def to_end():
+        n = 0
+        while n < 14 and pg.evaluate(ROOM) > 1:
+            flick(-400); n += 1
+        return pg.evaluate(ROOM) <= 1
+    def go_back():
+        y = pg.evaluate('scrollY'); n = 0
+        while n < 5 and pg.evaluate('scrollY') > y - 100:
+            flick(260); n += 1
+        return pg.evaluate('scrollY') <= y - 100
     begin(pg); y0 = pg.evaluate('scrollY'); tries = 0
     while tries < 5 and pg.evaluate('scrollY') > y0 - 100:  # a busy machine's browser may drop a whole flick: again, as a learner would
         flick(260); tries += 1
     y1 = pg.evaluate('scrollY')
+    seen_t = pg.evaluate('window.__t')
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': parts[1]})); pg.wait_for_timeout(250)
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 2, 'text': parts[2]})); pg.wait_for_timeout(1200)
     y2 = pg.evaluate('scrollY'); x = pg.evaluate(READ)
     check(dev, '口语情景, an answer written out sentence by sentence: scrolled back by hand right after its first sentence, the next sentences do not pull the page down',
-          y1 <= y0 - 100 and abs(y2 - y1) <= 2 and x['bottom'] > x['bar'] + 60 and not errors, {'at the end': y0, 'flicks': tries, 'after the finger': y1, 'after two more sentences': y2, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
+          y1 <= y0 - 100 and abs(y2 - y1) <= 2 and x['bottom'] > x['bar'] + 60 and not errors, {'at the end': y0, 'flicks': tries, 'after the finger': y1, 'the finger': seen_t, 'after two more sentences': y2, 'last': x['bottom'], 'bar': x['bar'], 'errors': errors[:1]})
     # back at the end by hand, and at once the next sentence, and one more while the page is on its own way to that one:
     # the page's own scrolling, so soon after the finger, is not the learner reading back
-    flick(-3000); pg.wait_for_timeout(300)
+    away = pg.evaluate(ROOM); home = to_end(); pg.wait_for_timeout(300)
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 3, 'text': parts[3]})); pg.wait_for_timeout(120)
     pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 4, 'text': parts[4]})); pg.wait_for_timeout(1400)
     x = pg.evaluate(READ)
-    check(dev, '口语情景, the same answer: back at the end by hand, the page follows it again (two more sentences, the second while the page is still moving, are above the bar)', x['stuck'] and clear(x) and not errors, (x, errors[:1]))
+    check(dev, '口语情景, the same answer: back at the end by hand, the page follows it again (two more sentences, the second while the page is still moving, are above the bar)', away >= 100 and home and x['stuck'] and clear(x) and not errors, ({'px from the end before the finger': away, 'at the end after it': home}, x, errors[:1]))
     finish(pg); x = pg.evaluate(READ)
     check(dev, '口语情景, the same answer: whole, it is above the bar and the next line can be sent', x['stuck'] and clear(x) and not pg.evaluate("document.getElementById('dlgSend').disabled") and not errors, (x, errors[:1]))
     # The order that went wrong on a slow machine (CI, 2026-12-15), made on purpose: the finger moves, the next sentence is
@@ -4149,7 +4170,7 @@ def speak_bar_check(browser):
     pg.evaluate("scrollTo({ top: 0, behavior: 'smooth' })"); pg.wait_for_function('scrollY <= 1', timeout=8000); two(1200); y2 = pg.evaluate('scrollY')
     check(dev, '口语情景, an answer written out sentence by sentence: sent back to the start with no hand on the page (an iPad\'s status bar), the next sentences do not pull the page down',
           y0 > 100 and y2 <= 2 and not errors, {'at the end': y0, 'after two more sentences': y2, 'errors': errors[:1]})
-    flick(-3000); pg.wait_for_timeout(300); finish(pg)
+    to_end(); pg.wait_for_timeout(300); finish(pg)
     # A finger drawn slowly (under 60 px a second, A1): the page moves one pixel a frame, no step of it more than a pixel.
     # 130 such steps are reading back; each frame here is a move of the finger, then one pixel of the page.
     pg.wait_for_timeout(1300); begin(pg); y0 = pg.evaluate('scrollY')
@@ -4160,7 +4181,7 @@ def speak_bar_check(browser):
           y1 <= y0 - 120 and abs(y2 - y1) <= 2 and not errors, {'at the end': y0, 'after the slow finger': y1, 'after two more sentences': y2, 'errors': errors[:1]})
     # The answer whole, the learner at the end; then back at the start with no hand on the page, and something in an
     # earlier line opens (看中文, a word touched): the page is not thrown to the end.
-    flick(-3000); pg.wait_for_timeout(300); finish(pg); pg.wait_for_timeout(300); y0 = pg.evaluate('scrollY')
+    to_end(); pg.wait_for_timeout(300); finish(pg); pg.wait_for_timeout(300); y0 = pg.evaluate('scrollY')
     pg.evaluate("scrollTo({ top: 0, behavior: 'smooth' })"); pg.wait_for_function('scrollY <= 1', timeout=8000)
     pg.evaluate("() => { const d = document.createElement('div'); d.className = 'small muted'; d.textContent = 'opened under an earlier line. '.repeat(8); document.querySelector('#chat .msg.ai').append(d); }")
     pg.wait_for_timeout(900); y2 = pg.evaluate('scrollY')
@@ -4199,12 +4220,29 @@ def speak_bar_check(browser):
     y1 = pg.evaluate('scrollY'); finish(pg); y2 = pg.evaluate('scrollY')
     check(dev, '口语情景, gone back to read and the answer is whole: the page stays where it is, to the pixel',
           y1 <= y0 - 100 and abs(y2 - y1) <= 1 and not errors, {'at the end': y0, 'after the finger': y1, 'after the answer was whole': y2, 'errors': errors[:1]})
+    # The learner's own line is gone to whatever came just before: sending folds the hint in the bar, the page is
+    # shorter and an iPad steps it back some 40 px with no hand on it (B8). Here the page is put back 60 px as the line
+    # is sent; and the learner reading back for real, who then sends a line, is taken to it as well.
+    to_end(); pg.wait_for_timeout(1300)
+    pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.evaluate('scrollTo(0, scrollY - 60)')
+    pg.wait_for_function('window.__sse', timeout=8000); pg.wait_for_timeout(1200); xa = pg.evaluate(READ); wa = pg.evaluate("document.getElementById('chat').lastElementChild.className")
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]})); pg.wait_for_timeout(900); xb = pg.evaluate(READ); finish(pg)
+    check(dev, '口语情景, a line sent and the page stepped back 60 px with no hand on it (the bar got shorter): the line and the answer after it are gone to',
+          'dlg-wait' in wa and xa['bottom'] <= xa['bar'] + 1 and clear(xb) and not errors, {'the waiting line': (wa, xa['bottom'], xa['bar']), 'the answer': (xb['bottom'], xb['bar']), 'errors': errors[:1]})
+    tries = 0; y0 = pg.evaluate('scrollY')
+    while tries < 5 and pg.evaluate('scrollY') > y0 - 100:
+        flick(260); tries += 1
+    y1 = pg.evaluate('scrollY'); pg.wait_for_timeout(1300)
+    pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000); pg.wait_for_timeout(1200)
+    xa = pg.evaluate(READ); finish(pg)
+    check(dev, '口语情景, reading back and a line sent from there: the page goes to that line',
+          y1 <= y0 - 100 and xa['bottom'] <= xa['bar'] + 1 and not errors, {'at the end': y0, 'read back to': y1, 'the waiting line': (xa['bottom'], xa['bar']), 'errors': errors[:1]})
     ctx.close()
     # the screen turned upright some seconds after the learner scrolled by hand (back, and to the end again), the browser
     # throwing the page to its top first as iOS does: that jump is not the learner reading back, the last answer is in sight
     ctx, pg, seen, errors = talk(1180, 820, True, motion='no-preference')
     cdp = ctx.new_cdp_session(pg)
-    flick(260); pg.wait_for_timeout(400); flick(-3000); pg.wait_for_timeout(2200)
+    moved = go_back(); pg.wait_for_timeout(400); home = to_end(); pg.wait_for_timeout(2200)
     # an iPad still turning drops the scrolling the page begins then, or moves the page itself up to 0.6 s later (B8): here
     # everything the page asks for in the first 0.7 s is dropped. So it goes in one step, not smoothly, and looks again
     # a second after the turn.
@@ -4214,7 +4252,8 @@ def speak_bar_check(browser):
     pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(2200)
     x = pg.evaluate(READ); by = pg.evaluate('window.__by')
     check(dev, '口语情景: turned upright a while after scrolling by hand, the page thrown to its top by the browser and its first scrolling dropped: the last answer is above the bar again, gone to in one step',
-          x['stuck'] and clear(x) and len(by) >= 1 and all(b[0] == 'auto' for b in by) and any(not b[1] for b in by) and not errors, (x, by, errors[:1]))
+          moved and home and x['stuck'] and clear(x) and len(by) >= 1 and all(b[0] == 'auto' for b in by) and any(not b[1] for b in by) and not errors,
+          ({'scrolled back by hand before': moved, 'and to the end again': home}, x, by, errors[:1]))
     ctx.close()
     # a narrow window with a mouse has the bar stuck too: 向上翻页 on the keyboard in the middle of an answer is the learner reading back as well
     ctx, pg, seen, errors = talk(768, 1024, True, lines=3, motion='no-preference', touch=False)
