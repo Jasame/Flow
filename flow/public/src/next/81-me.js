@@ -267,6 +267,7 @@
   function paneMark() {
     document.querySelectorAll('.me-cols .me-on').forEach(x => { x.classList.remove('me-on'); x.removeAttribute('aria-current'); });
     const row = paneRow(PANE.sel); if (row) { row.classList.add('me-on'); row.setAttribute('aria-current', 'true'); }
+    const fold = row && row.closest('details.me-fold'); if (fold && !fold.open) fold.open = true;  // 账号和隐私 folded: the row lit is seen
   }
   // one #sheetTitle on the page (a sheet may open over 我的 with its own): in the column the heading is #paneTitle
   function paneTitle(box, from, to) {
@@ -337,13 +338,19 @@
   // a tablet's list has every group open and nothing to fold (the summary is a heading there: no tap, no Tab stop); a
   // phone's folds are as the learner left them
   function paneFolds() {
-    const on = !!S.user && paneOn();
+    const tab = !!S.user && paneOn(), lit = tab ? paneRow(PANE.sel) : null;
     view.querySelectorAll('details.me-fold').forEach(d => {
-      d.open = on || !!ME_OPEN[d.dataset.fold];
+      const on = foldFixed(d);
+      d.open = on || !!(tab ? TAB_OPEN : ME_OPEN)[d.dataset.fold] || !!(lit && d.contains(lit));
       const s = d.querySelector('summary'); if (!s) return;
       if (on) s.setAttribute('tabindex', '-1'); else s.removeAttribute('tabindex');
     });
   }
+  // a group that is a heading (always open) rather than a fold: a tablet's, except 账号和隐私 (A0 2026-12-15: folded at
+  // first as on a phone, so 退出登录 is not two screens down; open while the column shows one of its rows)
+  function foldFixed(d) { return !!S.user && paneOn() && d.dataset.fold !== 'account'; }
+  // what a tablet's list has opened, apart from a phone's (turned to a phone's width, the phone's folds are as it left them)
+  const TAB_OPEN = {};
   // after 我的 is drawn: kept is what the column held before the page was drawn again (a quiet redraw keeps it as it was)
   function paneSetup(kept) {
     const cols = view.querySelector('.me-cols'), pane = document.getElementById('mePane');
@@ -423,9 +430,23 @@
     if (typing) at.focus({ preventScroll: true });
   }
   [RAIL, TOP_TABS].forEach(q => { if (q.addEventListener) q.addEventListener('change', paneTurn); else if (q.addListener) q.addListener(paneTurn); });
+  // 常用 (A0 2026-12-15): 设置、AI 用量、切换账号、退出登录 on the first screen of a phone and an upright tablet, under
+  // who; each does what its row further down does (the rows stay). From 1200 wide (two columns) everything is on the
+  // first screen already and the row is not shown (98-me.css)
+  function meQuick() {
+    const b = (id, icon, name) => `<button class="me-q" id="${id}" type="button">${fi(icon)}<span>${name}</span></button>`;
+    return `<div class="me-quick">${b('meQSet', 'sliders', '设置')}${b('meQAi', 'gauge', 'AI 用量')}${b('meQSwitch', 'people', '切换账号')}${b('meQOut', 'out', '退出登录')}</div>`;
+  }
+  function meQuickWire() {
+    const on = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
+    on('meQSet', () => { const h = view.querySelector('.me-side .me-sec') || view.querySelector('.me-list'); if (h) h.scrollIntoView({ block: 'start', behavior: 'auto' }); });
+    on('meQAi', () => { const r = document.getElementById('meAi'); if (r) r.click(); });
+    on('meQSwitch', () => { const r = document.getElementById('meSwitch'); if (r) r.click(); });
+    on('meQOut', () => { const r = document.getElementById('out'); if (r) r.click(); });  // as the row: whatever it asks first
+  }
   async function meView(fold, fresh) {
     if (!S.meta) S.meta = await api('/api/next/meta');
-    if (ME_FOLDS[fold]) ME_OPEN[fold] = true;  // #/me/account, #/me/help
+    if (ME_FOLDS[fold]) ME_OPEN[fold] = TAB_OPEN[fold] = true;  // #/me/account, #/me/help
     const p = (S.home && S.home.profile) || S.guest || {}, u = S.user, st = S.home && S.home.stats;
     const lv = S.meta.levels.find(l => l.id === p.level), untested = levelUntested(p);  // 现在的水平 never measured: 还没测
     // 学英语为了什么: every goal chosen, the main one first (2026-11-26; an older profile has goal only)
@@ -472,7 +493,7 @@
           <span class="me-line">${[untested ? '水平还没测' : lv ? `${esc(lv.label)}（${lv.id}）` : '还没有设置水平', minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设', p.exam && examShort(p.exam)].filter(Boolean).join(' · ')}</span>
           ${st ? `<span class="me-line">${meTotals(st, days)}</span>` : u ? '' : '<span class="me-line">登录后才能保存进度、收藏表达和使用 AI。</span>'}</div>
         ${u ? '' : '<button class="btn primary small" id="lg" type="button">登录 / 注册</button>'}</section>
-      ${u ? '<div id="meTeach"></div><div class="me-pending-slot" id="mePendingSlot" hidden></div>' : ''}
+      ${u ? '<div id="meTeach"></div><div class="me-pending-slot" id="mePendingSlot" hidden></div>' + meQuick() : ''}
       ${u ? sec('进步', `<div class="me-tiles four">${meTile('#/growth', 'trend', '我的进步', st && st.habit ? `达标 ${st.habit.weeks || 0} 周` : '', '', 'me-growth')}${meTile('#/report', 'week', '周报', '最近 7 天', '', 'me-report')}${meTile('#/cards/mistake', 'bookx', '错题本', '', 'meMistakeV', 'me-mistake')}${meTile('#/history', 'clock', '练习记录', '', 'meHistV', 'me-history')}</div>`) : ''}
       ${u ? '</div><div class="me-side">' : ''}
       ${sec('设置', `<div class="glist me-list">${settings.join('')}</div>`)}
@@ -487,8 +508,8 @@
     document.body.classList.toggle('wide-me', !!u);  // route() takes it off again (clearWide)
     // a tablet's list has every group open (no folds there); what a phone remembers as opened is not touched by it
     view.querySelectorAll('details.me-fold').forEach(d => {
-      d.addEventListener('toggle', () => { if (!(u && paneOn())) ME_OPEN[d.dataset.fold] = d.open; });
-      const sm = d.querySelector('summary'); if (sm) sm.addEventListener('click', e => { if (u && paneOn()) e.preventDefault(); });
+      d.addEventListener('toggle', () => { if (!foldFixed(d)) (u && paneOn() ? TAB_OPEN : ME_OPEN)[d.dataset.fold] = d.open; });
+      const sm = d.querySelector('summary'); if (sm) sm.addEventListener('click', e => { if (foldFixed(d)) e.preventDefault(); });
     });
     paneFolds();
     // 累计 N 篇 and this week's days come from the home data, which may be from before the text just finished (a learner,
@@ -533,9 +554,10 @@
       document.getElementById('meDelete').onclick = deleteAccountSheet;
       document.getElementById('meSwitch').onclick = () => switchSheet(); const swt = document.getElementById('meSwitchTop'); if (swt) swt.onclick = () => switchSheet();
       fillSwitchRow();  // 切换账号 (81-switch.js)
+      meQuickWire();
       pendingShow();  // 还有 N 条没上传 (06-pending.js)
       // 退出登录: only this account; with others remembered here, they are offered (none is opened by itself)
-      document.getElementById('out').onclick = e => logoutHere(e.currentTarget, false, true);
+      document.getElementById('out').onclick = () => signOutSheet(false);
       paneSetup(kept);  // a tablet: the column on the right
     }
   }
@@ -752,7 +774,7 @@
     } catch (e) { /* private mode */ }
   }
   // A lost phone, a shared computer: end the account's sessions everywhere, this one included.
-  async function logoutHere(button, all, offerSwitch) {
+  async function logoutHere(button, all, offerSwitch, clear) {
     if (button.disabled) return;
     button.disabled = true;
     const owner = snapOwner();
@@ -767,16 +789,43 @@
       toast(err.message); return;
     } finally { button.disabled = false; }
     snapClear(); S.user = null; S.csrf = ''; S.home = null; closeSheet(); accountChanged();
-    toast(all ? '已在所有设备上退出' : '已退出');
+    if (clear) clearStudyHere();
+    toast(clear ? (all ? zhEn('已在所有设备上退出，这台设备上的学习设置也清掉了', 'Signed out everywhere. This device\'s learning settings are cleared too')
+      : zhEn('已退出，这台设备上的学习设置也清掉了', 'Signed out. This device\'s learning settings are cleared too')) : all ? '已在所有设备上退出' : '已退出');
     await route();
     if (offerSwitch && !S.user) switchSheet(true);
   }
-  function signOutEverywhere() {
-    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">退出所有设备？</h2>
-      <p class="small">所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。</p>
-      <button class="btn primary" id="soAll" type="button">退出所有设备</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
-      card.querySelector('#soAll').onclick = e => logoutHere(e.currentTarget, true, false);
+  function signOutEverywhere() { signOutSheet(true); }
+  // 退出登录 and 退出所有设备 ask first, and whether this device's learning settings go too (handoff 5.14: on a shared phone
+  // the next person, signed out, saw the last one's 学习目标 and 水平). Unticked it is as before; ticked, clearStudyHere().
+  function signOutSheet(all) {
+    const what = zhEn('学习目标和水平、每天多久、没登录时选的话题、口音和界面语言', 'your learning goal and level, minutes a day, and the topic, accent and language chosen while signed out')
+      + (appNotifyHere() ? zhEn('，还有这台设备上 App 的复习提醒', ', and the app\'s review reminders on this device') : '');
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${all ? '退出所有设备？' : zhEn('退出登录？', 'Sign out?')}</h2>
+      <p class="small">${all ? '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。' : zhEn('这台设备会退出登录。学习记录不会丢，重新登录就回来了。', 'This device will sign out. Your learning records stay; sign in again and they\'re back.')}</p>
+      <label class="checkline">${tickbox('clear')}<span>${zhEn('也清掉这台设备上的学习设置', 'Also clear this device\'s learning settings')}</span></label>
+      <p class="tiny muted" id="soWhat">${what}${zhEn('。公用设备上建议勾上；朗读声音、字号这些本机偏好会留着。存到本机的材料和没写完的草稿，退出时本来就会清掉。', '. Tick it on a shared device; this device\'s voice and text size stay. Saved materials and unfinished drafts are cleared on sign-out anyway.')}</p>
+      <button class="btn primary" id="soGo" type="button">${all ? '退出所有设备' : '退出登录'}</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
+      const box = card.querySelector('input[name=clear]'); box.setAttribute('aria-describedby', 'soWhat');  // what goes is read with the box
+      card.querySelector('#soGo').onclick = e => logoutHere(e.currentTarget, all, !all, box.checked);
     });
+  }
+  // the app on this device has its own review reminders (not HarmonyOS, not a browser)
+  const appNotifyHere = () => { try { return !!(window.FlowApp && FlowApp.has && FlowApp.has('notify') && FlowApp.notify); } catch (e) { return false; } };
+  // What this device keeps for whoever uses it signed out, and hands to the next account that signs in: 学习目标, 水平 and
+  // 每天多久 (S.guest), the library topic, the 口音 and interface language waiting for an account, the 水平 hint put off;
+  // and the account's little markers (this week's cheer, the mail nudge…). The review copies (both, flow-next-review-other
+  // too) go with snapClear already. The app's reminders go off (off(); an older app: sync(null)). The device's own choices
+  // (voice, text size, look) stay.
+  function clearStudyHere() {
+    S.guest = null; S.placed = '';
+    ['flow-next-guest', 'flow-next-lib-theme', 'flow-accent-guest', 'flow-lang-guest', 'flow-level-hint-later', 'flow-next-review-cache', 'flow-next-review-other',
+      'flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats'].forEach(k => save(k, null));
+    try { ['flow-next-review-cache', 'flow-next-review-other'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
+    if (appNotifyHere()) {
+      try { const n = FlowApp.notify; Promise.resolve(typeof n.off === 'function' ? n.off() : n.sync(null)).catch(() => { /* the app's own business */ }); }
+      catch (e) { /* the app's own business */ }
+    }
   }
 
 
