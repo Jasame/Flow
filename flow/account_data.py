@@ -46,7 +46,7 @@ NOT_ACCOUNT = {
     ('corpus_import_runs', 'actor'): 'who ran a corpus import (the operator)', ('corpus_reviews', 'actor'): 'who reviewed a material (the operator)',
 }
 LEFT_OUT_TABLES = {'sessions', 'recovery_tokens', 'email_codes', 'login_failures', 'users'}
-LEFT_OUT_COLUMNS = {'password', 'token', 'csrf', 'digest', 'salt', 'changed_by'}  # changed_by: the staff member who set an AI quota (B6)
+LEFT_OUT_COLUMNS = {'password', 'token', 'csrf', 'digest', 'salt', 'changed_by', 'rater'}  # changed_by: the staff member who set an AI quota (B6); rater: who judged an attempt
 # What the main tables are, for someone reading the file (the rest are from earlier versions of the site).
 GUIDE = {
     'ai_usage_kind': 'AI 用量：每天各项 AI 功能用了几次', 'ai_quota': '你的 AI 额度（管理员调整过才有：每天次数、暂停、到期时间和原因）',
@@ -61,6 +61,7 @@ GUIDE = {
     'item_exposures': '题目出给你、看过提示、看过答案的记录：题号（单词卡记的是哪个词）、提示级别、时间；180 天后删',
     'item_ledger': '每道题第一次出给你、第一次看答案、第一次作答的时间，用来判断对你是不是新题',
     'learning_events': '每次作答的结果和条件（看没看提示、是不是第一次、用时）',
+    'task_outcomes': '二人练习和改错重做有没有做到：题目、做到没有、谁判的（规则、AI 或自己）、时间',
     'next_meets': '单词在练习之外又遇到的记录：哪张卡、在为你写的听力里听懂了还是没听懂、有没有因此改复习时间（不存句子，180 天后删）',
     'next_listen_texts': '为你写的每日听力稿：哪天、话题、正文和用到的到期词（清空随身听记录时一起删，180 天后删）',
     'next_heard': '随身听听过的内容：哪天、哪一节、哪个单词或哪篇材料、几遍、多少秒；第二天和一周后的回想小测，每个词答对还是答错（180 天后删）',

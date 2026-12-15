@@ -1915,6 +1915,16 @@ def listen_questions(p):
     return pick[:2]
 
 
+def _evidence(c, uid, node, source, kind, item, family, format, channel, **more):
+    """A listening or speaking answer as learning evidence (event_service.attempt), 内测版 only, as 隐私和数据 says."""
+    if uid and phase1():
+        __import__('event_service').attempt(c, uid, 'u:' + node, source, kind, item, family, format, channel, **more)
+
+
+def _material(p):
+    return __import__('practice_service').family(p)
+
+
 def listen_check(c, uid, data):
     row = _pack_row(c, uid, str(data.get('pack', '')))
     if not row:
@@ -1926,8 +1936,18 @@ def listen_check(c, uid, data):
         return {'error': '题目或选项不正确'}, 400
     q = qs[i]
     correct = choice == q['answer']
+    skills = __import__('skills_service')
+    key = skills.operation(data, 'gist', p['id'], i, choice)
+    if key is False:
+        return {'error': '记录格式不正确'}, 400
+    if uid and not skills.log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False, op=key[0], fp=key[1], evaluator='rule'):
+        return {'error': '这个操作号已经用过'}, 409
     if uid:
-        __import__('skills_service').log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'])
+        # a repeat of one operation is one answer: the same source, so attempt() keeps the first
+        _evidence(c, uid, 'listen:' + p['id'], 'listen:' + (key[0] or repr(time.time())), 'gist', f"lq:{p['id']}:{i}",
+                  f'rf:{_material(p)}:{i}', 'choice', 'tap', correct=correct, evaluator='rule', answer_shown=True,
+                  support=ER.support_level('listen', ER.client_level(data)))
+        c.commit()
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
 
 
@@ -2514,6 +2534,10 @@ def shadow(c, uid, data):
         decorate(r)
         import skills_service as sk
         sk.log(c, uid, 'speaking', 'shadow', r['matched'] / max(1, len(r['words'])), lvl, pid, commit=False)
+        # the sentence is on the screen while it is read: the text was seen (level 2), a page that says more is believed
+        key = f'{pid}:{i}' if pid else f'quote:{i}'
+        _evidence(c, uid, 'speak:' + (pid or 'quote'), 'ai:' + rid, 'shadow', 'sp:shadow:' + key,
+                  f'sf:{_material(p) if pid else "quote"}:{i}', 'speak', 'speech', support=max(2, ER.client_level(data) or 0))
         if r['score']:
             sk.log(c, uid, 'pronunciation', 'shadow-pron', r['score']['total'] / 100, lvl, pid, commit=False)
         # 错题本 only for what the transcript shows went wrong (the word missed or misread there). On right readings the model
@@ -2894,8 +2918,14 @@ def two_check(c, uid, data):
             return
         pid = str(data.get('pack', ''))
         row = _pack_row(c, uid, pid)
+        p = json.loads(row['content']) if row else None
         __import__('skills_service').log(c, uid, 'speaking' if data.get('audio') else 'writing', 'two', 1.0 if r.get('met') == 'met' else 0.4,
-                                         cefr(json.loads(row['content'])) if row else None, pid, commit=False)
+                                         cefr(p) if p else None, pid, commit=False)
+        family = 'tf:two:' + (_material(p) if p else '-')
+        _evidence(c, uid, 'two:' + (pid if p else '-'), 'ai:' + rid, 'two', 'sp:two:' + (pid if p else '-'), family,
+                  'speak' if data.get('audio') else 'write', 'speech' if data.get('audio') else 'type', support=ER.client_level(data))
+        if uid and phase1() and r.get('met') in ('met', 'not_yet'):
+            __import__('event_service').outcome(c, uid, 'two:' + (pid if p else '-'), family, 'ai:' + rid, r['met'] == 'met', 'ai')
 
     return tl.check(c, uid, data, on_complete=save_records)
 

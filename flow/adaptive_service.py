@@ -99,7 +99,7 @@ def review_status(c,uid,now=None):
  queue=[x for x in review_queue(c,uid,now) if x['purpose'] in ('repair','unassisted','delayed','transfer')]
  ready=[x for x in queue if x['ready']]
  words=c.execute('SELECT COUNT(*) FROM vocab_enroll WHERE user_id=? AND due<=?',(uid,now)).fetchone()[0]
- has_records=c.execute("SELECT 1 FROM learning_events WHERE user_id=? AND evaluator IN ('rule','legacy') LIMIT 1",(uid,)).fetchone() or c.execute('SELECT 1 FROM vocab_enroll WHERE user_id=? LIMIT 1',(uid,)).fetchone()
+ has_records=c.execute("SELECT 1 FROM learning_events WHERE user_id=? AND evaluator IN ('rule','legacy') AND node NOT LIKE 'u:%' LIMIT 1",(uid,)).fetchone() or c.execute('SELECT 1 FROM vocab_enroll WHERE user_id=? LIMIT 1',(uid,)).fetchone()
  tz=datetime.timezone(datetime.timedelta(hours=8));day=datetime.datetime.fromtimestamp(now,tz).date()
  start=datetime.datetime.combine(day,datetime.time(),tz).timestamp()
  done=c.execute("SELECT COUNT(*) FROM adaptive_tasks WHERE user_id=? AND status='complete' AND created>=? AND json_extract(payload,'$.entry_purpose')='review'",(uid,start)).fetchone()[0]
