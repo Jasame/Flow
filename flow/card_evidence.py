@@ -14,12 +14,15 @@ Only on the 内测版 (next_service.phase1()), as 隐私和数据 says for these
 the counts on their pages leave card: rows out (growth_report, progress_service), and the page's states read nothing
 here. Only numbers, kinds and times are kept, never what was typed.
 """
+import contextlib
+import sqlite3
 import time
 
 import evidence_rules as ER
 
 CARD_KINDS = ('word', 'phrase', 'sentence')  # the word cards; mistake cards (fix, question, sound) are the grammar batches'
 MODES = ('recognize', 'recall', 'cloze', 'spell')
+PAGE_WAIT = 300  # ms
 
 
 def on():
@@ -59,20 +62,37 @@ def _expose(c, uid, card, fam, event, surf, op, at, level=None):
               'VALUES(?,?,?,?,?,?,NULL,?,?)', (uid, item(card), fam, event, level, surf or 'review', op, at))
 
 
+@contextlib.contextmanager
+def in_passing(c):
+    """For a record written while a page is read: saved at once, and left out whole when another request is writing. It must
+    not cost the learner the page, nor the 15 seconds app.db() waits for its turn (Q1, 2026-12-15; the same rule as
+    event_service.issue). Any other error is a mistake in the code and is raised."""
+    wait = c.execute('PRAGMA busy_timeout').fetchone()[0]
+    c.execute(f'PRAGMA busy_timeout={PAGE_WAIT}')
+    try:
+        yield
+        c.commit()
+    except sqlite3.OperationalError as e:
+        c.rollback()
+        if 'locked' not in str(e):
+            raise
+    finally:
+        c.execute(f'PRAGMA busy_timeout={wait}')
+
+
 def issued(c, uid, rows, mode_of, now=None):
     """A round of cards given (the first request of 复习单词, and 继续复习): each word card in the mode it is due in."""
-    if not on():
+    rows = [r for r in rows if r['kind'] in CARD_KINDS] if on() else []
+    if not rows:
         return
     now = now or time.time()
     op = f'issue:{now:.6f}'
-    for r in rows:
-        if r['kind'] not in CARD_KINDS:
-            continue
-        m = mode_of(r)
-        fam = family(r['norm'], m)
-        _expose(c, uid, r['id'], fam, 'issued', surface(r['kind'], r['text'], m), op, now)
-        _ledger(c, uid, fam, 'first_issued', now)
-    c.commit()
+    with in_passing(c):
+        for r in rows:
+            m = mode_of(r)
+            fam = family(r['norm'], m)
+            _expose(c, uid, r['id'], fam, 'issued', surface(r['kind'], r['text'], m), op, now)
+            _ledger(c, uid, fam, 'first_issued', now)
 
 
 def source(op, review_id):
