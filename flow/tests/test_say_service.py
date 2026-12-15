@@ -439,6 +439,33 @@ class AskTests(Base):
         self.assertEqual((e['support'], e['assisted'], e['correct']), (1, 1, 1))
         self.assertEqual(self.c.execute("SELECT rating FROM next_reviews WHERE mode='unit-recall'").fetchone()[0], 'hard')
 
+    def test_a_line_seen_in_the_last_day_is_not_said_on_ones_own(self):
+        for look, want in ((False, 0), (True, 1)):
+            q = self.to_recall()  # last on screen a whole day ago
+            if look:
+                self.assertTrue(ss.line(self.c, 1, {'intent': 'didnt-react', 'k': 0})[0]['kept'])  # looked up again ...
+            self.later(2 / 24)
+            self.send(q, text="I didn't catch that.")  # ... then answered: no hint asked for, and still help
+            self.assertEqual([self.events()[-1][k] for k in ('support', 'assisted', 'seen_answer')], [0, want, 1])
+            ss.remove(self.c, 1, {'unit': CATCH})
+
+    def test_opening_the_list_is_seeing_its_lines(self):
+        self.keep(); self.later(1)
+        surfaces = lambda: {r[0] for r in self.c.execute("SELECT surface FROM item_exposures WHERE user_id=1 AND event='revealed'")}
+        self.assertTrue(ss.kept(self.c, 1)['items'][0]['held'])
+        self.assertNotIn('say-list', surfaces())  # asked today: the list does not show it
+        self.pick(self.one())
+        self.assertEqual(self.events()[-1]['assisted'], 0)
+        self.later(2 / 24)
+        self.assertEqual(ss.kept(self.c, 1)['items'][0]['say'], "I didn't catch that.")
+        self.assertIn('say-list', surfaces())
+        self.assertEqual(ss._last_shown(self.c, 1)[CATCH], self.t)  # a new scene keeps its day's distance from this too
+        self.later(22.5 / 24)  # more than a day after the answer, less than one after the list
+        while not self.round():
+            ss.kept(self.c, 1); self.later(22.5 / 24)
+        self.pick(self.one())
+        self.assertEqual([self.events()[-1][k] for k in ('support', 'assisted')], [0, 1])
+
     def test_giving_up_is_again_and_the_learners_word(self):
         q = self.to_recall()
         o = self.send(q, skip=True)
