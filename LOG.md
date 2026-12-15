@@ -3106,3 +3106,10 @@
   - #986 修主线两处红：额度测试按北京的日子造数据；今日计划标题一行或两行（测试）
 - 自检：DEPLOYED，装了 10 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49610106956
+
+### b381 · 2026-12-16 02:26
+- main `a575a5b`，构建 `7e4973c`
+- 新合并的 PR（自 b380 起）：
+  - #969 今日一读：第一次没过检查，同一次任务里带着原因再写一次（今日和计划、后台和班级）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49614485751
