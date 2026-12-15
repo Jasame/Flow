@@ -157,6 +157,8 @@ class Journey(unittest.TestCase):
         p.keyboard.press('Tab')
         expect(retry).to_be_focused()
         p.keyboard.press('Enter')
+        # a device never signed in opens on 注册 (handoff 5.15): this learner has an account
+        p.click('.auth [data-tab=pw]'); p.wait_for_selector('.auth [role=tab][data-tab=pw][aria-selected=true]')
         p.fill('#username', 'fixture')
         p.fill('#current-password', 'synthetic-only')
         p.press('#current-password', 'Enter')
