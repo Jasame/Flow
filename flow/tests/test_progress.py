@@ -289,9 +289,10 @@ class WeeksTests(Db):
                 self.assertEqual(ps.study_day_kinds(c, self.uid)[D(2026, 11, 24)], 'studied')
         # the class keeps its days (随身听 there is B6's call); the page marks a 听过 day in a lighter green, and says why
         self.assertIn("heard=False", Path(class_service.__file__).read_text(encoding='utf-8'))
-        for row in ("x.heard ? ' heard'", "d.heard ? ' heard'", "d.heard ? '听过'", '浅色的那天是「听过」'):
+        for row in ("x.heard ? ' heard'", "d.heard ? ' heard'", "d.heard ? '听过'", '浅色的那天是「听过」',
+                    "i >= hb.done - heard ? ' heard'"):  # the last: 今天这一件's dots, the 听过 days last and lighter
             self.assertIn(row, JS)
-        self.assertIn('.tv-wk7 i.on.heard{background:var(--green-line)}', CSS)
+        self.assertIn('.tv-wk7 i.on.heard,.one-dots i.on.heard{background:var(--green-line)}', CSS)
 
     def test_a_text_is_finished_by_its_questions_on_the_beta(self):
         # the user, 2026-12-15: 文章学完以做完理解检查为准. On the 内测版 an output step alone no longer ticks 今天这篇 or
