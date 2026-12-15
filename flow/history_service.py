@@ -67,16 +67,16 @@ def _same_text(c, pack, version):
 
 
 def _fns(c):
-    """shadow_rev(pack, result): the one version number a 跟读 row counts under, whichever of its text's numbers it was made
+    """shadow_rev(pack, version): the one version number a 跟读 row counts under, whichever of its text's numbers it was made
     with (_same_text), so a day's practice made before and after paragraph breaks were added is one record. Registered on
     the connection before any query that holds RECORD; read only, writes nothing."""
     seen = {}
 
-    def shadow_rev(pack, result):
-        v = _load(result).get('shadow_version') or ''
-        if (pack, v) not in seen:
-            seen[pack, v] = _same_text(c, pack, v)[0]
-        return seen[pack, v]
+    def shadow_rev(pack, v):
+        k = pack, v
+        if k not in seen:
+            seen[k] = _same_text(c, pack, v)[0]
+        return seen[k]
     c.create_function('shadow_rev', 2, shadow_rev, deterministic=True)
 
 
@@ -101,7 +101,7 @@ RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite',
                     " AND g.kind='%s' AND g.pack=lab_jobs.pack AND g.status='complete' AND %s%s"
                     " AND date(g.created+28800,'unixepoch')=date(lab_jobs.created+28800,'unixepoch')))"
                     % (k, _daily('result', k), k, _daily('g.result', k),
-                       ' AND shadow_rev(g.pack,g.result)=shadow_rev(lab_jobs.pack,lab_jobs.result)' if k == 'next-shadow' else '')
+                       ' AND shadow_rev(g.pack,' + _shadow_key('g.result') + ')=shadow_rev(lab_jobs.pack,' + _shadow_key('lab_jobs.result') + ')' if k == 'next-shadow' else '')
                     for k in DAILY)
           + ")")
 DAY_SQL = "date(created+28800,'unixepoch')"  # the Beijing day of a row
