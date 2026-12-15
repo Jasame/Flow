@@ -3043,3 +3043,12 @@
   - #978 总账：正式版 r49、内测版 b350–b369（发版和构建）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49525500663
+
+### b373 · 2026-12-15 20:21
+- main `11cfc38`，构建 `ed898a6`
+- 新合并的 PR（自 b372 起）：
+  - #944 做题记录第 2 批（阅读）：理解题、考试和测评的阅读也记下出题、帮助和看过答案（内测版）（今日和计划、开局和考试、操作指南）
+  - #977 tests.yml: a failed apt-get update no longer ends the age step（发版和构建）
+  - #963 能力页新版：接口（内测版，带 v=2 才有）（开局和考试）
+- 自检：DEPLOYED，装了 14 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49538068017
