@@ -38,6 +38,13 @@ class AttemptTests(Db):
         self.assertEqual((a['node'], a['correct'], a['support'], a['first'], a['seen_answer'], a['format'], a['channel']),
                          ('u:listen:' + PID, 1, 0, 1, 0, 'choice', 'tap'))
         self.assertEqual((b['support'], b['first'], b['seen_answer'], b['family']), (2, 0, 1, a['family']))
+        self.assertTrue(a['family'].startswith('rf:'), a['family'])  # the same question in 阅读 is then an old one
+
+    def test_an_answer_already_given_away_counts_as_helped(self):
+        self.answer(operation_id='lc-one-aaaaaaaa', support=0)
+        self.answer(operation_id='lc-two-bbbbbbbb', support=0)
+        self.answer(operation_id='lc-three-cccccc')
+        self.assertEqual([r['assisted'] for r in self.rows()], [0, 1, 1])
 
     def test_an_older_page_says_nothing_about_help(self):
         self.answer()

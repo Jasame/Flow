@@ -62,7 +62,7 @@ def attempt(c,uid,node,source,kind,item,family,format,channel,support=None,corre
  if c.execute('SELECT 1 FROM learning_events WHERE user_id=? AND node=? AND source=?',(uid,node,source)).fetchone():return
  r=c.execute('SELECT first_attempt,first_revealed FROM item_ledger WHERE user_id=? AND family=?',(uid,family)).fetchone()
  first=int(not r or r[0] is None);seen=int(bool(r and r[1] is not None)) if answer_shown else None
- record(c,uid,node,source,kind,item,context,correct,None if support is None else int(support>=1),evaluator,created=now,
+ record(c,uid,node,source,kind,item,context,correct,1 if seen or (support or 0)>=1 else None if support is None else 0,evaluator,created=now,
   support=support,first=first,family=family,format=format,channel=channel,seen_answer=seen)
  shown=now if answer_shown else None
  c.execute('INSERT INTO item_ledger(user_id,family,first_attempt,first_revealed,max_support) VALUES(?,?,?,?,?) '
