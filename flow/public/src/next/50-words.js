@@ -895,7 +895,7 @@
         try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); if (current()) { toast('已放回'); again(); } } catch (e) { if (current()) toast(e.message); b.disabled = false; }
       }; });
       if (c.kind === 'word' && S.user && !(c.examples || []).length) {
-        api('/api/next/vocab/examples', { words: [c.text.toLowerCase()], request_id: rid('ve') }).then(r => {
+        api('/api/next/vocab/examples', { words: [c.text.toLowerCase()], request_id: sameRid('ve', [c.text.toLowerCase()]) }).then(r => {
           if (!current()) return;
           const ex = (r.examples || {})[c.text.toLowerCase()];
           if (ex && ex.length) c.examples = ex;

@@ -10,7 +10,7 @@ Checks layout (no sideways scrolling, nothing hidden under the bottom tabs, touc
 learners reported problems with: keyboard shortcuts, Enter in answer boxes, swipes in review, closing sheets, the
 playback stop button, step switching, list filters. Screenshots of every page per device go to the out dir.
 """
-import atexit, base64, json, os, re, socket, subprocess, sys, tempfile, time, traceback
+import atexit, base64, json, os, re, socket, subprocess, sys, tempfile, threading, time, traceback
 import wave
 import io
 from pathlib import Path
@@ -3411,7 +3411,11 @@ def recite_check(browser):
                                         'state': state, 'pending': state == 'pending', 'try_id': 7, 'too_fast': False, 'judge_failed': False, 'seconds': 40, 'needed': 45}
     bad = [row(i, 0 if i == 1 else 4) for i in range(8)]
     good = [row(i, 4) for i in range(8)]
-    pg.route('**/api/next/recite/check', lambda q: q.fulfill(json={'result': sheet('failed', bad, [{'code': 'left', 'para': 0, 'sentences': [1], 'n': 6, 'said': 0}])}))
+    asked = []
+    def checked(q):  # the first try gets no answer: the recording is kept, and goes again as the same request
+        asked.append(q.request.post_data_json)
+        q.abort('connectionreset') if len(asked) == 1 else q.fulfill(json={'result': sheet('failed', bad, [{'code': 'left', 'para': 0, 'sentences': [1], 'n': 6, 'said': 0}])})
+    pg.route('**/api/next/recite/check', checked)
     pg.route('**/api/next/recite/fix', lambda q: q.fulfill(json={'result': sheet('pending', good, [{'code': 'fine'}]), 'levels': [6, 6, 6]}))
     pg.route('**/api/next/recite/confirm', lambda q: q.fulfill(json={'ok': True, 'state': 'confirmed', 'levels': [6, 6, 6], 'learnt': False}))
     pg.goto(BASE + f'/#/recite/{rid_}/all/full'); pg.wait_for_selector('#rcSay', timeout=8000)
@@ -3420,7 +3424,9 @@ def recite_check(browser):
     pg.click('#rcSay')
     if pg.query_selector('#micGo'): pg.click('#micGo')
     pg.wait_for_function("() => document.getElementById('rcSay').textContent.trim() === '说完了'", timeout=8000)
-    pg.wait_for_timeout(900); pg.click('#rcSay'); pg.wait_for_selector('#view .rc-heat', timeout=8000)
+    pg.wait_for_timeout(900); pg.click('#rcSay'); pg.wait_for_selector('#rcAgain', timeout=8000)
+    box = pg.locator('#rcAgain').bounding_box(); pg.click('#rcAgain'); pg.wait_for_selector('#view .rc-heat', timeout=8000)
+    check(dev, '背稿检查 without an answer: 用刚才的录音再试一次 sends the same recording as the same request (one of the day\'s 20)', len(asked) == 2 and asked[0] == asked[1] and bool(asked[0]['request_id']) and box['height'] >= 44, (len(asked), [x.get('request_id') for x in asked], box))
     heat = pg.evaluate("() => [document.querySelectorAll('#view .rc-heat .rc-cell').length, document.querySelectorAll('#view .rc-heat .rc-cell.h0').length, document.querySelector('#rcRes').textContent]")
     check(dev, '背稿 脱稿: a cell a sentence, the missed one empty, the finding says what was missed, no percentage', heat[0] == 8 and heat[1] == 1 and '漏了第 2 句' in heat[2] and '%' not in heat[2], heat[:2])
     pg.click('#view .rc-heat .rc-cell.h0'); pg.wait_for_selector('#rcFix', timeout=4000)
@@ -7624,6 +7630,190 @@ PHASE1_COOKIE = {'name': 'flow_phase1', 'value': '1', 'url': BASE}
 IELTS_COOKIE = {'name': 'flow_ielts', 'value': '1', 'url': BASE}
 
 
+class HalfReplies:
+    """A proxy in front of the test server that spoils the replies to chosen POSTs, as a weak network or something between the
+    phone and the site does. how[path]: 'cut' = the server gets it and answers, the reply breaks off half way (its full
+    Content-Length is announced, half is sent); 'page' = the server never gets it, a 200 web page comes back; 'lost' = the
+    same with a 404 page; 'drop' = the server does it and nothing comes back at all; 'away' = a 502 page. (how, n): only the next n of them; a list: one after another. got: the POSTs the pages sent; served: those the server had."""
+    def __init__(self):
+        import http.client
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import urlsplit
+        self.how, self.got, self.served, outer, up = {}, [], [], self, urlsplit(BASE)
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+            def log_message(self, *a): pass
+            def do_GET(self): self.go()
+            do_HEAD = do_POST = do_GET
+            def go(self):
+                body = self.rfile.read(int(self.headers.get('Content-Length') or 0)); path = self.path.split('?')[0]; how = None
+                self.close_connection = True
+                if self.command == 'POST':
+                    outer.got.append((path, json.loads(body) if body else {})); how = outer.how.get(path)
+                    if isinstance(how, tuple):
+                        how, left = how; outer.how[path] = (how, left - 1)
+                        if left <= 0: how = None
+                    elif isinstance(how, list): how = how.pop(0) if how else None  # one after another, then as it is
+                try:
+                    if how in ('page', 'lost', 'away'):
+                        page = b'<!doctype html><title>Wi-Fi</title><p>Sign in to this network</p>'
+                        self.send_response({'page': 200, 'lost': 404, 'away': 502}[how]); self.send_header('Content-Type', 'text/html'); self.send_header('Content-Length', str(len(page)))
+                        self.send_header('Connection', 'close'); self.end_headers(); self.wfile.write(page); return
+                    c = http.client.HTTPConnection(up.hostname, up.port, timeout=60)
+                    c.request(self.command, self.path, body or None, {k: v for k, v in self.headers.items() if k.lower() not in ('connection', 'accept-encoding')})
+                    r = c.getresponse(); data = r.read(); c.close()
+                    if self.command == 'POST': outer.served.append((path, r.status))
+                    if how == 'drop': return  # done by the server, and not a word back
+                    self.send_response(r.status)
+                    for k, v in r.getheaders():
+                        if k.lower() not in ('connection', 'transfer-encoding', 'content-length', 'date', 'server'): self.send_header(k, v)
+                    self.send_header('Content-Length', r.getheader('Content-Length') or str(len(data))); self.send_header('Connection', 'close'); self.end_headers()
+                    if self.command != 'HEAD': self.wfile.write(data[:len(data) // 2] if how == 'cut' else data)
+                except OSError: pass  # the page went away
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), H); self.server.daemon_threads = True
+        self.base = f'http://127.0.0.1:{self.server.server_address[1]}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def posts(self, path):  # without `sent`, the moment each request left (#944): it differs between two tries, and the server leaves it out of the fingerprint
+        return [{k: v for k, v in b.items() if k != 'sent'} for p, b in self.got if p == path]
+    def reset(self): self.how = {}; self.got.clear(); self.served.clear()
+    def close(self): self.server.shutdown(); self.server.server_close()
+
+
+def half_reply_checks(browser, errs):
+    """What is handed in while its reply does not arrive whole (B5, 2026-12-15): never taken for a success, never a program
+    error; what has an id goes once more with the same id, what has none is not sent again by itself; a record waiting on
+    the device leaves the queue only for an answer of ours."""
+    dev, px = 'half-reply', HalfReplies()
+    who = {'cut': 'phone', 'page': 'b1'}
+    WATCH = """(() => { window.__said = []; addEventListener('DOMContentLoaded', () => { const t = document.getElementById('toast');
+      if (t) new MutationObserver(() => window.__said.push(t.textContent)).observe(t, { childList: true, characterData: true, subtree: true }); }); })()"""
+    QUEUE = "() => Object.keys(localStorage).filter(k => k.startsWith('flow-next-outbox:')).reduce((a, k) => a.concat((JSON.parse(localStorage[k]) || []).map(x => x.path)), [])"
+    BROKEN = ('undefined', 'Cannot read', 'is not a function', 'is not an object', 'null (')
+    def page(name, hash_='#/'):
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, service_workers='block', reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][name]['token'], 'url': px.base}]); ctx.add_init_script(WATCH)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{dev} {e}')); pg.goto(px.base + '/' + hash_, wait_until='load'); settle(pg)
+        return ctx, pg
+    def said(pg): return pg.evaluate("() => window.__said.join(' | ') + ' | ' + document.querySelector('#view').innerText")
+    def exam(pg):
+        pg.click('#exStart'); pg.wait_for_selector('#exDone')
+        for _ in range(2): pg.evaluate("() => document.querySelector('#exDone').click()"); pg.wait_for_timeout(150)
+    def importing(pg):
+        pg.locator('#view textarea').first.fill('The small cafe opens at seven every morning. I order the same cup of tea each day. The owner knows my name and my seat. ' * 3)
+        pg.evaluate("() => [...document.querySelectorAll('#view button.primary')].pop().click()")
+    def rate(pg):
+        for k in (' ', '3'): pg.keyboard.press(k); pg.wait_for_timeout(500)
+    WORK = [  # name, path, address, ready, what the learner does, must never be said, the request carries an id
+        ('理解题', '/api/next/check', f'#/m/{PID}/check', '#view .ans:not([disabled])', lambda pg: pg.locator('#view .ans:not([disabled])').first.click(), (), True),
+        ('AI 改写', '/api/next/rewrite', f'#/m/{PID}/output', '#ans', lambda pg: (pg.fill('#ans', 'I think noise cancelling headphones are useful for work.'), pg.click('#go')), (), True),
+        ('复习', '/api/next/review', '#/review', '.review', rate, (), True),
+        ('交卷', '/api/next/exam/submit', '#/exam/cet4', '#exStart', exam, (), False),
+        ('导入文章', '/api/next/import', '#/import', '#view textarea', importing, ('估计难度',), False),
+        ('意见反馈', '/api/feedback', '#/feedback', '#fbText', lambda pg: (pg.fill('#fbText', '测试：回复没有收全'), pg.click('#fbSend')), ('已收到，谢谢',), False),
+    ]
+    for how in ('cut', 'page'):
+        for name, path, at, ready, act, never, keyed in WORK:
+            px.reset(); known = len(errs); ctx, pg = page(who[how], at)
+            pg.wait_for_selector(ready, timeout=10000); pg.wait_for_timeout(300); px.got.clear(); px.served.clear(); px.how = {path: how}
+            act(pg); wait_until = time.time() + 8
+            while time.time() < wait_until and len(px.posts(path)) < (2 if keyed else 1): pg.wait_for_timeout(100)
+            pg.wait_for_timeout(700); text, sent = said(pg), px.posts(path)
+            # an exam's passage is drawn at random and may hold such words itself (science.B1: 「A rainbow is not an object」): there
+            # they are looked for in what the page says, with 'undefined', in no text of ours, on the whole page
+            spoken = pg.evaluate("() => window.__said.join(' | ')") if name == '交卷' else text
+            bad = [w for w in BROKEN + never if w in (text if w == 'undefined' else spoken)]
+            check(dev, f'{name}, its reply {"broken off half way" if how == "cut" else "a web page with 200"}: no program error, no success said', not bad and len(errs) == known, (bad, text[:160], errs[known:]))
+            same = len({json.dumps(b, sort_keys=True) for b in sent}) == 1
+            check(dev, f'{name} ({how}): ' + ('sent once more and only once, word for word the same' if keyed else 'sent once, never again by itself'), len(sent) == (2 if keyed else 1) and same,
+                  [(b.get('request_id') or b.get('operation_id') or b.get('round_id')) for b in sent])
+            if name == '复习':
+                check(dev, f'复习 ({how}): the rating waits on the device', pg.evaluate(QUEUE) == [path], pg.evaluate(QUEUE))
+                px.how = {}; pg.evaluate("() => dispatchEvent(new Event('online'))")
+                for _ in range(40):
+                    if not pg.evaluate(QUEUE): break
+                    pg.wait_for_timeout(100)
+                check(dev, f'复习 ({how}): back online it goes with the id it had and leaves the queue', not pg.evaluate(QUEUE) and len({b['operation_id'] for b in px.posts(path)}) == 1 and px.served[-1] == (path, 200),
+                      (pg.evaluate(QUEUE), [b['operation_id'] for b in px.posts(path)], px.served))
+                if how == 'cut':  # 撤销 whose answer breaks off: asked twice, taken back once, and said so
+                    px.how = {'/api/next/review/undo': ('cut', 1)}; pg.keyboard.press(' '); pg.wait_for_timeout(400); pg.keyboard.press('3'); pg.wait_for_timeout(900)
+                    pg.evaluate("() => { window.__said = []; document.getElementById('undo').click(); }"); pg.wait_for_timeout(1500)
+                    back = px.posts('/api/next/review/undo')
+                    check(dev, '撤销, its reply broken off once: asked again the same, 「已撤销」, not 「不能撤销了」', len(back) == 2 and back[0] == back[1] and '已撤销' in said(pg) and '不能撤销' not in said(pg), (len(back), said(pg)[:100]))
+                if how == 'page':  # 撤销 that no answer came to: the button stays, and the next tap takes it back
+                    px.how = {'/api/next/review/undo': ['page', 'page']}; pg.keyboard.press(' '); pg.wait_for_timeout(400); pg.keyboard.press('3'); pg.wait_for_timeout(900)
+                    pg.click('#undo'); pg.wait_for_timeout(1500); stays = pg.locator('#undo').count() == 1; first = said(pg)[:100]
+                    if stays: pg.click('#undo'); pg.wait_for_timeout(1200)
+                    check(dev, '撤销, no answer of ours: the button stays, and the next tap takes the rating back', stays and '已撤销' not in first and '已撤销' in said(pg) and px.served.count(('/api/next/review/undo', 200)) == 1, (stays, first, said(pg)[:100], px.served))
+            elif not keyed: check(dev, f'{name} ({how}): says it may or may not have gone through', '可能已经成功' in text or '未能确认' in text, text[:200])
+            ctx.close()
+    # one broken reply only: the second try brings the kept answer, and one use of the AI is counted
+    ctx, pg = page('phone', f'#/m/{PID}/output'); pg.wait_for_selector('#ans'); left = []
+    pg.on('response', lambda r: left.append(r.headers.get('x-flow-ai-quota')) if r.url.endswith('/api/next/rewrite') else None)
+    px.reset(); pg.fill('#ans', 'We often walk to the old market and buy fresh bread there.'); px.how = {'/api/next/rewrite': ('cut', 1)}; pg.click('#go')
+    try: pg.wait_for_selector('#result .result', timeout=10000); shown = True
+    except Exception: shown = False
+    jobs = pg.evaluate("async () => (await (await fetch('/api/account/ai')).json())")
+    sent = px.posts('/api/next/rewrite')
+    check(dev, 'AI 改写, one reply broken off: the learner gets the answer without another tap, from the same request', shown and len(sent) == 2 and sent[0] == sent[1] and len(set(left)) == 1, (shown, len(sent), left, str(jobs)[:120]))
+    ctx.close()
+    # a rating saved, its reply broken off, and the server away for the second try (a release): kept on the device, counted once
+    import sqlite3
+    def rows(sql):
+        with sqlite3.connect(f'file:{CFG["db"]}?mode=ro', uri=True) as d: return d.execute(sql, (CFG['learners']['phone']['id'],)).fetchone()[0]
+    reviews = 'SELECT COUNT(*) FROM next_reviews WHERE user_id=?'
+    px.reset(); ctx, pg = page('phone', '#/review'); pg.wait_for_selector('.review'); had = rows(reviews); path = '/api/next/review'
+    px.how = {path: ['cut', 'away']}; rate(pg); pg.wait_for_timeout(1200); kept = pg.evaluate(QUEUE)
+    pg.evaluate("() => dispatchEvent(new Event('online'))")
+    for _ in range(50):
+        if not pg.evaluate(QUEUE): break
+        pg.wait_for_timeout(100)
+    check(dev, '复习, broken off and then 502: the rating waits on the device, goes when the server is back, one review in all', kept == [path] and not pg.evaluate(QUEUE) and rows(reviews) == had + 1 and len({b['operation_id'] for b in px.posts(path)}) == 1,
+          (kept, had, rows(reviews), [b['operation_id'] for b in px.posts(path)], said(pg)[:80]))
+    ctx.close()
+    # handed in, and the line dies before any answer: the server has it, so the learner is told it may have gone through
+    px.reset(); ctx, pg = page('phone', '#/feedback'); pg.wait_for_selector('#fbText'); px.how = {'/api/feedback': 'drop'}
+    pg.fill('#fbText', '测试：一点回复都没有'); pg.click('#fbSend'); pg.wait_for_timeout(1500)
+    check(dev, '意见反馈, no answer at all: sent once, 「可能已经成功了」, the words still in the box', len(px.posts('/api/feedback')) == 1 and '可能已经成功' in said(pg) and pg.input_value('#fbText') == '测试：一点回复都没有', (len(px.posts('/api/feedback')), said(pg)[:160]))
+    ctx.close()
+    # 口语情景's 结束, its summary broken off once: the second request brings the same summary; one use of the AI, one round
+    def counts(): return [rows(q) for q in ("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND kind='next-dialog'", "SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND kind='dialog'")]
+    px.reset(); ctx, pg = page('phone', '#/speak/ask-way'); pg.wait_for_selector('#dlgStart'); pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=10000)
+    pg.wait_for_function("() => !document.getElementById('dlgSend').disabled", timeout=10000)
+    pg.fill('#dlgText', 'Excuse me, how can I get to the station from here?'); pg.click('#dlgSend')
+    pg.wait_for_function("() => document.querySelectorAll('#chat .msg.ai').length > 1 && !document.getElementById('dlgEnd').disabled", timeout=10000)
+    before = counts(); px.got.clear(); px.how = {'/api/next/dialog': ('cut', 1)}; pg.click('#dlgEnd')
+    try: pg.wait_for_selector('#dlgOut .result', timeout=10000); shown = True
+    except Exception: shown = False
+    sent, after = px.posts('/api/next/dialog'), counts()
+    check(dev, '口语情景 结束, the summary broken off once: shown without another tap, two requests word for word the same, one AI job and one round more', shown and len(sent) == 2 and sent[0] == sent[1] and after == [n + 1 for n in before],
+          (shown, [b['request_id'] for b in sent], before, after, said(pg)[:120]))
+    ctx.close()
+    # a record kept on the device: something in between answering for the server does not take it away; an answer of ours does
+    uid = CFG['learners']['b1']['id']
+    for how, keeps in (('page', True), ('lost', True), (None, False)):
+        px.reset(); ctx, pg = page('b1'); path = '/api/next/relisten'
+        body = {'pack': PID if how else 'no-such-text', 'understood': 2, 'operation_id': f'rl-half-{how}'}
+        if how: px.how = {path: how}
+        pg.evaluate("([k, i]) => localStorage.setItem(k, JSON.stringify([i]))", [f'flow-next-outbox:u{uid}', {'path': path, 'body': body}])
+        pg.evaluate("() => dispatchEvent(new Event('online'))")
+        for _ in range(50):
+            if px.posts(path): break
+            pg.wait_for_timeout(100)
+        pg.wait_for_timeout(900); q = pg.evaluate(QUEUE)
+        check(dev, {'page': 'kept record, a 200 web page in answer', 'lost': 'kept record, a 404 web page in answer', None: 'kept record our server refuses in its own words'}[how] + (': it stays' if keeps else ': it goes'),
+              bool(px.posts(path)) and q == ([path] if keeps else []), (q, px.served))
+        if keeps:
+            px.how = {}; pg.evaluate("() => dispatchEvent(new Event('online'))")
+            for _ in range(50):
+                if not pg.evaluate(QUEUE): break
+                pg.wait_for_timeout(100)
+            check(dev, f'… and is handed in once the way is clear ({how})', not pg.evaluate(QUEUE) and px.served.count((path, 200)) == 1, (pg.evaluate(QUEUE), px.served))
+        pg.evaluate("() => Object.keys(localStorage).filter(k => k.startsWith('flow-next-outbox:')).forEach(k => localStorage.removeItem(k))"); ctx.close()
+    px.close()
+
+
 def round2_checks(browser, errs):
     """Four things found on an iPad when the day's changes were tried together (B8's second round, 2026-12-15): 理解's 下一题
     in the column, the word list's filter when the window becomes a narrow one, the filters' words in English, and 全部练习
@@ -7693,7 +7883,7 @@ def round2_checks(browser, errs):
                       return { under: Math.round(Math.max(...kept) - res.top), quote: ev.hidden ? 'none' : ev.classList.contains('cut') ? 'cut' : 'whole', lines: Math.round(lines * 100) / 100,
                         marked: document.querySelectorAll('.chk-text .sent.ev').length, go: go.bottom <= side.getBoundingClientRect().bottom, free: Math.round(res.top - Math.max(...kept)) }; }""")
                     seen += 1; shown.add(got['quote'])
-                    whole_lines = abs(got['lines'] - round(got['lines'])) < .06 and (got['quote'] == 'none' or got['lines'] >= 2)
+                    whole_lines = abs(got['lines'] - round(got['lines'])) < .06 and (got['quote'] == 'none' or round(got['lines']) >= 2)  # two whole lines may measure 1.99: clientHeight has no fractions
                     if got['under'] > 0 or not got['marked'] or not got['go'] or not whole_lines:
                         bad.append((mid, again, k + 1, got))
                     if not again and k + 1 < total:
@@ -7707,16 +7897,20 @@ def round2_checks(browser, errs):
     # nothing is kept as the text. An empty one kept by an earlier version is not used either
     ctx, pg = open_(1024, 768, '#/')
     path = f'/api/next/material?id={PID}'
-    pg.add_init_script("""(() => { const real = window.fetch; window.fetch = (u, o) => real(u, o).then(r => {
-      if (sessionStorage.cutOnce && String(u && u.url || u).includes('/api/next/material?')) { delete sessionStorage.cutOnce; r.text = () => Promise.reject(new TypeError('network error')); } return r; }); })()""")
+    # The kept copy is changed as the new page starts, before its scripts: changed in the page that is left, that page could
+    # still fetch the text and keep it again before the reload, which then opened from the copy with nothing cut (CI, #946)
+    pg.add_init_script("""(() => { const way = sessionStorage.keptCopy; delete sessionStorage.keptCopy;
+      if (way) { const s = JSON.parse(localStorage.getItem('flow-snap')), p = '%s'; if (way === 'none') delete s.mats[p]; else s.mats[p] = { at: Date.now(), m: {} }; localStorage.setItem('flow-snap', JSON.stringify(s)); }
+      const real = window.fetch; window.fetch = (u, o) => real(u, o).then(r => {
+      if (sessionStorage.cutOnce && String(u && u.url || u).includes('/api/next/material?')) { delete sessionStorage.cutOnce; r.text = () => Promise.reject(new TypeError('network error')); } return r; }); })()""" % path)
     KEPT = "p => { const s = JSON.parse(localStorage.getItem('flow-snap') || 'null'), k = s && s.mats && s.mats[p]; return k ? !!k.m.id : null; }"
-    pg.evaluate("p => { const s = JSON.parse(localStorage.getItem('flow-snap')); delete s.mats[p]; localStorage.setItem('flow-snap', JSON.stringify(s)); sessionStorage.cutOnce = '1'; location.hash = '#/m/%s/check'; }" % PID, path)
+    pg.evaluate("() => { sessionStorage.keptCopy = 'none'; sessionStorage.cutOnce = '1'; history.replaceState(null, '', '#/m/%s/check'); }" % PID)
     pg.reload(wait_until='load'); pg.wait_for_selector('#retry, #studySide .ans, #studySide .chk-end', timeout=10000)
     said = pg.evaluate("document.querySelector('#view').innerText"); kept = pg.evaluate(KEPT, path)
     again = pg.locator('#retry').count() == 1
     if again:
         pg.click('#retry'); pg.wait_for_selector('#studySide .ans, #studySide .chk-end', timeout=10000)
-    pg.evaluate("p => { const s = JSON.parse(localStorage.getItem('flow-snap')); s.mats[p] = { at: Date.now(), m: {} }; localStorage.setItem('flow-snap', JSON.stringify(s)); }", path)
+    pg.evaluate("() => { sessionStorage.keptCopy = 'empty'; }")
     pg.reload(wait_until='load'); pg.wait_for_selector('#retry, #studySide .ans, #studySide .chk-end', timeout=10000)
     opened = pg.locator('#studySide .ans, #studySide .chk-end').count() > 0
     check(dev, 'a text cut off on the way: 网络连接失败 and 重试, not a program error, and no empty copy kept; an empty copy kept before is passed over',
@@ -7936,6 +8130,7 @@ def tablet_pages_run(pw):
             check(dev, f'口语情景 in the home-screen app, {w}×{h}: no bar, so the page\'s own 「← 口语路线」 stays, 44 px to tap', back['focus'] and not back['bar'] and back['shown'] and back['tall'] >= 44, back)
             ctx.close()
         round2_checks(browser, errs)
+        half_reply_checks(browser, errs)
         check(dev, 'no script errors', not errs, errs[:3])
     finally:
         browser.close()

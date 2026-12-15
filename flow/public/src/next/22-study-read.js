@@ -145,7 +145,7 @@
         mk.disabled = true; mk.innerHTML = '<span class="spin"></span> 正在改写…';
         const owner = snapOwner(), path = materialPath(id), recent = watchRecent(path), unchanged = OFF.watch(id);
         try {
-          const r = await api('/api/next/variant', { pack: id, level: m.user_level, request_id: rid('nv') });
+          const r = await api('/api/next/variant', { pack: id, level: m.user_level, request_id: sameRid('nv', [id, m.user_level]) });
           if (!mk.isConnected || owner !== snapOwner()) return;
           stopAlong();
           const rewrite = { variant: r, original: m.sentences, sentences: r.sentences || splitSentences(r.body), _showOriginal: false, can_variant: false };

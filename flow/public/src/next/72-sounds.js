@@ -22,7 +22,7 @@
         if (!S.user) { needLogin('登录后 AI 会听你的发音。'); return; }
         out.innerHTML = '<span class="spin"></span>';
         try {
-          const x = (await api('/api/next/say', { text: w.word, audio: await MIC.payload(blob), request_id: rid('sy') })).result;
+          const audio = await MIC.payload(blob), x = (await api('/api/next/say', { text: w.word, audio, request_id: sameRid('sy', [w.word, audio]) })).result;
           out.innerHTML = aiTag() + ' ' + (x.ok ? `<span class="ok-mark">✓ 读对了</span>` : `<span class="bad-mark">听着像 ${esc(x.heard || '?')}</span>`)
             + (x.tentative ? '<div class="tiny muted">AI 的判断只作参考，不会进错题本</div>' : '');  // a reference verdict (FLOW_SAY_COUNTS off, or nothing heard): not filed as a mistake
           // the tip may be the sound group's own Chinese one (it is on the page above): an English toast says what was heard instead

@@ -59,7 +59,8 @@
         if (!blob) return;
         ai.disabled = true; ai.innerHTML = '<span class="spin"></span>';
         try {
-          const body = { audio: await MIC.payload(blob), request_id: rid('ls'), ...(l.kind === 'text' ? { pack: l.pack, i: l.i, shadow_version: l.shadow_version } : { quote: l.id.slice(2) }) };
+          const body = { audio: await MIC.payload(blob), ...(l.kind === 'text' ? { pack: l.pack, i: l.i, shadow_version: l.shadow_version } : { quote: l.id.slice(2) }) };
+          body.request_id = sameRid('ls', body);
           const x = (await api('/api/next/shadow', body)).result;
           const flu = { smooth: '流畅', ok: '基本流畅', choppy: '有点断断续续' }[x.fluency] || '';
           const sc = x.score;  // 发音分 (r27 C, the same as 听 → 跟读): accuracy, fluency and how much of the line was said

@@ -13,7 +13,7 @@ function openSheet(html, bind) { sheetCard.innerHTML = html; bind(sheetCard); }
 const stop = () => {}, TTS = {stop}, CLIP = {stop}, micReady = () => true, aiVoiceNote = () => '';
 const recBtn = () => '<button id="rsRec">record</button>';
 const MIC = {stop, busy:()=>false, toggle:(_,s,callback)=>{window.finish=()=>callback(new Blob());}};
-const DATA = {ready:Promise.resolve()}, dataForget = stop;
+const DATA = {ready:Promise.resolve()}, dataForget = stop, uiLang = () => 'zh';
 let say, hold, online;
 async function dataGet() {
   return {id:'j7', say, done, items:[{i:2, text:'I went.', from:'goed', to:'went'}]};
@@ -28,7 +28,7 @@ async function request(path, body) {
   return {j:{ok:true}};
 }
 """ + section('00-head', 'function localKey', '// .up:') + section(
-    '00-head', 'async function api(', 'const ICON =') + section('05-data', 'const SNAP =', 'function snapGet') + section(
+    '00-head', 'function hasId(', 'const ICON =') + section('05-data', 'const SNAP =', 'function snapGet') + section(
     '01-audio-offline', 'const OUTBOX =', '// sent when the phone') + section(
     '86-history', 'const redoNorm =', 'async function historyWeekRow') + """
 window.offer = kind => {

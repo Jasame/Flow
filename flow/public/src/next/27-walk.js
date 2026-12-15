@@ -306,7 +306,7 @@
       OUTBOX.write(snapOwner(), rest.concat(entry));
       if (!navigator.onLine) return;
       api(path, body).then(() => OUTBOX.unpush(entry)).catch(e => {
-        if ([400, 404, 410, 413, 422].includes(e.status)) OUTBOX.unpush(entry);  // refused for good
+        if (OUTBOX.refused(e)) OUTBOX.unpush(entry);  // refused for good
         else if (this.sent === mark) this.sent = '';
       });
     },
