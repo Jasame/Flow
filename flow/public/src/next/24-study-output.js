@@ -125,8 +125,9 @@
         live.done = true;
         const me = x.heard || text;
         if (!live.me) live.me = bubble('me', me); else live.me.querySelector('.b').textContent = me;
-        if (x.correction) live.me.insertAdjacentHTML('beforeend', `<div class="fix tiny"><del>${esc(x.correction.original)}</del> → <b>${esc(x.correction.better)}</b> <span class="muted" data-ex>${esc(x.correction.why)}</span></div>`);
-        hist.push({ role: 'me', text: me, ...(x.correction ? { fix: x.correction.original } : {}) });  // what was corrected: the summary does not praise it
+        const fixes = x.corrections || (x.correction ? [x.correction] : []);
+        live.me.insertAdjacentHTML('beforeend', fixes.map(c => `<div class="fix tiny"><del>${esc(c.original)}</del> → <b>${esc(c.better)}</b> <span class="muted" data-ex>${esc(c.why)}</span></div>`).join(''));
+        hist.push({ role: 'me', text: me, ...(fixes.length ? { fix: fixes.map(c => c.original) } : {}) });  // what was corrected: the summary does not praise it
         if (!live.ai) bubble('ai', x.reply); else live.ai.querySelector('.b').textContent = x.reply;
         if (live.sounded) pump(); else TTS.say(x.reply);
         hist.push({ role: 'ai', text: x.reply });
