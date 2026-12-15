@@ -366,6 +366,7 @@ flow/teacher_service.py
 flow/tests/db_seed.py
 flow/tests/question_flaws_1215.txt
 flow/tests/test_a2_consistency.py
+flow/tests/test_ability_api.py
 flow/tests/test_ability_radar.py
 flow/tests/test_ability_rules.py
 flow/tests/test_access_check.py
