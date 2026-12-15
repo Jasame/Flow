@@ -44,9 +44,10 @@ test('a long recording is keyed quickly, a change near its end still counts, and
   const e = fixture();
   const noise = n => { let x = 7, o = ''; for (let i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; o += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'[x % 64]; } return o; };
   const data = noise(1_400_000), other = noise(1_399_000) + 'Z'.repeat(1000);  // another recording: another id
-  const t0 = performance.now();
+  // the characters it reads are counted, not the time it takes: a busy CI machine is slow whatever the code does
+  vm.runInNewContext('var reads = 0; { const real = String.prototype.charCodeAt; String.prototype.charCodeAt = function (i) { reads++; return real.call(this, i); }; }', e);
   const a = e.sameRid('rs', ['p', 1, data]);
-  assert.ok(performance.now() - t0 < 60, 'keyed in a moment, also on a phone');
+  assert.ok(e.reads > 30_000 && e.reads <= 2 * 65536, `${e.reads} of 1.4 million characters read: a spread sample, so quick on a phone too`);
   assert.equal(e.sameRid('rs', ['p', 1, data]), a);
   assert.notEqual(e.sameRid('rs', ['p', 1, other]), a);
   for (let i = 0; i < 60; i++) e.sameRid('x', [i]);
