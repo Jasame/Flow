@@ -223,6 +223,23 @@ class RangeCases(Cases):
                    ('RAD-16', ar.range_change(None, d), None), ('RAD-17', ar.range_change(self.ladder(1, (0, self.W1)), d), None),
                    ('and the other way', ar.range_change(d, self.ladder(1, (0, self.W1))), None))
 
+    def test_at_the_goal_takes_its_questions_right(self):
+        GS = lambda lv, g='B2': ar.goal_status(self.ladder(1, (0, lv)), g)
+        half, old = {'B1': (8, 8), 'B2': (4, 8)}, {'created': at(0), 'idx': 90, 'level': 'C1', 'detail': {}}
+        self.check(
+            ('RAD-33', (self.ladder(1, (0, half))['range'], GS(half)), (['B2', 'B2'], 'maybe')),
+            ('RAD-34', GS({'B1': (8, 8), 'B2': (6, 8)}), 'reached'),
+            ('just under 75%', GS({'B1': (8, 8), 'B2': (14, 20)}), 'maybe'),
+            ('nothing asked at the goal or above', ar.goal_status({'range': ['B2', 'B2'], 'basis': 'test', 'n': 8, 'by_band': [{'band': 'B1', 'right': 8, 'n': 8}]}, 'B2'), 'maybe'),
+            ('RAD-35', GS({'B1': (8, 8), 'B2': (5, 8), 'C1': (6, 8)}), 'reached'),
+            ('RAD-36', GS({'B1': (8, 8), 'B2': (5, 8), 'C1': (4, 8)}), 'maybe'),
+            ('RAD-37', GS({'B2': (4, 8), 'C1': (0, 8)}, 'B1'), 'reached'),
+            ('a test that starts at the goal: half is not enough', GS({'B2': (4, 8), 'C1': (0, 8)}), 'maybe'),
+            ('a level below the goal does not show it', GS({'A2': (8, 8), 'B1': (8, 8), 'B2': (5, 8)}), 'maybe'),
+            ('RAD-38', [ar.goal_status(ar.skill_range(k, [old], at(D)), 'B1') for k in ('reading', 'vocab')], ['maybe', 'maybe']),
+            ('RAD-39', ar.goal_status(self.vocab(1, (0, {**{k: [8, 8] for k in self.VS}, 'adv': [4, 8], 'ext': [0, 8], 'beyond': [0, 8]}, [0, 6], self.VS)), 'B1'), 'reached'),
+            ('two tests together by their counts together', ar.goal_status(self.ladder(4, (0, {'B1': (4, 4), 'B2': (2, 4)}), (3, {'B1': (4, 4), 'B2': (4, 4)})), 'B2'), 'reached'))
+
     def test_the_focus_and_the_next_steps(self):
         R = lambda a, b, due=False: {'range': [a, b], 'state': 'ok', 'basis': 'test', 'n': 12, 'due': due}
         N = lambda state='untested': {'range': None, 'state': state, 'basis': None, 'n': None, 'due': False}
