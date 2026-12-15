@@ -27,7 +27,7 @@ DAILY = 300  # texts a learner may have put into Chinese a day (the model's, not
 KEEP = 6 * 3600
 _MEMORY = collections.OrderedDict()  # English text → (Chinese, when)
 _MEMORY_MAX = 4000
-_USED = {}  # (user id, UTC day) → texts put into Chinese
+_USED = {}  # (user id, Beijing day) → texts put into Chinese
 _LOCK = threading.Lock()
 
 # The level lines of an English page. next_service._level_voice (讲解 …) and output_service / two_lines LEVEL_NOTE
@@ -146,7 +146,7 @@ def _clean(t):
 
 
 def _day(now):
-    return time.strftime('%Y-%m-%d', time.gmtime(now))
+    return time.strftime('%Y-%m-%d', time.gmtime(now + 8 * 3600))  # Beijing's day, as the AI counts (ai_quota._today)
 
 
 def _remembered(text, now):

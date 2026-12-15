@@ -100,6 +100,7 @@ FLOW_FILES=(
   beta_invites.py
   beta_tools.py
   card_again.py
+  card_evidence.py
   chat_service.py
   class_service.py
   coach_service.py
@@ -147,6 +148,7 @@ FLOW_FILES=(
   corpus_data/pron-scorer.json
   corpus_data/pron-vocab.json
   corpus_data/revised-packs.json
+  corpus_data/say_samples.json
   corpus_data/shadow-eval.json
   corpus_data/tem4.json
   corpus_data/updates.json
@@ -263,9 +265,11 @@ FLOW_FILES=(
   daily_service.py
   easy_reading.py
   event_service.py
+  evidence_rules.py
   exam_service.py
   exam_sprint.py
   exam_types.py
+  experiments.py
   feedback_digest.py
   feedback_service.py
   field_service.py
@@ -282,6 +286,7 @@ FLOW_FILES=(
   growth_report.py
   growth_service.py
   guest_first.py
+  history_service.py
   ielts_speaking.py
   ielts_writing.py
   import_service.py

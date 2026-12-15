@@ -233,6 +233,8 @@ def _easier(c, uid, level, now):
     suits = getattr(nx, 'suits_goal', None)
     p = min(rows, key=lambda p: (not (suits and suits(p, goal)), hashlib.sha256(f"{day}|{p['id']}".encode()).hexdigest()))
     return {**nx._card(p, done.get(p['id'])), 'easier': down}
+# What finishes a text (学完): its comprehension questions (check). On the 正式版 an output step still counts as before.
+FINISHED_STEPS = lambda: {'check'} if nx.phase1() else {'check', 'output'}
 READ_SUB = {'glance': '只听一遍，或只读一段', 'listen-read': '听一遍，再读一遍', 'core': '听、读、做理解题'}
 
 
@@ -405,7 +407,9 @@ def daily_path(c, uid, home, now=None):
             return None
         d = json.loads(pr['content'])
         return {'id': pid, 'title': d['title'], 'words': len((d.get('body') or '').split())}
-    row = max(today_steps, key=lambda r: (r['step'] in ('check', 'output'), r['created']), default=None)
+    # A text finished today before one only begun: by the same steps that tick it below, or the tick could go away again.
+    finished = FINISHED_STEPS()
+    row = max(today_steps, key=lambda r: (r['step'] in finished, r['created']), default=None)
     if row:
         pick = material(row['pack']) or pick
     done_steps = {r['step'] for r in today_steps if pick and r['pack'] == pick['id']}
@@ -484,7 +488,9 @@ def daily_path(c, uid, home, now=None):
     if pick:
         # Today's text, in the day's mode: at 5 minutes one listen or one paragraph; with 考试小练 at 10, heard and read.
         mode = b['read_mode']
-        did = done_steps if mode == 'glance' else done_steps & {'read', 'check', 'output'} if mode == 'listen-read' else done_steps & {'check', 'output'}
+        # A text is 学完 once its comprehension questions are done (the user, 2026-12-15, on the 内测版; output alone no longer
+        # counts). The short modes are the day's lighter step, not 学完, and keep their rule.
+        did = done_steps if mode == 'glance' else done_steps & {'read', 'check', 'output'} if mode == 'listen-read' else done_steps & FINISHED_STEPS()
         easier = back and pick.get('easier')
         add({'key': 'read', 'title': '今天这篇', 'sub': pick['title'] + (f" · 低一级（{easier}），先找回状态" if easier else ''), 'href': f"#/m/{pick['id']}",
              'done': bool(did), 'mode': mode, 'mode_label': READ_SUB[mode]},
@@ -497,7 +503,7 @@ def daily_path(c, uid, home, now=None):
             other = material(row2['pack'])
         if other:
             st2 = {r['step'] for r in today_steps if r['pack'] == other['id']}
-            add({'key': 'read2', 'title': '再读一篇', 'sub': other['title'], 'href': f"#/m/{other['id']}", 'done': 'check' in st2 or 'output' in st2},
+            add({'key': 'read2', 'title': '再读一篇', 'sub': other['title'], 'href': f"#/m/{other['id']}", 'done': bool(st2 & FINISHED_STEPS())},
                 tb.read_minutes(other.get('words'), 'core'), ('read', 'other'), 8)
     if use_day and pick and not back:
         # 听两句、答一句 (r29): two neighbouring sentences of today's text, a question on them, one sentence back. The
@@ -648,6 +654,16 @@ def daily_path(c, uid, home, now=None):
         extra = [{'key': 'review-other', 'title': f"错题和句型复习 · {oc['due']} 道", 'sub': '做错过的题和收藏的句型，到期再来一次',  # 今日 adds 「· 约 N 分钟」 from minutes
                   'href': '#/review/other', 'done': False, 'minutes': oc['minutes'], 'group': 'extra', 'part': 'other'}] + extra[:EXTRA - 1]
     done = sum(1 for s in must if s['done'])
+    # 额外做了 (PRODUCT-CHANGES 10): a scene of the speaking route finished today while the plan had no speaking step
+    # (5 or 10 minutes a day: words and today's text only) is said under the plan, one line, not counted in done / total.
+    # It counts as a study day and in the weekly report already (a finished scene is a next_skill_events row).
+    also = []
+    if not any(s['key'] == 'speak' for s in must + extra):
+        SC = __import__('scenarios')
+        for (pk,) in c.execute("SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dialog' AND pack LIKE 'scene-%' AND created>=? "
+                               'GROUP BY pack ORDER BY MIN(created)', (uid, start)):
+            if pk[6:] in SC.SCENES:
+                also.append({'title': SC.SCENES[pk[6:]][1], 'title_en': SC.SCENES[pk[6:]][2], 'href': '#/speak/' + pk[6:]})
     studied = ps.active_minutes(c, uid, start, now + 1)
     note = '今天练表达，单词留到下次。5 分钟的日子，单词和表达轮着来。' if use_day and not back else ''
     listen = _listen(c, uid, now, minutes, must, extra + week, pick, recite) if nx.phase1() else None
@@ -659,7 +675,7 @@ def daily_path(c, uid, home, now=None):
     return {**({'listen': listen} if listen else {}), **({'line': line} if line else {}),
             'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
             'must_minutes': sum(s['minutes'] for s in must), 'left_minutes': sum(s['minutes'] for s in must if not s['done']),
-            'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back}
+            'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back, 'also': also}
 
 
 # ---------- weekly report ----------

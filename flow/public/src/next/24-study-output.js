@@ -67,7 +67,11 @@
 
     function dialogMode() {
       const hist = [];
-      pane.innerHTML = `${outTabs('dialog')}<div class="card flat task stack-s"><b${m.speaking_task ? ' data-zh' : ''}>${esc(m.speaking_task || '围绕这篇的话题和 AI 聊几句')}</b>
+      // The heading says what the pane is, a conversation (learner1 read 「用 1 分钟说说…」 above a chat with Jo): the
+      // material's speaking task, written for talking alone, is the topic under it without its 「用 1 分钟」; once the AI
+      // opens, the heading is the scene written to the learner (「你是…」) and who the AI plays, in place of a line in the chat.
+      const topic = String(m.speaking_task || '').replace(/^用\s*\d+\s*分钟(?:的)?\s*/, '').replace(/^(?:说说|谈谈|讲讲)\s*[：:]\s*/, '');
+      pane.innerHTML = `${outTabs('dialog')}<div class="card flat task stack-s"><b id="dlgTitle">围绕这篇的话题和 AI 聊几句</b>${topic ? `<span class="small" data-zh>${esc(topic)}</span>` : ''}
           ${aiPartner()}<span class="muted small">AI 扮演情景里的另一方。可以打字或说，每说一句它会顺手纠正；聊 4–6 轮后点「结束并总结」。</span></div>
         <div class="chat" id="chat" data-ex-block></div>
         <div id="dlgIn" class="stack-s" hidden><div class="tiny muted" id="dlgHint"></div>
@@ -85,7 +89,7 @@
       async function turn(body, on) {
         busy(true);
         try {
-          const req = { pack: id, history: hist, request_id: rid('dg'), ...body };
+          const req = { pack: id, history: hist, request_id: sameRid('dg', [id, hist, body]), ...body };
           const x = (on && hist.length && !body.end ? await requestStream('/api/next/dialog', req, on) : (await api('/api/next/dialog', req)));  // 口语提速: its answers are written to the page as they come
           return chat.isConnected ? (x.result || x) : null;
         }
@@ -96,7 +100,9 @@
         const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
         const x = await turn({}); if (!x) { btn.disabled = false; btn.textContent = '开始对话'; return; }
         btn.parentNode.remove();
-        chat.insertAdjacentHTML('beforeend', `<div class="scene small">${x.scene ? `<span data-ex>${esc(x.scene)}</span>` : ''}${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
+        const title = pane.querySelector('#dlgTitle');
+        if (x.scene) title.innerHTML = `<span data-ex>${esc(x.scene)}</span>`;
+        if (x.role) title.insertAdjacentHTML('beforeend', `<span class="muted">（AI 扮演：${esc(x.role)}）</span>`);
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) pane.querySelector('#dlgText').focus({ preventScroll: true });
       };
@@ -125,12 +131,13 @@
         live.done = true;
         const me = x.heard || text;
         if (!live.me) live.me = bubble('me', me); else live.me.querySelector('.b').textContent = me;
-        if (x.correction) live.me.insertAdjacentHTML('beforeend', `<div class="fix tiny"><del>${esc(x.correction.original)}</del> → <b>${esc(x.correction.better)}</b> <span class="muted" data-ex>${esc(x.correction.why)}</span></div>`);
-        hist.push({ role: 'me', text: me, ...(x.correction ? { fix: x.correction.original } : {}) });  // what was corrected: the summary does not praise it
+        const fixes = x.corrections || (x.correction ? [x.correction] : []);
+        live.me.insertAdjacentHTML('beforeend', fixes.map(c => `<div class="fix tiny"><del>${esc(c.original)}</del> → <b>${esc(c.better)}</b> <span class="muted" data-ex>${esc(c.why)}</span></div>`).join(''));
+        hist.push({ role: 'me', text: me, ...(fixes.length ? { fix: fixes.map(c => c.original) } : {}) });  // what was corrected: the summary does not praise it
         if (!live.ai) bubble('ai', x.reply); else live.ai.querySelector('.b').textContent = x.reply;
         if (live.sounded) pump(); else TTS.say(x.reply);
         hist.push({ role: 'ai', text: x.reply });
-        pane.querySelector('#dlgHint').textContent = x.hint ? '提示：' + x.hint : '';
+        pane.querySelector('#dlgHint').innerHTML = x.hint ? exHint(x.hint) : '';
         busy(false); showInput();
         if (full()) pane.querySelector('#dlgHint').textContent = `这一轮说满 ${FULL} 句了，点「结束并总结」`;
         else if (hist.length >= 14) toast('聊得差不多了，可以结束并看总结');
@@ -205,7 +212,7 @@
           const owner = snapOwner(), clearSent = submittedDraft(input);
           const current = () => out.isConnected && owner === snapOwner();
           try {
-            const q = rid('tr'), x = (await api('/api/next/translate', { pack: id, i, ...variant, direction: dir, text, request_id: q })).result;
+            const q = sameRid('tr', [id, i, variant, dir, text]), x = (await api('/api/next/translate', { pack: id, i, ...variant, direction: dir, text, request_id: q })).result;
             if (!current()) return;
             out.innerHTML = `<div class="result enter stack" data-ex-block>${aiScoreNote('评分和讲解由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div>得分 ${Math.round(x.score * 100)}<div class="small" data-ex>${esc(x.accuracy)}</div><div class="small muted" data-ex>${esc(x.fluency)}</div></div></div>
               ${fixesHTML(x.fixes)}<div class="card flat stack-s"><b>${dir === 'zh2en' ? '原文' : '参考译文'}</b><div class="text small" data-zh>${esc(dir === 'zh2en' ? x.original : x.reference)}</div>
@@ -241,7 +248,7 @@
         const mine = ta.value, clearSent = submittedDraft(ta);
         const current = () => out.isConnected && owner === snapOwner() && ta.value === mine;
         try {
-          const q = rid('es'), x = (await api('/api/next/essay', { pack: id, text: mine, request_id: q })).result;
+          const q = sameRid('es', [id, mine]), x = (await api('/api/next/essay', { pack: id, text: mine, request_id: q })).result;
           if (!current()) return;
           const dims = { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
           out.innerHTML = `<div class="result enter stack" data-ex-block>${aiScoreNote('批改、评分和示范由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span>${x.level ? `<div class="tiny muted">这篇体现的水平约 ${esc(x.level)}</div>` : ''}</div></div>
@@ -291,7 +298,7 @@
         const current = () => err.isConnected && owner === snapOwner() && ta.value === mine;
         btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在看你写的…';
         try {
-          const q = rid('nr'), r = await api('/api/next/rewrite', { pack: id, text, request_id: q });
+          const q = sameRid('nr', [id, text, level()]), r = await api('/api/next/rewrite', { pack: id, text, request_id: q });
           if (!current()) return;
           markStep('output'); S.tryNode = null;
           renderResult(r.result, text, r.remaining);

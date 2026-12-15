@@ -38,6 +38,26 @@
     if (form && form.disposeQuickLogin) form.disposeQuickLogin();
     if (form && form.langUndo) form.langUndo.hidden = false;
   }
+  // A dialog over the page (a sheet, 81-privacy.js's document layer): everything else on the page is put out of reach
+  // while it is open — no focus, no tap, not read out (inert; aria-hidden for a screen reader on Safari before 15.5) —
+  // and given back as it was when it closes (handoff 5.13). The toast stays: it says what just happened. What is already
+  // out of reach (a dialog under this one, the closing sheet's copy) is left to whoever put it there.
+  function isolateBehind(keep) {
+    const done = [];
+    [...document.body.children].forEach(c => {
+      if (c === keep || c.contains(keep) || c.id === 'toast' || c.hasAttribute('inert') || /^(SCRIPT|STYLE|LINK|NOSCRIPT|TEMPLATE)$/.test(c.tagName)) return;
+      done.push([c, c.getAttribute('aria-hidden')]);
+      c.setAttribute('inert', ''); c.setAttribute('aria-hidden', 'true');
+    });
+    return () => done.forEach(([c, was]) => { c.removeAttribute('inert'); if (was == null) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', was); });
+  }
+  // the sheet's own: on while a sheet (not the side panel beside a text) is open
+  let sheetFree = null;
+  function sheetIsolate() {
+    const on = !sheetEl.hidden && !sheetEl.classList.contains('side');
+    if (on && !sheetFree) sheetFree = isolateBehind(sheetEl);
+    else if (!on && sheetFree) { sheetFree(); sheetFree = null; }
+  }
   function openSheet(html, onMount, opts) {
     cancelLogin();
     if (sheetEl.hidden) sheetReturn = document.activeElement;
@@ -45,6 +65,8 @@
     sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
     document.body.classList.toggle('side-sheet', side);
     sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
+    if (sheetFree) { sheetFree(); sheetFree = null; }  // a side column turned into a sheet, or the other way: as it is now
+    sheetIsolate();
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
     const content = sheetCard.firstElementChild;
@@ -75,6 +97,7 @@
     if (sheetEl.hidden || !sheetEl.classList.contains('side') || SIDE.matches) return;
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
     document.body.classList.remove('side-sheet'); document.body.classList.add('sheet-open');
+    sheetIsolate();
   }
   if (SIDE.addEventListener) SIDE.addEventListener('change', sideToSheet); else if (SIDE.addListener) SIDE.addListener(sideToSheet);
   // Both delayed layout passes must yield to the same scroll gesture, even before the first scroll event.
@@ -246,6 +269,7 @@
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
+    sheetIsolate();
     if (sheetReturn && document.contains(sheetReturn) && sheetReturn.focus) sheetReturn.focus({ preventScroll: true });
     sheetReturn = null;
   }
@@ -299,6 +323,7 @@
   // guest's level and themes in the query, so asking before S.user is known gives the same answer.
   // The home data: who is signed in, today's plan and counts. Kept on the phone for the next visit (05-data.js).
   // Says whether anything changed since the copy the page was drawn from.
+  const SIGNED_IN = 'flow-signed-in';  // this device has signed in at least once (openLogin's first tab)
   async function refreshHome() {
     const home = await api('/api/next/home' + guestQuery(true, true));
     // Stop the old owner's playback before a background refresh changes the session.
@@ -313,6 +338,7 @@
     const before = S.home ? JSON.stringify(S.home) : '', previousOwner = snapOwner();
     S.home = home;
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
+    if (S.user && !load(SIGNED_IN)) save(SIGNED_IN, 1);  // this device has signed in: the sign-in sheet opens on 登录 from now on
     if (previousOwner !== snapOwner()) S.placed = '';
     if (S.user) {
       // Never use a previous visitor's identity, grade or exam to fill an account.
@@ -467,6 +493,22 @@
   // Device preferences may survive a reload. They are not proof of who chose
   // them. Only transfer choices and test answers made in this guest document.
   let guestProgress = {}, pendingGuestLogin = null;
+  // Which tab the sheet opens on when the caller names none (a 「登录 / 注册」 button, an AI feature for a guest): 注册 on a
+  // device that has never signed in, 登录 on one that has (handoff 5.15: new learners landed on 登录 and looked for a way
+  // in). The mark is set whenever the server says someone is signed in (refreshHome), so a device signed in before the
+  // mark existed gets it on its next visit; 退出登录 with 「也清掉这台设备上的学习设置」 clears it (81-me.js). A button
+  // that says only 登录 asks for 'pw'.
+  // A device signed out before the mark existed (Q1 on #904): what an account left here that signing out keeps (a
+  // listening position, 每周目标 lowered) says so too. Failing those, the accounts remembered for 切换账号 (on the server,
+  // 81-switch.js) are asked for in the background while 注册 shows: any there sets the mark for the next time (the sheet
+  // does not jump under the learner's finger).
+  function authTabFirst() {
+    let seen = !!load(SIGNED_IN);
+    if (!seen) try { seen = load('flow-goal-lower') != null || Object.keys(localStorage).some(k => /^flow-progress:u\d/.test(k)); } catch (e) { /* private mode */ }
+    if (seen) { save(SIGNED_IN, 1); return 'pw'; }
+    if (navigator.onLine !== false) request('/api/account/list', undefined, true).then(x => { if (x.j && Array.isArray(x.j.items) && x.j.items.length) save(SIGNED_IN, 1); }).catch(() => {});
+    return 'reg';
+  }
   async function openLogin(reason, tab, opts) {
     let quickAllowed = true;
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
@@ -484,7 +526,7 @@
     // opts.add: 切换账号 → 添加账号 (81-switch.js): the account in use stays on this device (account_switch.py)
     const mail = await mailOn(), teacher = opts && opts.teacher, invite = !teacher && await inviteOn(), add = !!(opts && opts.add);
     const more = add ? { add: true } : {};
-    tab = teacher ? 'reg' : tab || 'pw'; if (!mail && (tab === 'code' || tab === 'reset')) tab = 'pw';
+    tab = teacher ? 'reg' : tab || authTabFirst(); if (!mail && (tab === 'code' || tab === 'reset')) tab = 'pw';
     // 注册 and 登录 side by side, one level (the owner on WeChat, 2026-11-25: 「注册一般和登录是一级的」); 密码 or 验证码 is
     // a choice inside 登录, a link under its form
     const tabs = [['reg', '注册', 'reg'], ['pw', '登录', 'pw code']];
@@ -864,7 +906,7 @@
   function roleTabs() { const t = document.querySelector('[data-nav="today"] span'); if (t) t.textContent = S.user && S.user.teacher ? '班级' : '今日'; }
 
   /* ---------- router ---------- */
-  function setNav(name) { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); homeBack(name); }
+  function setNav(name) { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); homeBack(name); pendingShow(); }
   // The skip link targets the current main region. Changing the hash would start a new route.
   const skipMain = document.querySelector('a.skip[href="#view"]');
   if (skipMain) skipMain.addEventListener('click', e => {
@@ -905,7 +947,7 @@
       setTimeout(() => resetByLink(token), 0);
     }
     checkOpenStudy = null;
-    stopPageMedia(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    stopPageMedia(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus', 'studying'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');
@@ -1070,8 +1112,10 @@
   let lastY = 0;
   window.addEventListener('scroll', () => {
     const y = window.scrollY, reading = /^#\/m\//.test(location.hash);
-    bar.classList.toggle('hide', reading && y > 140 && y > lastY + 2);
-    if (y < lastY - 2) bar.classList.remove('hide');
+    // a move of 2 px or less changes nothing (a finger resting on the glass, a rubber-band settling): before, it showed
+    // the bar again, and the next scroll hid it, so it flickered (handoff 5.16)
+    if (!reading || y <= 140 || y < lastY - 2) bar.classList.remove('hide');
+    else if (y > lastY + 2) bar.classList.add('hide');
     lastY = y;
   }, { passive: true });
 

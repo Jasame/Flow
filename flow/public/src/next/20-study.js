@@ -3,6 +3,31 @@
   const pendingListens = new Set();
   function hideSelbar() { if (selbar) { selbar.remove(); selbar = null; } }
   const MAT = {}; // the material being studied: step changes reuse it instead of refetching and re-animating the header
+  // Help used on a material (G1 review, 2026-12-15): 查词, AI 讲解, and 中文导读 / 中文辅助 shown with its text. Its 理解
+  // questions send what was used with each answer, so an answer given after help is not stored as done unaided
+  // (next_service._support). Kept a day, per account, on this device, so a reload between 读 and 理解 keeps it (and in
+  // memory too, for a browser that keeps nothing); the stored copy is cleared on sign-out (05-data.js snapClear).
+  const HELP = {
+    KEY: 'flow-next-help', DAY: 864e5, mem: {},
+    read() { try { return JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { return {}; } },
+    use(kind, pack) {
+      if (!pack || !S.user) return;
+      const id = snapOwner() + '|' + pack, now = Date.now(), seen = this.mem[id];
+      if (seen && now - seen.at < 6e4 && seen.k.indexOf(kind) >= 0) return;  // a page drawing many lines with 中文
+      const all = this.read();
+      [all, this.mem].forEach(box => {
+        const had = box[id] && now - box[id].at < this.DAY && Array.isArray(box[id].k) ? box[id].k : [];
+        box[id] = { k: had.indexOf(kind) < 0 ? had.concat(kind) : had, at: now };
+        Object.keys(box).forEach(x => { if (!(box[x] && now - box[x].at < this.DAY)) delete box[x]; });
+      });
+      try { localStorage.setItem(this.KEY, JSON.stringify(all)); } catch (e) { /* private mode: this.mem has it */ }
+    },
+    of(pack) {
+      const id = snapOwner() + '|' + pack, now = Date.now(), kinds = [];
+      [this.read()[id], this.mem[id]].forEach(r => { if (r && now - r.at < this.DAY && Array.isArray(r.k)) r.k.forEach(k => { if (kinds.indexOf(k) < 0) kinds.push(k); }); });
+      return kinds.sort();
+    },
+  };
   // Under the title: where the text comes from and how AI took part (r20). The writing rules of the originals, or the
   // sources of a news text, are one tap away.
   // 「AI 生成」 (2026-11-25, 人工智能生成合成内容标识办法): every text Flow wrote with AI says so under its title, in the
@@ -182,6 +207,9 @@
     const prev = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
     tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.step === st.step)));
     const head = view.querySelector('.study-head'); if (head) head.dataset.at = st.step;
+    // a material's four steps: on a very short sideways screen the bottom tabs step aside for the text
+    // (99-zz-study-short.css); route() takes the class off
+    document.body.classList.add('studying');
     function paintVersion() {
       const v = view.querySelector('#studyVersion');
       if (v) v.textContent = m.variant && !st.showOriginal ? ' → ' + m.variant.level : '';

@@ -271,11 +271,23 @@
     b.onclick = async () => {
       if (!b.isConnected || owner !== snapOwner()) return;
       b.disabled = true; b.textContent = '正在存…';
+      keepStorage();  // asked on the learner's own tap: a browser that asks the person (Firefox) asks now, not mid-lesson
       await keepOffline(id);
       if (!b.isConnected || owner !== snapOwner()) return;
       b.outerHTML = offChip(id); bindOffChip(id);
     };
   }
+  // 存储别被回收 (B5 handoff 1215, 交接问题 3): without asking, a browser may reclaim this site's storage under pressure
+  // (and Safari in a tab after days unused), taking the kept materials, their audio and the unsent outbox. Ask once to
+  // keep it: on 「存到本机」, and when opened as the installed app (no prompt there in Chrome, Edge or Safari). A refusal
+  // changes nothing: the page already rechecks what is kept (recheckOffChip) and says so when it is gone.
+  function keepStorage() {
+    try {
+      const s = navigator.storage;
+      if (s && s.persist && s.persisted) s.persisted().then(p => p || s.persist()).catch(() => {});
+    } catch (e) { /* no Storage API */ }
+  }
+  try { if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) keepStorage(); } catch (e) { /* old browser */ }
   function refreshOffChip(failedKey) {
     const b = document.getElementById('keepOff');
     if (b && b.refreshOffline) return b.refreshOffline(failedKey);

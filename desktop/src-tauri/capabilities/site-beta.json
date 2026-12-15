@@ -22,6 +22,7 @@
     "allow-notify-hold",
     "allow-notify-pending",
     "allow-notify-account",
+    "allow-zoom-key",
     "allow-smoke-report"
   ]
 }

@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   learning.schema(c)
   account.schema(c)
   __import__('auth_service').schema(c)
+  __import__('experiments').schema(c)
   lab.schema(c)
   daily.schema(c)
   adaptive.schema(c)
@@ -279,7 +280,7 @@ def session_info(u):
  # ielts: 雅思备考 on (the 内测版 only; next_service.ielts); the page reads it as ieltsOn().
  # word_img: 单词插图 on (both sites; vocab_service.images_on); the page reads it as picOn() with the learner's switch.
  # word_anim: 单词动画 too (the 内测版; vocab_service.anim_on): the switch reads 单词插图和动画.
- return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'word_img':__import__('vocab_service').images_on(),'word_anim':__import__('vocab_service').anim_on(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
+ return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'import_files':__import__('next_service').import_files(),'word_img':__import__('vocab_service').images_on(),'word_anim':__import__('vocab_service').anim_on(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
 def verify(p,stored): return hmac.compare_digest(password(p,stored.split(':')[0]),stored)
 def topics(c):
  out=[]
@@ -982,7 +983,7 @@ if __name__=='__main__':
  elif args.create_admin:
   name=input('管理员用户名: ').strip();p=getpass.getpass('密码（至少10位）: ')
   if not 3<=len(name)<=40 or not 10<=len(p)<=200:raise SystemExit('用户名或密码长度不符合要求')
-  with db() as c:c.execute('INSERT INTO users(username,password,admin,created) VALUES(?,?,1,?)',(name,password(p),time.time()))
+  with db() as c:c.execute('INSERT INTO users(id,username,password,admin,created) VALUES('+__import__('auth_service').NEW_ID+',?,?,1,?)',(name,password(p),time.time()))
   print('管理员已创建')
  else:
   import ai_jobs

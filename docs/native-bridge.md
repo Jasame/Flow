@@ -41,6 +41,7 @@ iOS（语流 C1）、安卓（语流 C2）、桌面 Windows、macOS 和 Linux（
 | 能力 | 意思 | iOS | 安卓 | 桌面（Windows、macOS、Linux） | 鸿蒙 |
 |---|---|---|---|---|---|
 | `audio` | 整篇朗读交给 App 放（锁屏、来电、后台） | 有 | 有 | 没有 | 有 |
+| `lesson` | 随身听：一节课是一个文件加章节清单，经 `audio.play` 交给 App 放，锁屏按章节跳，当天的课钉在本机、断网能放（网页这一页现在只在内测版开） | 有 | 有 | 没有 | 有（只内测版） |
 | `rec` | 录音由 App 录 | 有 | 有 | 没有（网页 getUserMedia） | 有 |
 | `notify` | 复习提醒用本地通知 | 有 | 有 | 有 | 没有（等华为开通代理提醒，见第 10 节鸿蒙） |
 | `media` | 网页自己放声音，App 把 navigator.mediaSession 交给系统（媒体键、「正在播放」） | 没有 | 没有 | 有（Linux 走 MPRIS） | 没有 |

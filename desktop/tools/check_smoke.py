@@ -37,6 +37,8 @@ def problems(d, os_name):
         out.append(f"User-Agent does not end with FlowDesktop/<version> ({label}): {p.get('ua')!r}")
     if p.get('permission') not in ('granted', 'denied', 'undetermined', 'provisional'):
         out.append(f"notify.permission() = {p.get('permission')!r} {p.get('permissionError') or ''}")
+    if p.get('zoomKey') is not True:
+        out.append(f"zoom_key: {p.get('zoomKey')!r}")
     if p.get('syncError'):
         out.append(f"notify.sync failed: {p['syncError']}")
     if not str(p.get('url', '')).startswith(('https://flow.jasa.hk/', 'https://flowlang.cn/')):

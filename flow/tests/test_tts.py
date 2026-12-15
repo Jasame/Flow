@@ -126,7 +126,7 @@ class ServerVoiceTests(TtsCase):
         self.assertEqual(tts.post(self.c, 1, {'text': 'Stored before the stop.'})[1], 200)
         with patch.object(ai_routes, 'day_full', lambda c=None, now=None: True):
             body, st = tts.post(self.c, 1, {'text': 'A new sentence after the stop.'})
-            self.assertEqual((st, body['code']), (429, 'ai_day_full')); self.assertIn('早上 8 点', body['error'])
+            self.assertEqual((st, body['code']), (429, 'ai_day_full')); self.assertIn('北京时间 00:00', body['error'])
             self.assertEqual(tts.post(self.c, 1, {'text': 'Stored before the stop.'})[1], 200)
         self.assertEqual(len(self.gw.seen), 1)
 
@@ -511,6 +511,20 @@ class OwnTests(RouteTests):
         self.assertTrue(all(tts.file('us-f', tts.name_of(t, 'us-f')) for t in nx.sentences(body)))
         self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=-1').fetchone()[0], sum(map(len, nx.sentences(body))))
         tts._daily_tick(app.db, inline=True); self.assertEqual(len(self.gw.seen), 3)  # done: not again
+
+    def test_the_days_hot_article_is_not_counted_for_the_learners_stop(self):
+        # 热点 voice is work no learner asked for: like the night prewarm it is in the costs as tts-prewarm, outside the ¥10 stop
+        import ai_routes
+        body = 'Cities are planting more trees. Shade cools the streets in summer. Residents say the parks feel calmer.'
+        self.c.execute('INSERT INTO lab_packs VALUES(?,?,?,?,?)', ('daily-2026-11-25', None, 'daily', json.dumps({'body': body}), time.time())); self.c.commit()
+        tts._DAILY.update(done=None, busy=False)
+        tts._daily_tick(app.db, inline=True)
+        self.assertEqual(len(self.gw.seen), 3)
+        log = ai_routes._db()
+        self.assertIsNotNone(log)
+        kinds = [r[0] for r in log.execute("SELECT kind FROM ai_calls WHERE service='tts'")]
+        self.assertEqual(kinds, ['tts-prewarm'] * 3)
+        self.assertEqual(ai_routes.spent_since(log, 0), 0)
 
 class AtOnceTests(TtsCase):
     """Many sentences asked for at the same moment, each request on its own thread and connection as on the site

@@ -36,7 +36,7 @@
           if (asked !== v || inp.value.trim() !== v) return;
           if (!r.words.length) return hide();
           const on = keep && keep.word;
-          box.innerHTML = r.words.map(x => `<a class="lk-opt" role="option" href="${lookupHref(x.word)}"${on === x.word ? ' aria-selected="true"' : ''}><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`).join('');
+          box.innerHTML = r.words.map(x => `<a class="lk-opt" role="option" href="${lookupHref(x.word)}"${on === x.word ? ' aria-selected="true"' : ''}><b lang="en">${esc(x.word)}</b>${lookupBrief(x)}</a>`).join('');
           // what was typed stays in the box on the word opened (not when it is the word already open: no page is drawn)
           if (keep) box.querySelectorAll('.lk-opt').forEach(a => { a.onclick = () => { if (a.getAttribute('href') !== location.hash) lookupView.typed = inp.value.trim(); }; });
           box.hidden = false;
@@ -99,7 +99,14 @@
     if (o.entry) { lookupRemember(o.entry.lemma); if (sideRecent) lookupRecentHTML(sideRecent, true); lookupEntry(out, o); return; }
     lookupMissing(out, o);
   }
-  function lookupRow(x) { return `<a class="lk-row" href="${lookupHref(x.word)}"><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`; }
+  // a word's line in a list follows 单词释义, as the word list's preview does (Chinese where there is no English entry)
+  function lookupBrief(x) {
+    const lang = definitionLang();
+    if (lang === 'zh' || !x.meaning_en) return `<span class="muted small" data-zh>${esc(x.brief)}</span>`;
+    const en = (x.meaning_en_ai ? aiTag() : '') + `<span lang="en" translate="no">${esc(x.meaning_en)}</span>`;
+    return `<span class="muted small">${lang === 'both' && x.brief ? `<span data-zh>${esc(x.brief.split('；')[0])}</span> · ` : ''}${en}</span>`;
+  }
+  function lookupRow(x) { return `<a class="lk-row" href="${lookupHref(x.word)}"><b lang="en">${esc(x.word)}</b>${lookupBrief(x)}</a>`; }
   function lookupRecentHTML(out, rows) {
     const r = lookupRecent();
     if (rows) {  // the tablet's left column: one word a row
@@ -188,7 +195,7 @@
     const tok = lookupView.tok;
     async function ask(failed) {
       try {
-        const r = await api('/api/next/lookup/ai', { q: o.q });
+        const r = await api('/api/next/lookup/ai', { q: o.q, request_id: sameRid('lk', [o.q]) });
         if (lookupView.tok !== tok || !document.body.contains(box)) return;  // another look-up since
         if (r.held) { box.innerHTML = '<p class="small muted">这个词的 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
         lookupAi(box, o, r.ai);
@@ -198,7 +205,7 @@
     // Today's 20 used up, or anything else in the way: the button again, with why.
     if (auto) {
       box.innerHTML = '<p class="small muted"><span class="spin"></span> 正在请 AI 解释…</p>';
-      ask(e => button(e.code === 'lookup_day' ? '今天的 AI 解释次数用完了，明天可以再点这里。' : ''));
+      ask(e => button(e.code === 'lookup_day' ? '今天的 AI 解释次数用完了，北京时间 00:00 以后可以再点这里。' : ''));
       return;
     }
     button();
@@ -209,8 +216,9 @@
       return;
     }
     lookupRemember(o.q.toLowerCase());
-    box.innerHTML = `<div class="lk-ai stack-s">${aiMark()}
-        <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses" data-zh>${(ai.senses || []).map(s => `<p>${esc(s)}</p>`).join('')}</div>
+    const en = uiLang() === 'en';  // the answer is in the page's language: English senses get 「看中文」
+    box.innerHTML = `<div class="lk-ai stack-s"${en ? ' data-ex-block' : ''}>${aiMark()}
+        <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses"${en ? '' : ' data-zh'}>${(ai.senses || []).map(s => `<p${exEn(s) ? ' data-ex' : ''}>${esc(s)}</p>`).join('')}</div>
         <p class="small"><span lang="en">${esc(ai.example)}</span>${ai.translation ? `<br><span class="muted" data-zh>${esc(ai.translation)}</span>` : ''}</p>
         <div class="row">${lookupMine(o, o.q.toLowerCase(), (ai.senses || []).join('；'), true)}<button class="link small" type="button" id="lkWrong">这条不对</button></div></div>`;
     bindAdd();

@@ -326,12 +326,10 @@ def compare(c, at, days=14):
     def per_day(sql, a, b):
         return c.execute(sql, (a, b)).fetchone()[0] / max(1, (b - a) / 86400)
 
-    def active(a, b):
-        days_seen = {}
-        for uid, t in c.execute('SELECT user_id, created FROM next_progress WHERE created>=? AND created<? UNION ALL '
-                                'SELECT user_id, created FROM next_reviews WHERE created>=? AND created<?', (a, b, a, b)):
-            days_seen.setdefault(day_of(t), set()).add(uid)
-        return sum(len(v) for v in days_seen.values()) / max(1, (b - a) / 86400)
+    cd = __import__('console_data')
+
+    def active(a, b):  # learner-days (console_data.activity: the same study days everywhere) per day
+        return sum(len(v) for v in cd.activity(c, since=a, until=b).values()) / max(1, (b - a) / 86400)
 
     def came_back(a, b):
         # Of those who started in this window, the share who came back on another day within a week.
@@ -339,9 +337,7 @@ def compare(c, at, days=14):
         for uid, created in c.execute('SELECT user_id, created FROM next_profiles WHERE created>=? AND created<?', (a, b)).fetchall():
             joined += 1
             start = day_of(created)
-            back += any(1 <= (day_of(t) - start).days <= 7 for (t,) in c.execute(
-                'SELECT created FROM next_progress WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_reviews WHERE user_id=? AND created>?',
-                (uid, created, uid, created)))
+            back += any(1 <= (d - start).days <= 7 for d in cd.activity(c, uid, since=created).get(uid, ()))
         return round(100 * back / joined) if joined else None
 
     rows = [('active', '日均学习人数', lambda a, b: active(a, b)),
@@ -414,23 +410,19 @@ TAP_LABEL = {
 }
 
 
-ACTIVE_SINCE = ('SELECT COUNT(DISTINCT user_id) FROM (SELECT user_id FROM learning_events WHERE created>? UNION '
-                'SELECT user_id FROM next_progress WHERE created>? UNION SELECT user_id FROM next_reviews WHERE created>?)')
-
-
 def overview(c):
     import chat_service
     now = time.time()
-    day = time.strftime('%Y-%m-%d', time.gmtime(now))
-    week = [time.strftime('%Y-%m-%d', time.gmtime(now - i * 86400)) for i in range(7)]
+    day = __import__('ai_quota')._today(now)  # ai_usage's day: Beijing's
+    week = __import__('ai_quota')._days_back(7, now)
     q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
     return {
         'feedback_open': __import__('feedback_service').open_count(c),
         'users': q('SELECT COUNT(*) FROM users'),
         'admins': q('SELECT COUNT(*) FROM users WHERE admin=1'),
         # r26: a material step or a review counts too (as in 学习数据), not only the older learning events
-        'active_7d': q(ACTIVE_SINCE, *[now - 7 * 86400] * 3),
-        'active_1d': q(ACTIVE_SINCE, *[now - 86400] * 3),
+        'active_7d': len(__import__('console_data').activity(c, since=now - 7 * 86400)),
+        'active_1d': len(__import__('console_data').activity(c, since=now - 86400)),
         'events_7d': q('SELECT COUNT(*) FROM learning_events WHERE created>?', now - 7 * 86400),
         'ai': {
             'today': q('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE day=?', day),
@@ -444,7 +436,7 @@ def overview(c):
         'survey_responses': q('SELECT COUNT(*) FROM survey_responses WHERE survey=? AND hidden=0', survey.SURVEY_ID),
         'trial_responses': q('SELECT COUNT(*) FROM survey_responses WHERE survey=? AND hidden=0', survey.TRIAL_ID),
         'profiles': q('SELECT COUNT(*) FROM next_profiles'),
-        'never_started': q("SELECT COUNT(*) FROM users WHERE admin=0 AND COALESCE(role, '')<>'teacher' AND id NOT IN (SELECT user_id FROM next_progress UNION SELECT user_id FROM next_reviews)"),
+        'never_started': len({r[0] for r in c.execute("SELECT id FROM users WHERE admin=0 AND COALESCE(role, '')<>'teacher'")} - set(__import__('console_data').activity(c))),
         'disabled': q('SELECT COUNT(*) FROM users WHERE disabled=1'),
         'hidden_materials': q('SELECT COUNT(*) FROM material_hidden'),
         'errors_24h': __import__('ops_errors').count_since(c, 86400),
@@ -502,10 +494,7 @@ def learning(c):
     today = day_of(now)
     q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
     since = now - 45 * 86400
-    acts = {}
-    for uid, t in c.execute('SELECT user_id, created FROM next_progress WHERE created>? UNION ALL '
-                            'SELECT user_id, created FROM next_reviews WHERE created>?', (since, since)):
-        acts.setdefault(uid, set()).add(day_of(t))
+    acts = {uid: set(days) for uid, days in __import__('console_data').activity(c, since=since).items()}
     days14 = [today - datetime.timedelta(days=i) for i in range(13, -1, -1)]
     active = [{'day': d.isoformat(), 'count': sum(1 for ds in acts.values() if d in ds)} for d in days14]
     within = lambda n: sum(1 for ds in acts.values() if any((today - d).days < n for d in ds))

@@ -1,0 +1,828 @@
+{
+ "version": "2026-12-15",
+ "notice": "「这句话用英语怎么说」的编辑审定样例（B4；不调用模型；AI 辅助编写）。intent 是一句想说的中文，ask 是先问的问题，sense 是一种意思：say 先给的一句、next 可选的下一句、also_ok 也算对的说法、avoid 常见直译错误、rev 版本（say 或 also_ok 改动时加 1）、practice 新场景练习（id 义项内唯一；mode 是 speak / type / listen，缺省 speak）（第一项当天练，其余 7–13 天后换场景复测；练习里不出现目标英文，success 是沟通目标，target 是目标表达，两件事分开记）。保存时只存义项和表达，不存用户原话。clips：say 和 next 的录音 id，录音在 /audio/<声音>/<id>.m4a。复测（第 7–13 天换场景）只给学员看 scene_zh、other_en 和 goal_outcome_zh（要达成的结果，不写怎么说）；goal_zh 和 success 只在当天练习时显示。note 只给判分和编辑看，作答前不显示。每个义项至少 3 个场景：一个当天练，其余复测。avoid 每项有 kind：wrong 是中式直译（命中记“用了直译”），differs 是正确的英语、只是意思或场合不同（命中时说明意思，不记错）。retest: true 的场景留给复测，当天练习不用；expect: \"not_target\" 的场景考的是“这里不该用这句”。succeeds_without_target 是沟通成功但没用目标表达的说法，只作评分样例，不算 also_ok。",
+ "intents": [
+  {
+   "id": "didnt-react",
+   "zh": "我刚才没反应过来",
+   "ask": "你当时遇到了什么？",
+   "senses": [
+    {
+     "id": "didnt-catch",
+     "label": "没听清对方的话",
+     "rev": 1,
+     "say": "I didn't catch that.",
+     "next": "Could you say it again?",
+     "also_ok": [
+      "Sorry, what was that?",
+      "Sorry, could you repeat that?",
+      "Sorry, I missed that."
+     ],
+     "succeeds_without_target": [
+      "Which gate did you say?"
+     ],
+     "avoid": [
+      {
+       "text": "I didn't react.",
+       "kind": "differs",
+       "why": "这句话是对的，但意思是“我没有任何反应”，不是“没听清”。"
+      }
+     ],
+     "register": "日常、工作都可以",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "车站广播报了检票口，你没听清，问旁边的工作人员。",
+       "other_en": "Your train leaves from gate fourteen.",
+       "goal_zh": "请对方再说一遍，并确认检票口号码",
+       "goal_outcome_zh": "拿到正确的检票口号码",
+       "success": [
+        "请对方重复或确认",
+        "最后说出或确认你听到的那个数字"
+       ],
+       "target": "I didn't catch that.",
+       "note": "说 “Sorry, which gate was that?” 也完成了沟通目标；目标表达没出现，单独记。"
+      },
+      {
+       "id": "p2",
+       "scene_zh": "电话那头信号不好，快递员报了一个取件码，你只听到一半。",
+       "other_en": "Your pickup code is four-seven-two-nine.",
+       "goal_zh": "请对方再说一遍，并确认取件码",
+       "goal_outcome_zh": "拿到完整、正确的取件码",
+       "success": [
+        "请对方重复",
+        "确认 4729 这几位数"
+       ],
+       "target": "I didn't catch that.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "外教上课时说了作业的截止日期，正好被窗外的施工声盖住了。",
+       "other_en": "The essay's due on the twenty-third.",
+       "goal_zh": "确认截止日期",
+       "goal_outcome_zh": "弄清作业哪天交",
+       "success": [
+        "请对方重复或确认",
+        "说出或确认 23 号"
+       ],
+       "target": "I didn't catch that.",
+       "retest": true
+      }
+     ]
+    },
+    {
+     "id": "need-a-second",
+     "label": "听清了，需要时间理解",
+     "rev": 1,
+     "say": "Give me a second to process that.",
+     "next": "Could we go over the last part?",
+     "also_ok": [
+      "Give me a moment to take that in.",
+      "Let me just take that in for a second."
+     ],
+     "succeeds_without_target": [
+      "Could you go over the last step again?"
+     ],
+     "avoid": [
+      {
+       "text": "My brain didn't react.",
+       "kind": "wrong",
+       "why": "逐字翻译，英语里不这么说。"
+      }
+     ],
+     "register": "日常、工作都可以，偏口语",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "同事一口气讲完新的报销流程，你需要一点时间消化，想请对方再讲一下最后一步。",
+       "other_en": "So that's it. Any questions?",
+       "goal_zh": "说明你需要一点时间，并请对方重讲最后一步",
+       "goal_outcome_zh": "对方把最后一步重新讲过，你跟上了整个流程",
+       "success": [
+        "表达需要时间或还在消化",
+        "请对方重讲某一部分"
+       ],
+       "target": "Give me a second to process that."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "朋友一口气讲完周末的出行安排，换乘有好几次，这条路线你是第一次听。",
+       "other_en": "So we take the bus, then the ferry, then walk to the hostel.",
+       "goal_zh": "说明你需要一点时间理清，并请对方再说一遍换乘顺序",
+       "goal_outcome_zh": "对方把路线重新讲过，你理顺了换乘顺序",
+       "success": [
+        "说明需要一点时间",
+        "请对方重说顺序或某一部分"
+       ],
+       "target": "Give me a second to process that.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "导师在视频会上讲完一个新的研究思路，刚讲完就问你的想法。",
+       "other_en": "So, what do you think?",
+       "goal_zh": "说明你还在消化，然后说出第一个想法或问题",
+       "goal_outcome_zh": "对方等你理清思路，你再给出看法",
+       "success": [
+        "说明还在消化",
+        "接着说出一个想法或问题"
+       ],
+       "target": "Give me a second to process that.",
+       "retest": true
+      }
+     ]
+    },
+    {
+     "id": "didnt-realise",
+     "label": "当时没意识到这件事",
+     "rev": 1,
+     "say": "I didn't realise it at the time.",
+     "next": "It makes sense now.",
+     "also_ok": [
+      "It didn't click until later.",
+      "I only realised afterwards."
+     ],
+     "avoid": [
+      {
+       "text": "I didn't react at that time.",
+       "kind": "differs",
+       "why": "这句话是对的，但意思是“我当时没有作出反应”，听不出“没意识到”。"
+      }
+     ],
+     "register": "日常",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "朋友说上周聚会那次其实是在暗示你帮忙，你当时完全没听出来。",
+       "other_en": "I was hinting that I needed help with the move!",
+       "goal_zh": "说明你当时没意识到，现在明白了",
+       "goal_outcome_zh": "朋友明白你不是故意不帮，关系不受影响",
+       "success": [
+        "说明当时没意识到",
+        "表示现在明白了或道歉"
+       ],
+       "target": "I didn't realise it at the time."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "同学提醒你，上次小组作业里你用的那张图其实是另一位组员画的。",
+       "other_en": "That chart you used was actually Mia's.",
+       "goal_zh": "说明你当时没注意到，并表示会说明或道歉",
+       "goal_outcome_zh": "对方明白你不是有意的，也知道你会怎么处理",
+       "success": [
+        "说明当时没意识到",
+        "表示会说明、改正或道歉"
+       ],
+       "target": "I didn't realise it at the time.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "房东说你上个月忘了交水费，你一直以为已经自动扣了。",
+       "other_en": "You haven't paid last month's water bill.",
+       "goal_zh": "说明你当时没意识到，问怎么补交",
+       "goal_outcome_zh": "弄清楚水费怎么补交",
+       "success": [
+        "说明当时没意识到",
+        "问怎么补交或马上补交"
+       ],
+       "target": "I didn't realise it at the time.",
+       "retest": true
+      }
+     ]
+    },
+    {
+     "id": "caught-off-guard",
+     "label": "突然被问到，没准备好",
+     "rev": 1,
+     "say": "You've caught me off guard there.",
+     "next": "Let me think for a moment.",
+     "also_ok": [
+      "That caught me by surprise.",
+      "You've put me on the spot there."
+     ],
+     "avoid": [
+      {
+       "text": "I didn't react in time.",
+       "kind": "differs",
+       "why": "这句话是对的，但意思是“我反应慢了、来不及”，不是“措手不及”。"
+      }
+     ],
+     "register": "日常、工作都可以",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "开会时经理突然问你下季度的预算，你完全没准备。",
+       "other_en": "What do you think the budget should be next quarter?",
+       "goal_zh": "说明你没准备好，争取一点时间或答应会后回复",
+       "goal_outcome_zh": "不当场乱报数字，赢得时间或约好会后答复",
+       "success": [
+        "说明没准备好",
+        "争取时间或答应稍后答复"
+       ],
+       "target": "You've caught me off guard there."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "面试进行到一半，面试官问了一个你准备的材料里没有的问题：你最大的缺点是什么。",
+       "other_en": "What would you say is your biggest weakness?",
+       "goal_zh": "承认有点突然，争取几秒钟，然后开始回答",
+       "goal_outcome_zh": "稳住场面，接着给出一个完整的回答",
+       "success": [
+        "说明问题有点突然或争取时间",
+        "开始给出回答"
+       ],
+       "target": "You've caught me off guard there.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "朋友当着大家的面问你什么时候请客。",
+       "other_en": "So, when are you treating us to dinner?",
+       "goal_zh": "轻松地化解，给个大致答复",
+       "goal_outcome_zh": "大家笑一笑，话题轻松过去",
+       "success": [
+        "用轻松的方式回应突然的问题",
+        "给出一个大致答复或换个说法"
+       ],
+       "target": "You've caught me off guard there.",
+       "retest": true
+      },
+      {
+       "id": "p4",
+       "scene_zh": "周例会上，经理问你上周就让你准备好的进度数字。",
+       "other_en": "Can you give us the numbers you prepared?",
+       "goal_zh": "直接报出你准备好的数字",
+       "goal_outcome_zh": "经理拿到准备好的进度数字",
+       "success": [
+        "直接给出数字或进度",
+        "不推说没准备"
+       ],
+       "target": "You've caught me off guard there.",
+       "retest": true,
+       "expect": "not_target"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "put-on-hold",
+   "zh": "这个事情先放一放",
+   "ask": "你想先放一放，是因为？",
+   "senses": [
+    {
+     "id": "later",
+     "label": "现在不讨论，之后再说",
+     "rev": 1,
+     "say": "Let's put this on hold for now.",
+     "next": "We can come back to it next week.",
+     "also_ok": [
+      "Let's come back to this later.",
+      "Let's park this for now."
+     ],
+     "avoid": [
+      {
+       "text": "Let's put this aside first.",
+       "kind": "wrong",
+       "why": "first 在这里多余，听起来像“先把它放到一边、再做别的事”的步骤，不像推迟讨论。"
+      },
+      {
+       "text": "Let's table this.",
+       "kind": "differs",
+       "why": "这句话是对的，但美式英语是“搁置”，英式英语却是“提上议程”，意思正好相反，容易误会。"
+      }
+     ],
+     "register": "工作",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "会议快超时了，同事又提起一个复杂的新话题。",
+       "other_en": "Oh, and we still need to decide on the new logo.",
+       "goal_zh": "提议今天先不讨论，改天再说",
+       "goal_outcome_zh": "会议按时结束，新话题留到下次",
+       "success": [
+        "提出今天不讨论",
+        "给出之后再谈的时间或方式"
+       ],
+       "target": "Let's put this on hold for now."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "小组讨论时，有人想马上定海报的颜色，但大家还没定主题。",
+       "other_en": "Should we pick the poster colours now?",
+       "goal_zh": "提议先放一放，主题定了再说",
+       "goal_outcome_zh": "小组先定主题，颜色以后再定",
+       "success": [
+        "提议现在不定",
+        "说明等主题定了再说"
+       ],
+       "target": "Let's put this on hold for now.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "家庭群里，亲戚问你明年的打算，这件事你还没和家人商量过。",
+       "other_en": "So what are your plans for next year?",
+       "goal_zh": "礼貌地提议之后再聊",
+       "goal_outcome_zh": "话题换掉，约个别的时间聊",
+       "success": [
+        "提出现在不谈",
+        "给出之后再聊的时间或方式"
+       ],
+       "target": "Let's put this on hold for now.",
+       "retest": true
+      }
+     ]
+    },
+    {
+     "id": "wait-and-see",
+     "label": "先不定，看情况再说",
+     "rev": 1,
+     "say": "Let's play it by ear.",
+     "next": "We'll decide when we know more.",
+     "also_ok": [
+      "Let's see how it goes.",
+      "Let's decide when we get there."
+     ],
+     "avoid": [
+      {
+       "text": "Let's put it down first.",
+       "kind": "wrong",
+       "why": "put down 有“放下、贬低”等意思，这里会让人听不懂。"
+      }
+     ],
+     "register": "日常",
+     "note": "如果对方需要一个确定的答复（比如今天必须订票），这句就不合适，要直接说清楚。",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "周末天气说不准，朋友问要不要现在就订露营地。",
+       "other_en": "Should I book the campsite now?",
+       "goal_zh": "说明先不订，看天气再决定",
+       "goal_outcome_zh": "营地暂时不订，等天气明朗再一起定",
+       "success": [
+        "说明暂时不订",
+        "说明根据天气或情况再决定"
+       ],
+       "target": "Let's play it by ear."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "同事问下周的户外团建要不要改成室内，天气预报还不准。",
+       "other_en": "Should we move the team event indoors?",
+       "goal_zh": "说明先不定，等天气预报准一点再决定",
+       "goal_outcome_zh": "团建地点留到预报更准的时候再定",
+       "success": [
+        "说明暂时不定",
+        "说明按情况再决定"
+       ],
+       "target": "Let's play it by ear.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "朋友问你们旅行第二天去哪儿，第二天的天气和大家的体力都还说不准。",
+       "other_en": "What are we doing on the second day?",
+       "goal_zh": "说明到时候看情况",
+       "goal_outcome_zh": "第二天的安排留到当天再定",
+       "success": [
+        "说明暂时不安排",
+        "说明到时候再决定"
+       ],
+       "target": "Let's play it by ear.",
+       "retest": true
+      },
+      {
+       "id": "p4",
+       "scene_zh": "特价机票今天下午五点截止，同行的朋友问你订不订。",
+       "other_en": "The deal ends at five today. Are we booking or not?",
+       "goal_zh": "给出一个明确的决定",
+       "goal_outcome_zh": "今天五点前定下来订还是不订",
+       "success": [
+        "给出明确的决定",
+        "不把决定往后推"
+       ],
+       "target": "Let's play it by ear.",
+       "retest": true,
+       "expect": "not_target"
+      }
+     ]
+    },
+    {
+     "id": "more-urgent",
+     "label": "有更急的事要先做",
+     "rev": 1,
+     "say": "That can wait. Let's focus on the deadline first.",
+     "next": "We'll get to it after that.",
+     "also_ok": [
+      "Let's leave that for now and deal with the deadline.",
+      "That's not urgent. The deadline comes first."
+     ],
+     "avoid": [
+      {
+       "text": "Let's let it go for now.",
+       "kind": "differs",
+       "why": "这句话是对的，但 let it go 是“算了、不再计较”，意思变成了放弃这件事，不是先放一放。"
+      }
+     ],
+     "register": "工作",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "明天要交报告，同事却来问你下个月团建的安排。",
+       "other_en": "Have you had any thoughts about the team trip next month?",
+       "goal_zh": "说明这件事不急，先处理报告",
+       "goal_outcome_zh": "对方明白你今天要先交报告，团建改天再聊",
+       "success": [
+        "说明这件事可以晚点处理",
+        "说出现在要先做的事"
+       ],
+       "target": "That can wait. Let's focus on the deadline first."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "课程论文明天中午截止，室友问你要不要现在去看新开的店。",
+       "other_en": "Want to check out that new café now?",
+       "goal_zh": "说明这事不急，先赶论文",
+       "goal_outcome_zh": "室友明白你今天要先赶论文，新店以后再去",
+       "success": [
+        "说明这件事可以晚点",
+        "说出现在要先做的事"
+       ],
+       "target": "That can wait. Let's focus on the deadline first.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "你在赶一个客户的紧急修改，同事来问你下周的会议室怎么订。",
+       "other_en": "How should we book the meeting room for next week?",
+       "goal_zh": "说明不急，先把客户的事做完",
+       "goal_outcome_zh": "先把客户的修改交出去，会议室的事稍后处理",
+       "success": [
+        "说明这件事可以晚点",
+        "说出现在要先处理的事"
+       ],
+       "target": "That can wait. Let's focus on the deadline first.",
+       "retest": true
+      }
+     ]
+    },
+    {
+     "id": "not-now",
+     "label": "心里不舒服，暂时不想谈",
+     "rev": 1,
+     "say": "I'd rather not get into that right now.",
+     "next": "Can we talk about it later?",
+     "also_ok": [
+      "I'm not ready to talk about it yet.",
+      "Can we leave that for another time?"
+     ],
+     "avoid": [
+      {
+       "text": "Don't talk this now.",
+       "kind": "wrong",
+       "why": "语法不对，而且语气生硬，像在命令对方。"
+      }
+     ],
+     "register": "日常，语气礼貌",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "朋友在饭桌上问起你刚结束的一段不愉快的实习。",
+       "other_en": "So, how did the internship end?",
+       "goal_zh": "礼貌地表示现在不想谈",
+       "goal_outcome_zh": "饭桌上的话题换掉，对方不觉得被冒犯",
+       "success": [
+        "礼貌地表示现在不想谈",
+        "不让对方难堪，比如提议换话题或以后再说"
+       ],
+       "target": "I'd rather not get into that right now."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "同事午饭时问你为什么上次没升职。",
+       "other_en": "Why didn't you get the promotion, by the way?",
+       "goal_zh": "礼貌地表示现在不想谈",
+       "goal_outcome_zh": "同事不再追问，午饭气氛不僵",
+       "success": [
+        "礼貌地表示现在不想谈",
+        "不让对方难堪"
+       ],
+       "target": "I'd rather not get into that right now.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "亲戚聚会上，长辈当着大家问你为什么和对象分手了。",
+       "other_en": "So why did you two break up?",
+       "goal_zh": "礼貌地表示现在不想谈这件事",
+       "goal_outcome_zh": "长辈不再追问，聚会气氛不受影响",
+       "success": [
+        "表示现在不想谈",
+        "语气礼貌，不顶撞"
+       ],
+       "target": "I'd rather not get into that right now.",
+       "retest": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "reply-when-free",
+   "zh": "你方便的时候回复我就行",
+   "ask": "你希望对方什么时候回复？",
+   "senses": [
+    {
+     "id": "no-rush",
+     "label": "完全不急",
+     "rev": 1,
+     "say": "No rush. Just get back to me when you can.",
+     "next": "Whenever suits you is fine.",
+     "also_ok": [
+      "There's no hurry.",
+      "Reply whenever it's convenient for you."
+     ],
+     "avoid": [
+      {
+       "text": "You reply me when you are convenient.",
+       "kind": "wrong",
+       "why": "convenient 不能用来说人“方便”，要说 when it's convenient (for you)；reply 后面要加 to。"
+      }
+     ],
+     "register": "日常、工作都可以",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "你发消息问朋友借一本书，不急着用。",
+       "other_en": "Sure, let me check if I still have it.",
+       "goal_zh": "告诉对方不急，有空再回",
+       "goal_outcome_zh": "朋友按自己的时间去找书，不觉得被催",
+       "success": [
+        "说明不急",
+        "请对方方便时回复"
+       ],
+       "target": "No rush. Just get back to me when you can."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "你请同事帮你看一下简历，你下个月才开始投。",
+       "other_en": "Sure, send it over.",
+       "goal_zh": "告诉对方不急，有空再看",
+       "goal_outcome_zh": "同事按自己的节奏看简历",
+       "success": [
+        "说明不急",
+        "请对方方便时回复"
+       ],
+       "target": "No rush. Just get back to me when you can.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "你在社交软件上问一个久不联系的老同学一件小事。",
+       "other_en": "Hey! Long time no see.",
+       "goal_zh": "说明不急，对方有空再回",
+       "goal_outcome_zh": "老同学没有压力地回复你",
+       "success": [
+        "说明不急",
+        "请对方方便时回复"
+       ],
+       "target": "No rush. Just get back to me when you can.",
+       "retest": true
+      },
+      {
+       "id": "p4",
+       "scene_zh": "你请同事把明天上午开会要用的数据发给你。",
+       "other_en": "Sure, when do you need it?",
+       "goal_zh": "说清楚你明天上午开会前就要",
+       "goal_outcome_zh": "同事今天就把数据发给你",
+       "success": [
+        "说出明天上午开会前要用",
+        "语气礼貌"
+       ],
+       "target": "No rush. Just get back to me when you can.",
+       "retest": true,
+       "expect": "not_target"
+      }
+     ]
+    },
+    {
+     "id": "soft-deadline",
+     "label": "不急，但有个大致期限",
+     "rev": 1,
+     "say": "Could you get back to me by Friday, if possible?",
+     "next": "Thanks, that would be really helpful.",
+     "also_ok": [
+      "Any time before Friday would be great.",
+      "If you could reply by Friday, that'd be great."
+     ],
+     "succeeds_without_target": [
+      "I need it by Friday, if that's OK."
+     ],
+     "avoid": [
+      {
+       "text": "Please reply me before Friday.",
+       "kind": "wrong",
+       "why": "reply 后面要加 to，而且语气偏硬。"
+      }
+     ],
+     "register": "工作",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "你请老师看一下你的申请材料，周五前要交。",
+       "other_en": "I'm quite busy this week, but I'll take a look.",
+       "goal_zh": "礼貌地说出期限",
+       "goal_outcome_zh": "老师在周五前看完，而且不觉得被催",
+       "success": [
+        "说出期限",
+        "语气礼貌，用商量的口气，不像命令"
+       ],
+       "target": "Could you get back to me by Friday, if possible?"
+      },
+      {
+       "id": "p2",
+       "scene_zh": "你请朋友帮忙填一份活动报名表，这周五截止。",
+       "other_en": "I'll try to do it this week.",
+       "goal_zh": "礼貌地说出截止时间",
+       "goal_outcome_zh": "朋友在周五前把表填好，而且不觉得被命令",
+       "success": [
+        "说出期限",
+        "语气礼貌"
+       ],
+       "target": "Could you get back to me by Friday, if possible?",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "你问房东能不能续租，需要在周五前知道结果，好安排搬家。",
+       "other_en": "Let me think about it and talk to the owner.",
+       "goal_zh": "礼貌地请对方在周五前给个答复",
+       "goal_outcome_zh": "房东在周五前给你答复，而且不觉得被催",
+       "success": [
+        "说出周五这个期限",
+        "语气礼貌，用商量的口气"
+       ],
+       "target": "Could you get back to me by Friday, if possible?",
+       "retest": true
+      }
+     ]
+    },
+    {
+     "id": "formal-email",
+     "label": "正式邮件的结尾",
+     "rev": 1,
+     "say": "Please let me know when you have a moment.",
+     "next": "Thank you for your time.",
+     "also_ok": [
+      "I'd appreciate a reply when you have time."
+     ],
+     "avoid": [
+      {
+       "text": "Please reply at your convenient time.",
+       "kind": "wrong",
+       "why": "convenient time 是中式说法，可以说 at your convenience，但偏旧式。"
+      }
+     ],
+     "register": "正式邮件",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "给一位不认识的教授写邮件，问能不能旁听课，邮件要结尾。",
+       "other_en": "",
+       "goal_zh": "写一句礼貌的邮件结尾，请对方有空时回复",
+       "goal_outcome_zh": "教授愿意回信，读起来客气、不催",
+       "success": [
+        "礼貌请对方回复",
+        "不催促"
+       ],
+       "target": "Please let me know when you have a moment.",
+       "mode": "type"
+      },
+      {
+       "id": "p2",
+       "scene_zh": "给一家公司的招聘负责人写邮件，询问职位是否还开放，邮件要结尾。",
+       "other_en": "",
+       "goal_zh": "写一句礼貌的邮件结尾，请对方有空时回复",
+       "goal_outcome_zh": "招聘负责人愿意回复你，读起来客气、不催",
+       "success": [
+        "礼貌请对方回复",
+        "不催促"
+       ],
+       "target": "Please let me know when you have a moment.",
+       "mode": "type",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "给一个社区活动的主办方写邮件，问还能不能报名当志愿者，邮件要结尾。",
+       "other_en": "",
+       "goal_zh": "写一句礼貌的邮件结尾，请对方有空时回复",
+       "goal_outcome_zh": "主办方愿意回复你，读起来客气、不催",
+       "success": [
+        "礼貌请对方回复",
+        "不催促"
+       ],
+       "target": "Please let me know when you have a moment.",
+       "mode": "type",
+       "retest": true
+      }
+     ]
+    },
+    {
+     "id": "they-are-busy",
+     "label": "知道对方很忙，不想打扰",
+     "rev": 1,
+     "say": "I know you're busy, so no need to reply straight away.",
+     "next": "Whenever you get a chance is fine.",
+     "also_ok": [
+      "Don't worry about replying right away.",
+      "No need to answer now."
+     ],
+     "avoid": [
+      {
+       "text": "You are busy, don't need reply now.",
+       "kind": "wrong",
+       "why": "缺主语和 to，读起来像命令。"
+      }
+     ],
+     "register": "日常、工作都可以",
+     "practice": [
+      {
+       "id": "p1",
+       "scene_zh": "你给正在出差的同事发了一个小问题。",
+       "other_en": "Sorry, I'm in meetings all day today.",
+       "goal_zh": "表示理解对方忙，不用马上回",
+       "goal_outcome_zh": "同事忙完手头的事再回复，不觉得被打扰",
+       "success": [
+        "表示理解对方忙",
+        "说明不用马上回复"
+       ],
+       "target": "I know you're busy, so no need to reply straight away."
+      },
+      {
+       "id": "p2",
+       "scene_zh": "你给正在准备考试的朋友发了一张搞笑的图。",
+       "other_en": "Ugh, exams all week.",
+       "goal_zh": "表示理解对方忙，不用马上回",
+       "goal_outcome_zh": "朋友安心复习，不用分心回你",
+       "success": [
+        "表示理解对方忙",
+        "说明不用马上回复"
+       ],
+       "target": "I know you're busy, so no need to reply straight away.",
+       "retest": true
+      },
+      {
+       "id": "p3",
+       "scene_zh": "你给刚生完孩子的表姐发消息，问一件家里的小事。",
+       "other_en": "Sorry, the baby's been keeping me up all night.",
+       "goal_zh": "表示理解对方忙，不用马上回",
+       "goal_outcome_zh": "表姐不觉得有压力",
+       "success": [
+        "表示理解对方忙",
+        "说明不用马上回"
+       ],
+       "target": "I know you're busy, so no need to reply straight away.",
+       "retest": true
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "clips": {
+  "voices": [
+   "us-f",
+   "uk-m"
+  ],
+  "ids": {
+   "I didn't catch that.": "say-0bf478c4",
+   "Could you say it again?": "say-6ffd6e55",
+   "Give me a second to process that.": "say-b21ea78f",
+   "Could we go over the last part?": "say-7b5ab231",
+   "I didn't realise it at the time.": "say-3483e19a",
+   "It makes sense now.": "say-c03bffcc",
+   "You've caught me off guard there.": "say-336f34dc",
+   "Let me think for a moment.": "say-bc4b1ff3",
+   "Let's put this on hold for now.": "say-0b237915",
+   "We can come back to it next week.": "say-0166834d",
+   "Let's play it by ear.": "say-fb9de69d",
+   "We'll decide when we know more.": "say-b6dd8acd",
+   "That can wait. Let's focus on the deadline first.": "say-a3ecfee4",
+   "We'll get to it after that.": "say-39c7fd80",
+   "I'd rather not get into that right now.": "say-f4e455da",
+   "Can we talk about it later?": "say-404a0803",
+   "No rush. Just get back to me when you can.": "say-64be80a6",
+   "Whenever suits you is fine.": "say-edd6e1f9",
+   "Could you get back to me by Friday, if possible?": "say-95110e96",
+   "Thanks, that would be really helpful.": "say-d4744772",
+   "Please let me know when you have a moment.": "say-7f8769e8",
+   "Thank you for your time.": "say-e1e79403",
+   "I know you're busy, so no need to reply straight away.": "say-e38b9b48",
+   "Whenever you get a chance is fine.": "say-404cc837"
+  }
+ }
+}

@@ -320,7 +320,8 @@
       const put = (id, text) => { const el = box.querySelector(id); if (el && el.dataset.said !== text) { el.dataset.said = text; el.textContent = zhEn(text); } };
       put('#wkAt', walkClock(t));
       put('#wkHead', n.head);
-      put('#wkSmall', n.small);
+      const small = box.querySelector('#wkSmall');  // a word's Chinese meaning: never looked up in the English table
+      if (small && small.dataset.said !== n.small) { small.dataset.said = n.small; small.textContent = n.small; }
       const ai = box.querySelector('#wkAi'); if (ai) ai.hidden = !n.ai;  // a meaning AI wrote (a text's gloss, 查词's AI)
       const big = box.querySelector('#wkBig');
       if (big && big.dataset.said !== n.big) {
@@ -413,7 +414,7 @@
     if (!S.user) {
       walkWide(false);
       view.innerHTML = `${walkTop}<div class="card stack-s"><span>登录以后，语流把今天要复习的词和学过的课文拼成一节音频。</span><button class="btn primary" type="button" id="wkLogin">登录</button></div>`;
-      view.querySelector('#wkLogin').onclick = () => openLogin('');
+      view.querySelector('#wkLogin').onclick = () => openLogin('', 'pw');
       WALK.gen++; WALK.drop();
       return;
     }

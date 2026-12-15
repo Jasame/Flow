@@ -181,7 +181,7 @@ def get(c,uid,admin,path,query):
    for r in rows:r['options']=json.loads(r['options'])
    return {'items':rows,'total':total,'page':page},200
   if path=='/api/manage/monitor':
-   day=time.strftime('%Y-%m-%d',time.gmtime());counts=[dict(r) for r in c.execute('SELECT status,COUNT(*) count FROM chat_turns WHERE created>? GROUP BY status',(time.time()-86400,))]
+   day=__import__('chat_service')._today();counts=[dict(r) for r in c.execute('SELECT status,COUNT(*) count FROM chat_turns WHERE created>? GROUP BY status',(time.time()-86400,))]
    errors=[dict(r) for r in c.execute("SELECT id,error,updated FROM chat_turns WHERE status='failed' ORDER BY id DESC LIMIT 10")]
    counts.extend([dict(r) for r in c.execute("SELECT 'studio-'||status status,COUNT(*) count FROM lab_jobs WHERE created>? GROUP BY status",(time.time()-86400,))])
    errors.extend([dict(r) for r in c.execute("SELECT id,error,updated FROM lab_jobs WHERE status='failed' ORDER BY id DESC LIMIT 5")])

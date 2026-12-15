@@ -585,16 +585,16 @@ def post(c, uid, data):
         if e.args and e.args[0] == 'guardian':
             return {'error': __import__('privacy_service').GUARDIAN_MSG, 'code': 'guardian'}, 403
         if e.args and e.args[0] == 'import_cap':
-            return {'error': '今天导入文章的 AI 朗读用完了，明天再试；先用浏览器的声音', 'code': 'import_cap'}, 429
+            return {'error': '今天导入文章的 AI 朗读用完了，北京时间 00:00 重置；先用浏览器的声音', 'code': 'import_cap'}, 429
         if e.args and e.args[0] == 'day_full':
-            return {'error': '今天的 AI 用量已满，北京时间早上 8 点恢复；先用浏览器的声音', 'code': 'ai_day_full'}, 429
+            return {'error': '今天的 AI 用量已满，北京时间 00:00 恢复；先用浏览器的声音', 'code': 'ai_day_full'}, 429
         if e.args and e.args[0] == 'paused':
             return {'error': '你的 AI 功能暂停中，先用浏览器的声音', 'code': 'ai_paused'}, 429
         if e.args and e.args[0] == 'busy':
-            return {'error': '今天用 AI 朗读的人多，导入的文章先用浏览器的声音', 'code': 'busy'}, 429
+            return {'error': '今天用 AI 朗读的人多，导入的文章先用浏览器的声音，北京时间 00:00 重置', 'code': 'busy'}, 429
         if e.args and e.args[0] == 'site_cap':
-            return {'error': '全站今天的 AI 朗读额度不足，先用浏览器的声音', 'code': 'site_cap'}, 429
-        return {'error': '你今天的 AI 朗读额度不够读这句，先用浏览器的声音', 'code': 'cap'}, 429
+            return {'error': '全站今天的 AI 朗读额度不足，北京时间 00:00 重置；先用浏览器的声音', 'code': 'site_cap'}, 429
+        return {'error': '你今天的 AI 朗读额度不够读这句，北京时间 00:00 重置；先用浏览器的声音', 'code': 'cap'}, 429
     except StoreError:
         return {'error': 'AI 朗读暂时不能用，先用浏览器的声音', 'code': 'store'}, 503
     except OSError:
@@ -730,7 +730,8 @@ def _daily_make(db, pid, missing):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 return  # the other site is making them
-            with db() as c:
+            # 热点 voice is work no learner asked for: in the costs as tts-prewarm, never in the learners' ¥10 stop (B7 12-15)
+            with db() as c, ai_routes.task('tts-prewarm'):
                 if ai_routes.over_budget(c):
                     return
                 left = cap('FLOW_TTS_PREWARM_CHARS') - _used(c, -1)

@@ -1,0 +1,28 @@
+/* ---- 学习页 on a very short sideways screen (B8's device run, 2026-12-15, item 6; agreed with B3). 325 high or less and
+   wider than tall: an old iPhone SE on its side (568 x 320), a small window, a split view. The page's own rows (title, the
+   four steps, the player's row, 精听 / 跟读 / 听写) take about 186 px, and the bottom tabs another 48: at 480 x 220 not one
+   sentence showed, at 568 x 320 half of one.
+   Here the bottom tabs step aside on a material's four steps (20-study.js sets body.studying, route() drops it), and what
+   sat above them goes down to the bottom, as it does where the tabs are in the top bar (99-zz-shell.css, 「what sat above
+   the bottom tabs」). The way out: 返回 in the top bar in the home-screen app and Flow's apps, the browser's own back
+   elsewhere (04-home-app.js homeBack). The four steps and the player keep their 44 px.
+   325, not more: an iPhone SE 2 or 3 on its side is 331 high in Safari with its bar and 375 without, so a limit between the
+   two would bring the tabs in and out as the page scrolls. ---- */
+@media (max-height:325px) and (orientation:landscape) and (max-width:959px){
+  body.studying>.tabs{display:none}
+  body.studying{padding-bottom:calc(8px + var(--sab))}
+  body.studying #view{padding-top:0}
+  /* the player and what stands on it (97-player-bar.css): the same two lengths, without the tabs' height */
+  body.studying.playing,body.studying.playing.docked:not(.mp-collapsed){--mp-base:8px;--mp-foot:8px}
+  /* what sat above the bottom tabs */
+  body.studying .mini-player:not(.docked){bottom:calc(8px + var(--sab))}
+  body.studying:not(.playing) .selbar{bottom:calc(12px + var(--sab))}
+  body.studying:not(.playing) .toast{bottom:calc(20px + var(--sab))}
+  body.studying:not(.playing) .sv-wait{bottom:calc(64px + var(--sab))}
+  body.studying.playing:not(.docked) .selbar{bottom:calc(64px + var(--sab))}  /* 读's one-row player under it */
+  body.studying.playing:not(.docked) .toast{bottom:calc(68px + var(--sab))}
+  body.studying .easy-bar{bottom:calc(64px + var(--sab))}
+  body.studying .easy-bar.lang-undo{bottom:calc(8px + var(--sab))}
+  body.studying .wnav,body.studying .savebar{bottom:var(--sab)}
+  body.studying .chk-res{bottom:calc(8px + var(--sab))}
+}

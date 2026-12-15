@@ -69,6 +69,8 @@
     '像 App 一样一点就开，全屏；听过的音频网络差的时候也能复习。': 'It opens with one tap, full screen, like an app. Audio you have played works for review even on a weak connection.',
     '怎么放': 'Show me how',
     '第一次用？看操作指南': 'New here? Read the guide', '每个页面怎么用、按哪里，一步一步讲清楚。': 'How each page works and what to tap, step by step.',
+    // 13-today-views.js: a scene finished outside the plan, under its steps
+    '额外做了：{x} ✓': 'Also done: {1} ✓',
     // 单词 on 今日 (no plan yet)
     '背单词': 'Learn words', '按遗忘曲线': 'Spaced repetition',
     '选一本词书，每天几个新词；例句来自你读的文章，还能听原文录音。': 'Pick a word book and learn a few new words a day. Examples come from texts you read, with their original recordings.',
@@ -90,6 +92,7 @@
     '{x}一周学够 {n} 天就算达成一周；哪天、哪周没学都不会清零，只会越攒越多。': '{1} A week counts once you study {2} {2|day|days} in it. Missed days or weeks never reset anything; the count only grows.',
     '学一步材料、复习几个词、做一组练习或读一篇轻松读，都算学了这一天。': 'One step of a text, a few review words, a set of exercises or an Easy reading text: each counts as a study day.',
     '改每周目标': 'Change weekly goal',
+    '浅色的那天是「听过」：只听了随身听，也算学了这一天。': 'A lighter day is Listened: only Listen on the go, and it still counts as a study day.',
     '新词要隔天复习时还记得才算，一个词只算一次。上周 {n} 个。': 'A new word counts when you still know it at a review on a later day, and only once. Last week: {1}.',
     '这周还没有。今天学的新词，明天复习还记得就会出现在这里。': "None yet this week. New words from today show up here if you still know them at tomorrow's review.",
     '做完一篇的理解题就算学完。上周 {n} 篇。': 'A text counts as finished once you do its check questions. Last week: {1}.',
@@ -196,4 +199,5 @@
     '按住一块拖动。排在最前面的，打开今日先看到。': 'Press and drag a block. The first one is what you see first on Today.',
     // #/today/edit (调整顺序) and the card names
     '这周': 'This week', '今日的顺序': 'Order on Today', '{x}，第 {n} 个，共 {n} 个': '{1}, {2} of {3}',
+    '{x}，第 {n} 个': '{1}, position {2}',
   });

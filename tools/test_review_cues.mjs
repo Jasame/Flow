@@ -96,3 +96,15 @@ test('gloss fallback uses the visible language and preserves AI attribution', as
   assert.match(zh.html, /计划 \[AI\]/);
   assert.equal((await card({ ...item, meaning: 'Plan', meaning_en: 'a proposal' })).mode, 'recall');
 });
+// The English definition says the word in other forms: offering, using, reasoning.
+for (const [text, meaning_en, hidden] of [
+  ['offer', 'the verbal act of offering; an offered price', ['offering', 'offered']],
+  ['use', 'the act of using; a user uses it', ['using', 'user', 'uses']],
+  ['reason', 'logical reasoning', ['reasoning']],
+  ['plan', 'a planned step for planners', ['planned', 'planners']],
+  ['study', 'what one studies or has studied', ['studies', 'studied']],
+]) for (const mode of ['recall', 'spell']) test('inflected forms in the English definition: ' + text + ' ' + mode, async () => {
+  const { html } = await card({ mode, text, meaning: '意思', meaning_en }, false, 'en');
+  for (const form of hidden) assert.doesNotMatch(html, new RegExp('\\b' + form + '\\b', 'i'));
+  assert.match(html, /___/);
+});

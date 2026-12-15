@@ -35,7 +35,9 @@ def check(browser, lang, w, h, look):
     ctx = browser.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True,
                               service_workers='block', reduced_motion='reduce')
     ctx.route('**/*', serve)
+    # its accounts are remembered, so it has signed in before: the sheet opens on 登录 (handoff 5.15)
     ctx.add_init_script(f"""localStorage.setItem('flow-channel','"beta"');
+        localStorage.setItem('flow-signed-in','1');
         localStorage.setItem('flow-lang','"{lang}"');
         localStorage.setItem('flow-next-text',JSON.stringify({{look:'{look}'}}));""")
     # Keep navigator.onLine true so the account chooser is offered. All requests are intercepted.

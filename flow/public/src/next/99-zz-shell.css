@@ -96,3 +96,11 @@
 @media (min-width:600px) and (max-width:699px) and (max-aspect-ratio:7/4){
   .bar .brand span{display:none}
 }
+/* 还有 N 条没上传 (06-pending.js): a grey count by 我的's icon, never red; the row at the top of 我的 */
+[data-nav="me"]{position:relative}
+.nav-up{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--line2);color:var(--ink);font-size:var(--t-tag);font-weight:600;line-height:18px;text-align:center;pointer-events:none}
+.me-pending-slot{margin-top:12px}
+.me-pending-slot .grow{background:var(--sunk)}
+@media (min-width:960px){.tabs .nav-up{position:static;margin-left:auto}}
+@media (min-width:960px) and (pointer:coarse){.tabs .nav-up{position:absolute;top:6px;right:8px;left:auto;margin:0}}
+@media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){.tabs .nav-up{position:static;margin-left:6px}}

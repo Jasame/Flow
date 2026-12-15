@@ -21,6 +21,7 @@
 
   // opts.own: the sentence is the learner's own (a correction, what they said): 查词 1.1's 「在这句里」 keeps nothing of it
   async function lookupSheet(word, sentence, pack, mine, opts) {
+    HELP.use('lookup', pack);  // help for that text's 理解 questions (20-study.js)
     if (mine && S.user) api('/api/next/vocab/met', { word }).then(r => { if (r.card && r.card.moved) toast('这个词在你的复习里，查了说明还不熟，已提前安排复习'); }).catch(() => {});
     openSheet(`<p class="loading"><span class="spin"></span></p>`, null, SIDE_OPTS);
     let e = null;
@@ -66,10 +67,10 @@
     if (!S.user) return needLogin('登录后可以让 AI 解释这个词在这句里的意思。');
     const b = box.querySelector('#senseAsk'); b.disabled = true; b.innerHTML = '<span class="spin"></span> AI 正在看这一句…';
     try {
-      const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null });
+      const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null, request_id: sameRid('ls', [word, sentence, pack || null]) });
       if (r.held) { box.innerHTML = '<p class="small muted">这条 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
-      const x = r.sense, zh = r.lang !== 'en' ? ' data-zh' : ' lang="en"';  // an English page's explanation is English
-      box.innerHTML = `<div class="card sunk stack-s">${aiMark()}
+      const x = r.sense, en = r.lang === 'en', zh = en ? ' lang="en" data-ex' : ' data-zh';  // an English page's explanation is English: 「看中文」 under it
+      box.innerHTML = `<div class="card sunk stack-s"${en ? ' data-ex-block' : ''}>${aiMark()}
         ${x.phrase ? `<p class="small">在这句里是词组「${esc(x.phrase)}」的一部分</p>` : ''}
         <p><span class="muted small" lang="en">${esc(x.pos)}</span> <span${zh}>${esc(x.sense)}</span></p>${x.note ? `<p class="small muted"${zh}>${esc(x.note)}</p>` : ''}
         ${r.shared ? '<button class="link small" type="button" id="senseWrong">这条不对</button>' : ''}</div>`;
@@ -114,6 +115,7 @@
   }
   async function explainSheet(sentence, pack) {
     if (!S.user) { needLogin('登录后，AI 会结合知识图谱讲解这句话的结构、语气和可模仿的句型。'); return; }
+    HELP.use('explain', pack);
     openSheet(`<div class="stack"><div class="kicker">AI 讲解</div><div class="text" id="sheetTitle">${esc(sentence)}</div><p class="loading"><span class="spin"></span> 正在分析这句话…</p></div>`, null, SIDE_OPTS);
     try {
       const r = await api('/api/next/explain', { pack, sentence, request_id: rid('nx') });

@@ -99,7 +99,7 @@
         if (k >= items.length) return finish();
         const it = items[k];
         box.innerHTML = `<h2 class="h2" id="sheetTitle" lang="en" translate="no">${esc(it.text)}</h2><p class="tiny muted">${k + 1} / ${items.length}</p>
-          <div class="stack-s" role="group" aria-label="${zhEn('选意思', 'Pick the meaning')}">${it.options.map((o, i) => `<button class="btn block rc-opt" type="button" data-i="${i}">${esc(o)}</button>`).join('')}</div>
+          <div class="stack-s" role="group" aria-label="${zhEn('选意思', 'Pick the meaning')}">${it.options.map((o, i) => `<button class="btn block rc-opt" type="button" data-i="${i}" data-zh>${esc(o)}</button>`).join('')}</div>
           <button class="link small hit44" type="button" id="rcSkip">${zhEn('跳过', 'Skip')}</button>`;
         box.querySelector('#rcSkip').onclick = async () => { await send(it, null); k++; ask(); };
         box.querySelectorAll('.rc-opt').forEach(b => b.onclick = async () => {
@@ -107,7 +107,7 @@
           const res = await send(it, Number(b.dataset.i)), ok = !!(res && res.correct);
           if (ok) right++;
           b.classList.add(ok ? 'primary' : 'ghost');
-          box.insertAdjacentHTML('beforeend', `<p class="rc-answer" role="status">${ok ? zhEn('对了', 'Right') : zhEn('正确的是：', 'The answer: ') + esc((res && res.answer) || '')}</p><button class="btn primary" type="button" id="rcNext">${k + 1 < items.length ? zhEn('下一道', 'Next') : zhEn('完成', 'Finish')}</button>`);
+          box.insertAdjacentHTML('beforeend', `<p class="rc-answer" role="status">${ok ? zhEn('对了', 'Right') : zhEn('正确的是：', 'The answer: ') + '<span data-zh>' + esc((res && res.answer) || '') + '</span>'}</p><button class="btn primary" type="button" id="rcNext">${k + 1 < items.length ? zhEn('下一道', 'Next') : zhEn('完成', 'Finish')}</button>`);
           box.querySelector('#rcNext').onclick = () => { k++; ask(); };
         });
       };
@@ -156,6 +156,11 @@
       + `<span class="n" aria-hidden="true">${s.done ? '✓' : k + 1}</span><span class="t">${esc(stepName(s, f))}</span>`
       + `<span class="m">${s.done ? '已完成' : heard(s) ? '听过' : ear ? '' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('');
     return `${rows ? `<ol class="tv-steps">${rows}</ol>` : ''}${ear && f.p.listen.desk_left ? `<p class="tiny muted tp-note tp-desk">另有 ${f.p.listen.desk_left} 项回到桌前做</p>` : ''}`;
+  }
+  // 额外做了 (PRODUCT-CHANGES 10): a speaking scene finished today with no speaking step in the plan, one grey line under
+  // the steps; the plan's count stays its own (the scene counts as a study day and in the weekly report)
+  function alsoHTML(p) {
+    return p.also && p.also.length ? `<p class="tiny muted tp-note tp-also">额外做了：${esc(p.also.map(x => zhEn(x.title, x.title_en || x.title)).join(zhEn('、', ', ')))} ✓</p>` : '';
   }
   // the one green button: the plan's next step; once it is done, 再学一篇
   function goHTML(f) {
@@ -215,11 +220,11 @@
     const f = planFacts(h), w = weekFacts(h), rows = moreRows(h, f, news);
     const blocks = {
       week: () => w ? `<button class="tv-card tv-week" id="weekCard" type="button" data-tap="home-week" aria-label="${esc(w.label)}"><span class="tv-hd"><b>这周${esc(numGlue(w.title))}</b>`
-        + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(numGlue(w.sub))}</span>` : ''}</button>` : '',
+        + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}${d.heard ? ' heard' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(numGlue(w.sub))}</span>` : ''}</button>` : '',
       plan: () => `<section class="today-plan" aria-labelledby="tpTitle">${backHTML(f.p, f.next)}
         <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(f.left)}</span> · `
         + `<span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.done} / ${f.p.total}</span></span></span></div>
-          ${sceneHTML(f.p)}${sprintLine(h)}${stepsHTML(f)}${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}</div>
+          ${sceneHTML(f.p)}${sprintLine(h)}${stepsHTML(f)}${alsoHTML(f.p)}${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}</div>
         ${goHTML(f)}${overLineHTML(f.p, f.next)}${routeLineHTML()}${doneHTML(f)}
         ${rows.length ? `<details class="tp-extra tv-fold"${f.next ? '' : ' open'}><summary><span>还有时间的话</span><span class="tv-n">${rows.length} 项${CHEV}</span></summary>
           <div class="tv-card tv-more">${rows.join('')}</div><a class="link small hit44 tv-edit" href="#/today/edit" data-tap="today-edit">调整顺序</a></details>` : ''}${weekTasksHTML(f)}</section>`
@@ -239,11 +244,11 @@
     const WK = uiLang() === 'en' ? 'MTWTFSS' : '一二三四五六日';  // i18n: keep (a day's first letter, Monday first)
     const cards = {
       week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(numGlue(w.title))}</h2>${w.sub ? `<p class="tv-sub">${esc(numGlue(w.sub))}</p>` : ''}
-        <div class="tv-wk7 tv-mid" aria-hidden="true">${w.days.map((d, k) => `<span><i class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"></i>${WK[k]}</span>`).join('')}</div>
+        <div class="tv-wk7 tv-mid" aria-hidden="true">${w.days.map((d, k) => `<span><i class="${d.active ? 'on' : ''}${d.heard ? ' heard' : ''}${d.today ? ' today' : ''}"></i>${WK[k]}</span>`).join('')}</div>
         <button class="tv-act" type="button" id="tvWeek" data-tap="home-week">看明细</button>`,
       plan: () => `<div class="tv-scroll"><div class="tv-summary">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(f.left)}</p>
         <p class="tv-sub"><span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.total} 步，${f.next ? `做完 ${f.p.done} 步了` : '都做完了'}</span></span></p>
-        ${sceneHTML(f.p)}${sprintLine(h)}</div><div class="tv-items"><div class="tv-st">${stepsHTML(f)}</div>${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}${overLineHTML(f.p, f.next)}
+        ${sceneHTML(f.p)}${sprintLine(h)}</div><div class="tv-items"><div class="tv-st">${stepsHTML(f)}${alsoHTML(f.p)}</div>${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}${overLineHTML(f.p, f.next)}
         ${f.next ? '' : `<a class="link small hit44 tv-also" href="#/mix/more" data-tap="home-more-grammar">做 4 道语法题</a>`}</div></div>${goHTML(f)}`,  // a short card: the words scroll, the button stays
       line: () => l && `<p class="tv-lb">今日好句</p><p class="tv-quote lc-en${l.say.length > 100 ? ' long' : ''}" lang="en">${lineEnHTML(l)}</p><p class="tv-p lc-zh" data-zh>${esc(l.zh)}</p>
         <p class="tv-sub lc-src">${esc(l.source)}${l.label ? ' · ' + esc(l.label) : ''}${l.href ? ` · <a class="link" href="${esc(l.href)}" data-tap="line-read">读原文</a>` : ''}</p>

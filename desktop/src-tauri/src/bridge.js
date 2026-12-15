@@ -194,6 +194,21 @@
     resetting = resetAccount();
     return replan(true);
   };
+  // Ctrl + / − / 0 and Ctrl + wheel (a trackpad pinch too): the app zooms and keeps it; macOS uses its menu
+  if (__FLOW_PLATFORM__ !== 'macos') {
+    const zoom = how => invoke('zoom_key', { how }).catch(() => {});
+    addEventListener('keydown', e => {
+      if (!e.ctrlKey || e.altKey || e.metaKey) return;
+      const how = e.key === '=' || e.key === '+' ? 'in' : e.key === '-' || e.key === '_' ? 'out' : e.key === '0' ? 'reset' : null;
+      if (how) { e.preventDefault(); zoom(how); }
+    });
+    let last = 0;
+    addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      if (e.deltaY && Date.now() - last > 120) { last = Date.now(); zoom(e.deltaY < 0 ? 'in' : 'out'); }
+    }, { passive: false });
+  }
   const quietly = () => { if (document.visibilityState === 'visible') replan(false); };
   addEventListener('load', () => setTimeout(quietly, 4000));
   document.addEventListener('visibilitychange', () => setTimeout(quietly, 1500));

@@ -20,7 +20,7 @@ script = """
 const view = document.body, pane = document.querySelector('#pane'), st = {blind:true};
 let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true;
 const snapOwner = () => owner, id = 'pack', esc = String;
-""" + section('00-head', '  function rid(', '  // .up:') + """
+""" + section('00-head', '  function rid(', '  // .up:') + section('00-head', '  function optionOrder(', '  function hasProfile(') + """
 const zhEn = (zh,en) => en, toast = msg => { if (/Could not save sync records/.test(msg)) window.syncWarning = msg; }, markStep = () => marked++;
 const m = {id, questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
 const MAT = {pack:m}, OFF = {get:()=>m};
@@ -39,7 +39,7 @@ const c={id:1,mode:'recognize',state:'review'}, other=true, doneIds=new Set(), m
 const tally={good:0}, tipSeen=()=>{}, keys=()=>{}, badge=()=>{}, haptic=()=>{}, ask=()=>{}, REDUCED=true;
 """ + section('01-audio-offline','const OUTBOX =','\n  };') + '\n};\n' + (
     section(review,'const selfRated =','const OUTCOME =') + section(review,helper,'async function reviewView') if helper in (SRC/'60-review.js').read_text() else ''
-) + section('21-study-listen','const RELISTEN =','// 先盲听') + (SRC/'23-study-check.js').read_text() + section(
+) + section('21-study-listen','const RELISTEN =','// 先盲听') + section('20-study','const HELP = {','// Under the title') + (SRC/'23-study-check.js').read_text() + section(
     review,'const reviewOwner = snapOwner()','// 撤销: the latest') + """
 window.start = kind => {
   if(kind==='check') check();
