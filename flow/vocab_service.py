@@ -155,7 +155,8 @@ def schema(c):
             st = fsrs.from_sm2(r['interval'], r['ease'], r['reps'])
             c.execute('UPDATE next_cards SET state=?, stability=?, difficulty=? WHERE id=?', (st['state'], st['stability'], st['difficulty'], r['id']))
     rcols = {r[1] for r in c.execute('PRAGMA table_info(next_reviews)')}
-    for name, decl in (('mode', 'TEXT'), ('ms', 'INTEGER'), ('elapsed', 'REAL'), ('stability', 'REAL'), ('pic', 'INTEGER'), ('pic_held', 'INTEGER')):
+    for name, decl in (('mode', 'TEXT'), ('ms', 'INTEGER'), ('elapsed', 'REAL'), ('stability', 'REAL'), ('pic', 'INTEGER'), ('pic_held', 'INTEGER'),
+                       ('claim', 'TEXT'), ('view', 'TEXT')):
         if name not in rcols:
             c.execute(f'ALTER TABLE next_reviews ADD COLUMN {name} {decl}')
     # 撤销: the latest rating of each learner can be taken back for ten minutes (the card as it was, and that review)
@@ -642,19 +643,31 @@ def word_image(c, r, meaning):
 # with each other. Who takes part, from when to when, the key and the switch are experiments' alone (arms ('within',):
 # one group, its row says when); so under 14, no age on record, a teacher, 「参加效果对比」 off, or after its end: every
 # picture. Which words: a hash of the account and the picture's name under the same key, so a word stays out on every
-# device. Off until EXPERIMENTS lists PIC_HOLDOUT, with 'share' (5–10 %), start, end and version, in a change of its own.
+# device. Only words new to the learner (G1's review of #916): one rated before the start keeps its picture, as they have
+# seen it with one. Off until EXPERIMENTS lists PIC_HOLDOUT, with 'share' (10 %, G1), start, end and version, in a change
+# of its own. Each rating of a participant says what its back showed, whether the pair was left out, what they chose
+# before turning it and whether the card was 简洁 or 详细 (next_reviews.pic, pic_held, claim, view): the result is the
+# first review on a later day (G1). Nothing is kept for anyone else.
 PIC_HOLDOUT = 'pic-holdout'
 PIC_SHARE_MAX = 10
+CLAIMS, VIEWS = ('know', 'fuzzy', 'forgot'), ('simple', 'detailed')
 
 
-def pic_held(c, uid, name):
-    """This learner's picture of this word is left out in the comparison. Reads only (word_media runs in transactions)."""
+def _rated_before(c, uid, norm, t):
+    return c.execute("SELECT 1 FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE k.user_id=? AND k.norm=? AND r.user_id=? "
+                     "AND r.created<? AND r.rating IN ('again','hard','good','easy') LIMIT 1", (uid, norm, uid, t)).fetchone() is not None
+
+
+def pic_pair(c, uid, norm):
+    """1: this learner's picture of this word is left out in the comparison; 0: it is in it, with its picture; None: not
+    in the comparison (not taking part, or a word they had rated before it began). Reads only: word_media and the
+    rating's transaction use it."""
     import experiments as ex
     exp = ex.running(PIC_HOLDOUT)
-    if not exp or not uid or not name or c is None or not ex.taking_part(c, uid, PIC_HOLDOUT):
-        return False
-    key = f"{os.environ.get('FLOW_EXPERIMENT_SALT', '').strip()}\x1f{PIC_HOLDOUT}\x1f{exp['version']}\x1f{uid}\x1f{name}"
-    return int(hashlib.sha256(key.encode()).hexdigest(), 16) % 100 < min(int(exp.get('share') or 0), PIC_SHARE_MAX)
+    if not exp or not uid or not norm or c is None or not ex.taking_part(c, uid, PIC_HOLDOUT) or _rated_before(c, uid, norm, exp['start']):
+        return None
+    key = f"{os.environ.get('FLOW_EXPERIMENT_SALT', '').strip()}\x1f{PIC_HOLDOUT}\x1f{exp['version']}\x1f{uid}\x1f{pic_name(norm)}"
+    return int(int(hashlib.sha256(key.encode()).hexdigest(), 16) % 100 < min(int(exp.get('share') or 0), PIC_SHARE_MAX))
 
 
 def word_media(c, uid, norm):
@@ -667,7 +680,7 @@ def word_media(c, uid, norm):
     if not m:
         return None
     name = pic_name(norm)  # hidden and marked by its picture's name (account-for), as the page sends it back
-    if pic_held(c, uid, name):  # 有图 / 无图对照: this pair is the one without
+    if pic_pair(c, uid, norm):  # 有图 / 无图对照: this pair is the one without
         return None
     if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
@@ -1478,13 +1491,15 @@ def _apply_rating(c, uid, data, r):
               (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], known, r['id']))
     # 有图 / 无图对照 (隐私和数据「效果对比」: kept only for who takes part): what the back showed (the page's word: 1 a
     # picture, 0 none; older pages say nothing) and whether this pair was left out (a word with a picture)
-    pic = held = None
+    pic = held = claim = view = None
     if r['kind'] in PIC_KINDS and __import__('experiments').taking_part(c, uid, PIC_HOLDOUT):
         pic = data.get('pic') if data.get('pic') in (0, 1) and not isinstance(data.get('pic'), bool) else None
-        if shown_media(r['norm']):
-            held = int(pic_held(c, uid, pic_name(r['norm'])))
-    rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability,pic,pic_held) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                    (uid, r['id'], rating, now, m, ms, elapsed, n['stability'], pic, held)).lastrowid
+        held = pic_pair(c, uid, r['norm']) if shown_media(r['norm']) else None
+        claim = data.get('claim') if data.get('claim') in CLAIMS and m != 'spell' else None  # before turning the card
+        view = data.get('view') if data.get('view') in VIEWS else None
+    rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability,pic,pic_held,claim,view) '
+                    'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                    (uid, r['id'], rating, now, m, ms, elapsed, n['stability'], pic, held, claim, view)).lastrowid
     after = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (r['id'], uid)).fetchone()
     prior = {k: r[k] for k in UNDO_FIELDS}
     prior['operation_id'] = data.get('operation_id')

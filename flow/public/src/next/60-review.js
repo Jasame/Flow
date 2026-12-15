@@ -826,7 +826,8 @@
       busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const owner = snapOwner();
-        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: shownMode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000), pic: picShown };
+        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: shownMode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000), pic: picShown,
+          claim: shownMode === 'spell' ? null : claim, view: detailed() ? 'detailed' : 'simple' };  // the last three: 有图 / 无图对照, kept only for who takes part
         const before = { owner, c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
         const saved = await saveLearningAction(owner, '/api/next/review', body, card.querySelector('.ractions') || card);
         if (!saved || owner !== snapOwner()) return;

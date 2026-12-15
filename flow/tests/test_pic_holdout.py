@@ -29,7 +29,7 @@ class HoldOutTests(WordImageBase):
         """A key under which this pair is (or is not) left out, so the cases do not hang on one value."""
         for k in range(1000):
             os.environ['FLOW_EXPERIMENT_SALT'] = f'k{k}'
-            if vs.pic_held(self.c, uid, name) == held:
+            if vs.pic_pair(self.c, uid, name) == int(held):
                 return
         raise AssertionError('no key found')
 
@@ -41,15 +41,15 @@ class HoldOutTests(WordImageBase):
         self.assertEqual(self.card()['image']['w'], 'apple')
 
     def test_about_the_share_and_by_learner_and_word(self):
-        mine = [vs.pic_held(self.c, 1, f'w{k}') for k in range(3000)]
+        mine = [vs.pic_pair(self.c, 1, f'w{k}') for k in range(3000)]
         self.assertTrue(0.07 < sum(mine) / len(mine) < 0.13, sum(mine))
-        self.assertEqual(mine, [vs.pic_held(self.c, 1, f'w{k}') for k in range(3000)])     # on every device the same
-        self.assertNotEqual(mine, [vs.pic_held(self.c, 2, f'w{k}') for k in range(3000)])  # not the same words for all
+        self.assertEqual(mine, [vs.pic_pair(self.c, 1, f'w{k}') for k in range(3000)])     # on every device the same
+        self.assertNotEqual(mine, [vs.pic_pair(self.c, 2, f'w{k}') for k in range(3000)])  # not the same words for all
         self.entry['share'] = 60
-        self.assertLess(sum(vs.pic_held(self.c, 1, f'w{k}') for k in range(3000)) / 3000, 0.13)  # PIC_SHARE_MAX
+        self.assertLess(sum(vs.pic_pair(self.c, 1, f'w{k}') for k in range(3000)) / 3000, 0.13)  # PIC_SHARE_MAX
 
     def everyone_keeps_the_picture(self, why):
-        self.assertFalse(vs.pic_held(self.c, 1, 'apple'), why)
+        self.assertIsNone(vs.pic_pair(self.c, 1, 'apple'), why)
         self.assertEqual(self.card()['image']['w'], 'apple', why)
         self.assertIsNotNone(vs.lookup_more(self.c, 1, 'apple').get('image'), why)
 
@@ -73,35 +73,45 @@ class HoldOutTests(WordImageBase):
         self.everyone_keeps_the_picture('the main site')
         self.beta = True
         with patch.dict(os.environ, {'FLOW_EXPERIMENT_SALT': ''}):
-            self.assertFalse(vs.pic_held(self.c, 1, 'apple'))                # no key on the server
+            self.assertIsNone(vs.pic_pair(self.c, 1, 'apple'))               # no key on the server
         with patch.dict(ex.EXPERIMENTS, {}, clear=True):
             self.everyone_keeps_the_picture('not listed: off (as it ships)')
-        self.assertTrue(vs.pic_held(self.c, 1, 'apple'))                     # and taking part again: left out
+        self.assertEqual(vs.pic_pair(self.c, 1, 'apple'), 1)                  # and taking part again: left out
 
     def test_it_ships_switched_off(self):
         src = Path(ex.__file__).read_text(encoding='utf-8')
         self.assertIn('EXPERIMENTS = {}', src)  # listing it, with its dates and share, is a change of its own
 
+    def test_a_word_rated_before_it_began_keeps_its_picture(self):  # G1: only words new to the learner
+        self.salt(True)
+        self.rating()  # rated now; the comparison is made to begin after that
+        self.entry['start'] = time.time() + 0.001; time.sleep(0.01)
+        self.everyone_keeps_the_picture('rated before the start')
+        self.assertEqual(self.rating(pic=1)[:2], (1, None))            # in the results as neither side
+        self.c.execute('DELETE FROM next_reviews'); self.c.commit()
+        self.assertEqual(vs.pic_pair(self.c, 1, 'apple'), 1)            # never rated before it: the pair counts
+
     def rating(self, **body):
         vs.rate(self.c, 1, {'id': self.cid, 'rating': 'good', **body})
-        return tuple(self.c.execute('SELECT pic, pic_held FROM next_reviews ORDER BY id DESC LIMIT 1').fetchone())
+        return tuple(self.c.execute('SELECT pic, pic_held, claim, view FROM next_reviews ORDER BY id DESC LIMIT 1').fetchone())
 
     def test_each_rating_says_what_the_back_showed_and_whether_the_pair_was_left_out(self):
         self.salt(True)
-        self.assertEqual(self.rating(pic=0), (0, 1))
+        self.assertEqual(self.rating(pic=0, claim='know', view='simple', mode='recognize'), (0, 1, 'know', 'simple'))
         self.salt(False)
-        self.assertEqual(self.rating(pic=1), (1, 0))
-        self.assertEqual(self.rating(), (None, 0))          # an older page does not say what it showed
-        self.assertEqual(self.rating(pic=True), (None, 0))  # only 0 or 1
+        self.assertEqual(self.rating(pic=1, claim='fuzzy', view='detailed', mode='recall'), (1, 0, 'fuzzy', 'detailed'))
+        self.assertEqual(self.rating(), (None, 0, None, None))          # an older page does not say
+        self.assertEqual(self.rating(pic=True, claim='yes', view=1), (None, 0, None, None))  # only the options
+        self.assertEqual(self.rating(claim='know', view='simple', mode='spell')[2:], (None, 'simple'))  # a spelling has no choice before it
         # not taking part: neither is kept (隐私和数据「多记什么」)
         self.c.execute('INSERT INTO exp_optout(user_id, created) VALUES(1, ?)', (self.now,)); self.c.commit()
-        self.assertEqual(self.rating(pic=1), (None, None))
+        self.assertEqual(self.rating(pic=1, claim='know', view='simple'), (None, None, None, None))
         self.c.execute('DELETE FROM exp_optout')
         self.c.execute("UPDATE users SET age_band='under14' WHERE id=1"); self.c.commit()
-        self.assertEqual(self.rating(pic=0), (None, None))
+        self.assertEqual(self.rating(pic=0, claim='know', view='simple'), (None, None, None, None))
         self.c.execute("UPDATE users SET age_band='18+' WHERE id=1"); self.c.commit()
         with patch.dict(ex.EXPERIMENTS, {}, clear=True):    # and as it ships, with no comparison listed
-            self.assertEqual(self.rating(pic=1), (None, None))
+            self.assertEqual(self.rating(pic=1, claim='know', view='simple'), (None, None, None, None))
 
     def test_a_round_writes_the_group_row_and_a_rating_does_not(self):
         self.rating(pic=1)
@@ -112,7 +122,7 @@ class HoldOutTests(WordImageBase):
     def test_the_page_sends_what_its_back_drew(self):
         js = (Path(vs.__file__).resolve().parent / 'public' / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
         self.assertIn('picShown = picHTML(c) ? 1 : 0;', js)
-        self.assertIn('pic: picShown };', js)
+        self.assertIn("pic: picShown,\n          claim: shownMode === 'spell' ? null : claim, view: detailed() ? 'detailed' : 'simple' }", js)
 
 
 if __name__ == '__main__':
