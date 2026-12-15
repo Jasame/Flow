@@ -159,7 +159,7 @@
         "evidence": "Your hairs all get the same charge, so they push each other away."
       },
       {"type": "main", "prompt": "What is the main purpose of the text?", "options": ["To explain how to cut paper", "To warn people about electricity at home", "To sell balloons", "To show a simple experiment with static electricity and explain it"], "answer": 3, "evidence": "Here is a small experiment that you can do at home."},
-      {"type": "vocab", "prompt": "What does \"rub\" mean in \"rub it quickly on your hair\"?", "options": ["hold it still just above something for a moment", "hit it lightly again and again with your hand", "wash it with water and then let it dry", "move it backwards and forwards while pressing"], "answer": 3, "rev": 2, "evidence": "Next, rub it quickly on your hair for a few seconds."}
+      {"type": "vocab", "prompt": "What does \"rub\" mean in \"rub it quickly on your hair\"?", "options": ["hit it lightly again and again with your hand", "bounce it up and down again and again", "roll it in a circle without pressing", "move it backwards and forwards while pressing"], "answer": 3, "rev": 2, "evidence": "Next, rub it quickly on your hair for a few seconds."}
     ],
     "dictation_index": 4,
     "vocabulary": [

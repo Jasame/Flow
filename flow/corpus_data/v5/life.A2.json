@@ -270,7 +270,7 @@
         "evidence": "put your finger in the soil"
       },
       {"type": "inference", "prompt": "Why does the writer say new owners \"love their plants too much\"?", "options": ["They talk to them too much", "They move them every day", "They water them too often", "They buy too many plants"], "answer": 2, "evidence": "you want to look after it, so you water it every day"},
-      {"type": "vocab", "prompt": "What are \"roots\" in \"too much water is bad for the roots\"?", "options": ["the new leaves at the top of a plant", "the parts of a plant under the soil", "the small holes in the bottom of a pot", "the flowers before they open"], "answer": 1, "rev": 2, "evidence": "But too much water is bad for the roots."}
+      {"type": "vocab", "prompt": "What are \"roots\" in \"too much water is bad for the roots\"?", "options": ["the new leaves at the top of a plant", "the parts of a plant under the soil", "the young stems that hold up the leaves", "the flowers before they open"], "answer": 1, "rev": 2, "evidence": "But too much water is bad for the roots."}
     ],
     "dictation_index": 4,
     "vocabulary": [

@@ -169,7 +169,7 @@
         "evidence": "So by two seconds it has already stopped and started to fall"
       },
       {"type": "inference", "prompt": "Why does Ravi say \"you'd have forgotten it by Friday\"?", "options": ["Ravi will be away on Friday", "Answers you are simply told are easy to forget", "The exam is on Friday", "Ella has a very bad memory"], "answer": 1, "evidence": "You worked it out yourself, so it'll stay with you."},
-      {"type": "vocab", "prompt": "What does \"velocity\" mean in \"we need its velocity after two seconds\"?", "options": ["speed in a particular direction", "weight while it is falling", "time taken to reach the top", "height above the ground"], "answer": 0, "rev": 2, "evidence": "we need its velocity after two seconds"}
+      {"type": "vocab", "prompt": "What does \"velocity\" mean in \"we need its velocity after two seconds\"?", "options": ["speed in a particular direction", "weight while it is falling", "total distance travelled", "height above the ground"], "answer": 0, "rev": 2, "evidence": "we need its velocity after two seconds"}
     ],
     "dictation_index": 15,
     "vocabulary": [

@@ -270,7 +270,7 @@
         "evidence": "This shows that you really use the gift."
       },
       {"type": "inference", "prompt": "Why does the writer say \"A late note is better than no note at all\"?", "options": ["People prefer late notes", "Saying thanks matters even if you are slow", "Late notes are more personal", "You should always wait a month"], "answer": 1, "evidence": "A late note is better than no note at all."},
-      {"type": "vocab", "prompt": "What does \"personal\" mean in \"it feels more personal\"?", "options": ["a little old-fashioned, so it looks serious", "hard to make, so it must cost a lot of money", "made for one person, so it feels close and warm", "written in good English, so it is easy to read"], "answer": 2, "rev": 2, "evidence": "If you write it by hand, it feels more personal."}
+      {"type": "vocab", "prompt": "What does \"personal\" mean in \"it feels more personal\"?", "options": ["careful, so it has no spelling mistakes", "difficult, so it takes much longer to write", "made for one person, so it feels close and warm", "a little old-fashioned, so it looks serious"], "answer": 2, "rev": 2, "evidence": "If you write it by hand, it feels more personal."}
     ],
     "dictation_index": 10,
     "vocabulary": [

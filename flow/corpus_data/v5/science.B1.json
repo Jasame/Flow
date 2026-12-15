@@ -101,7 +101,7 @@
         "answer": 2,
         "evidence": "my grandmother gave me a proud nod"
       },
-      {"type": "vocab", "prompt": "What does \"Kneading\" mean in \"Kneading the dough builds stretchy threads\"?", "options": ["mixing dry flour with sugar in a bowl", "leaving dough to rest in a warm place", "pressing and folding dough with your hands", "heating dough slowly in an oven until it rises"], "answer": 2, "rev": 2, "evidence": "Kneading the dough builds stretchy threads of gluten"},
+      {"type": "vocab", "prompt": "What does \"Kneading\" mean in \"Kneading the dough builds stretchy threads\"?", "options": ["cutting dough into small pieces with a knife", "leaving dough to rest in a warm place", "pressing and folding dough with your hands", "heating dough slowly in an oven until it rises"], "answer": 2, "rev": 2, "evidence": "Kneading the dough builds stretchy threads of gluten"},
       {"type": "detail", "prompt": "What does yeast give off when it feeds on the sugars in flour?", "options": ["A kind of fungus", "Carbon dioxide gas", "Threads of gluten", "Oxygen from the flour"], "answer": 1, "rev": 2, "evidence": "gives off carbon dioxide gas"}
     ],
     "dictation_index": 1,

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""三种猜题者 (G1 12-15, G1-review.md 第三节): can a built-in reading question be answered without reading?
+"""四种猜题者 (G1 12-15, G1-review.md 第三节): can a built-in reading question be answered without reading?
 
-Three guessers who only know test tricks answer every question: the longest option, the shortest option, and the option
-sharing the most words with the text. Longest and shortest pass when they hit no more than chance (1/k a question) plus
-1.96 standard errors; word overlap is reported only, since a right answer often restates the text. A guesser facing
-several equal options picks one at random, so a tie counts as a share of a hit.
+Four guessers who only know test tricks answer every question: the longest option, the shortest option, one of middle
+length (neither longest nor shortest, at random), and the option sharing the most words with the text. The first three
+pass when they hit no more than chance (1/k a question) plus 1.96 standard errors; word overlap is reported only, since
+a right answer often restates the text. A guesser facing several equal options picks one at random, so a tie counts as a
+share of a hit.
 
   python3 tools/guess_check.py                  the whole bank, by group
   python3 tools/guess_check.py --rewritten      only the questions with a rev above 1 (a batch)
@@ -21,10 +22,17 @@ def share(scores, answer):
     return 1 / scores.count(top) if scores[answer] == top else 0.0
 
 
+def middle(lens, answer):
+    """the chance of a guesser taking any option that is neither longest nor shortest (any option when none is)"""
+    mid = [i for i, n in enumerate(lens) if min(lens) < n < max(lens)] or list(range(len(lens)))
+    return 1 / len(mid) if answer in mid else 0.0
+
+
 def hits(q, body):
     o, a, text = q['options'], q['answer'], set(WORD.findall(body.lower()))
     overlap = [len(w & text) / max(1, len(w)) for w in (set(WORD.findall(x.lower())) for x in o)]
-    return {'longest': share([len(x) for x in o], a), 'shortest': share([-len(x) for x in o], a), 'overlap': share(overlap, a)}
+    return {'longest': share([len(x) for x in o], a), 'shortest': share([-len(x) for x in o], a),
+            'middle': middle([len(x) for x in o], a), 'overlap': share(overlap, a)}
 
 
 def bank():
@@ -42,7 +50,7 @@ def report(rows):
     p = [1 / len(q['options']) for _, _, q, _ in rows]
     limit = sum(p) / n + 1.96 * sum(x * (1 - x) for x in p) ** 0.5 / n
     got = [hits(q, body) for _, _, q, body in rows]
-    return {g: (sum(h[g] for h in got) / n, limit) for g in ('longest', 'shortest', 'overlap')}
+    return {g: (sum(h[g] for h in got) / n, limit) for g in ('longest', 'shortest', 'middle', 'overlap')}
 
 
 def main():

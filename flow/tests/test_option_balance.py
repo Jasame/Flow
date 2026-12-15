@@ -91,7 +91,7 @@ class LengthTests(unittest.TestCase):
 
 
 class GuesserTests(unittest.TestCase):
-    """G1 12-15: a guesser who only takes the longest or the shortest option does no better than chance (plus 1.96
+    """G1 12-15: a guesser who only takes the longest, the shortest or a middle-length option does no better than chance (plus 1.96
     standard errors) on the rewritten questions (tools/guess_check.py; the whole bank is over until the batches land)."""
     def setUp(self):
         sys.path.insert(0, str(ROOT.parent / 'tools'))
@@ -102,7 +102,7 @@ class GuesserTests(unittest.TestCase):
         rows = [r for r in self.g.bank() if r[2].get('rev', 1) > 1]
         self.assertGreaterEqual(len(rows), 50)
         got = self.g.report(rows)
-        for guesser in ('longest', 'shortest'):
+        for guesser in ('longest', 'shortest', 'middle'):
             rate, limit = got[guesser]
             self.assertLessEqual(rate, limit, guesser)
 
@@ -111,6 +111,9 @@ class GuesserTests(unittest.TestCase):
         self.assertEqual(self.g.hits(q, 'the bbbb')['longest'], 0.5)  # two equally long: half a hit
         self.assertEqual(self.g.hits(q, 'the bbbb')['shortest'], 0)
         self.assertEqual(self.g.hits(q, 'the bbbb')['overlap'], 1)
+        self.assertEqual(self.g.hits(q, '')['middle'], 0)
+        self.assertEqual(self.g.hits({**q, 'answer': 0}, '')['middle'], 1)
+        self.assertEqual(self.g.hits({'options': ['a', 'b', 'c', 'd'], 'answer': 0}, '')['middle'], 0.25)  # all equal: at random
         self.assertGreater(*self.g.report([('p', 0, {'options': ['a', 'b', 'c', 'dddd'], 'answer': 3}, '')] * 50)['longest'])
 
 
