@@ -6135,15 +6135,23 @@ PLAN_JS = r"""() => {
 
 
 # 今日's plan rows (必做, 还有时间的话, 本周任务), each as it is and once marked done (#241: 本周任务's row once took the
-# week-days bar's class and its spans became 6 px grey bars): one line each, its title and grey side inside the row, no
-# filled bar except the step's number, 44 px or more to tap
-PLAN_ROWS_JS = """() => { const bad = [], seen = [];
+# week-days bar's class and its spans became 6 px grey bars): the title and grey side inside the row, no filled bar except
+# the step's number, 44 px or more to tap. A step of 今天的计划 (必做) has its title on one line or two, whole: two since
+# 12-12 (97-today-views.css, .tv-plan .tv-step .t), so the time stays beside a long title. Every other row is one line.
+# title: put in the first step for this look, then taken back, so a short and a long one are seen whatever today's article is
+PLAN_ROWS_JS = """title => { const bad = [], seen = [], lines = {};
+  const first = document.querySelector('#view .today-plan .tv-plan .tv-step .t'), was = first && first.textContent;
+  if (title) { if (first) first.textContent = title; else bad.push('no step to put a title in'); }
   const fill = el => { const c = getComputedStyle(el).backgroundColor; return c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent'; };
   const one = (r, state) => { const rr = r.getBoundingClientRect(), t = r.querySelector('.t'), m = r.querySelector('.m');
     const name = (t ? t.textContent : '').trim().slice(0, 10) + ' (' + state + ')'; seen.push(name);
     if (!t) { bad.push(name + ': no title'); return; }
     const tr = t.getBoundingClientRect();
-    if (tr.height < 16 || tr.height > 30) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall (one line)');
+    if (r.matches('.tv-plan .tv-step')) {
+      const lh = parseFloat(getComputedStyle(t).lineHeight), n = Math.round(tr.height / lh); if (t === first) lines[state] = n;
+      if (!(n === 1 || n === 2) || Math.abs(tr.height - n * lh) > 1) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall, a line is ' + lh + 'px (one line or two)');
+      if (t.scrollHeight > t.clientHeight + 1) bad.push(name + ': title cut off, ' + t.scrollHeight + ' of ' + t.clientHeight + 'px shown');
+    } else if (tr.height < 16 || tr.height > 30) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall (one line)');
     if (tr.top < rr.top - 1 || tr.bottom > rr.bottom + 1 || tr.right > rr.right + 1) bad.push(name + ': title outside the row');
     if (m && m.textContent.trim()) { const mr = m.getBoundingClientRect(); if (mr.right > rr.right + 1 || mr.bottom > rr.bottom + 1) bad.push(name + ': grey side outside the row'); }
     [...r.querySelectorAll('span, b, i')].filter(e => !e.classList.contains('n') && !e.closest('.n') && !e.classList.contains('ai-mark') && fill(e)).forEach(e => bad.push(name + ': a filled bar ' + e.className + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)));
@@ -6153,7 +6161,8 @@ PLAN_ROWS_JS = """() => { const bad = [], seen = [];
   rows.forEach(r => one(r, r.classList.contains('done') ? 'done' : 'to do'));
   rows.filter(r => !r.classList.contains('done')).forEach(r => { r.classList.add('done'); one(r, 'marked done'); r.classList.remove('done'); });
   folds.forEach(d => { d.open = false; });
-  return { bad, seen, week: document.querySelectorAll('#view .tp-week .tv-row').length }; }"""
+  if (title && first) first.textContent = was;
+  return { bad, seen, lines: Object.values(lines), week: document.querySelectorAll('#view .tp-week .tv-row').length }; }"""
 
 TODAY_VIEW_SET = "([v, c]) => fetch('/api/next/today-view', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': c}, body: JSON.stringify({view: v})}).then(r => r.status)"
 
@@ -6207,13 +6216,19 @@ def progress_run(pw):
                       and mine['m'] == '贴课本或讲义进来练' and (not home.get('news') or (news and not news['ai'] and 'AI生成' not in news['m'] and home['news']['id'] != 'daily-ui-old-news'
                       and news['href'] == '#/m/' + __import__('urllib.parse').parse.quote(home['news']['id'], safe=''))) and not pg.query_selector('#view a[href="#/m/daily-ui-old-news"]'), more)
                 pg.click('#view .tv-fold > summary'); pg.wait_for_timeout(100)
-                # the plan's rows, 本周任务 included (an exam learner has one): one line each, nothing squashed, filled or out of its row
+                # the plan's rows, 本周任务 included (an exam learner has one): a step's title on one line or two, the other rows on
+                # one, nothing squashed, cut off, filled or out of its row
                 ec = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, device_scale_factor=2 if touch else 1,
                                          color_scheme=theme, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
                 ec.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['exam']['token'], 'url': BASE}])
                 ex = ec.new_page(); ex.goto(BASE + '/#/', wait_until='networkidle'); settle(ex); ex.wait_for_selector('#view .today-plan .tv-step', timeout=8000)
                 rows = ex.evaluate(PLAN_ROWS_JS)
-                check(dev, f'{tag}: 今日 plan rows, 本周任务 too, to do and done: one line, title and time inside the row, no grey bars', rows['week'] >= 1 and not rows['bad'], rows)
+                check(dev, f'{tag}: 今日 plan rows, 本周任务 too, to do and done: a step’s title on one line or two and whole, the other rows on one line, title and time inside the row, no grey bars', rows['week'] >= 1 and not rows['bad'], rows)
+                # and with a short and a long title of our own, not only today's article (12-16: a title of two lines came up at midnight)
+                for title, want in (('读短文', {1}), ('安慰剂为什么会“起作用”，又不总起作用', {2} if w <= 360 else {1, 2})):
+                    rows = ex.evaluate(PLAN_ROWS_JS, title)
+                    check(dev, f'{tag}: the plan with 「{title}」 as a step: {"two lines" if want == {2} else "one line" if want == {1} else "one line or two"}, whole, the row and the others still right',
+                          rows['lines'] and set(rows['lines']) <= want and not rows['bad'], rows)
                 ec.close()
                 path = home['path']; plan = pg.evaluate(PLAN_JS)
                 ring = pg.get_attribute('#view .today-plan .tp-count', 'aria-label') or ''
