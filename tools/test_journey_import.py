@@ -119,6 +119,28 @@ class Journey(unittest.TestCase):
              ('/api/next/import', '/api/account/ai') and not session['user'] else None)
         return private
 
+    def test_import_gives_up_when_no_answer_comes(self):
+        """A weak network that never answers (A2 2026-12-15): the button comes back after 30 s and says the article may
+        not be saved; nothing is sent again by itself. Before, it waited for ever."""
+        p = self.page
+        p.clock.install()
+        self.open('import')
+        p.fill('#impF textarea', ' '.join(['The train was late again this morning, so I read for a while.'] * 6))
+        button = p.locator('#impF button[type="submit"]')
+        button.click()
+        for _ in range(100):
+            if self.pending:
+                break
+            p.wait_for_timeout(20)
+        self.assertEqual(len(self.pending), 1)
+        p.clock.run_for(29000)
+        expect(button).to_be_disabled()
+        p.clock.run_for(2000)
+        expect(button).to_be_enabled()
+        expect(p.locator('#impF [role=alert]')).to_have_text('未能确认文章已保存，请联网后重试。')
+        self.assertEqual(len(self.pending), 1)
+        self.assertFalse(self.errors)
+
     def test_guest_import_retry(self):
         p = self.page
         private = self.guest_import('en')
