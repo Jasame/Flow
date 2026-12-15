@@ -1,3 +1,3 @@
-b3594553e3bf0f3f8d1f0bfaecc7a3364e6d6960 a3efb36e2dfe2589e3c974d780ca423171485e4565e02d86a17badea8e03f0e7 e2e ref=build-3da69d106c20 tag=r48 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
-# r48 codex/r48-final: 更新记录：离线听力、阅读续答和横屏词卡 = build of 3da69d106c20
+5de47c41918506613df4994b6926850d4f866188 a7e69be26aefd4e6beba70f84c778b637f94428b20770338c5905488272ff8e1 e2e ref=build-db6da482b8e8 tag=r49 tools=cd66e1129831244cffd49263934d4ead4f502b613b4263d73a4af8a8b8e45e72
+# r49 release-notes-r49: 正式版更新记录：r49（12 月 15 日晚上） = build of db6da482b8e8
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
