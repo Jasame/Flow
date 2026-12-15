@@ -79,6 +79,14 @@ class Installed(unittest.TestCase):
         self.assertEqual(after[:-1], before)
         self.assertEqual(json.loads(after[-1][2])[after[-1][3]], 'a')
 
+    def test_installers_that_run_again_change_nothing(self):
+        rows = lambda: [tuple(r) for r in self.c.execute('SELECT * FROM questions ORDER BY id')]
+        before = rows()
+        self.c.execute("DELETE FROM migrations WHERE version LIKE 'grammar-%'")
+        self.c.commit()
+        app.init()
+        self.assertEqual(rows(), before)
+
     def marks(self):
         return {(r[0], r[1]): r[2] for r in self.c.execute('SELECT node, prompt, contrast FROM questions WHERE node IS NOT NULL')}
 

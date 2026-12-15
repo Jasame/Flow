@@ -459,6 +459,8 @@ def install_more(c):
             if not topic:
                 continue
             for q in p['questions']:
+                if has_question(c, node, q['prompt']):
+                    continue
                 opts, ans = _shuffled(q['prompt'], [q['answer']] + [w['text'] for w in q['wrong']], 0)
                 c.execute("INSERT INTO questions(topic,prompt,options,answer,explanation,node,status,difficulty) VALUES(?,?,?,?,?,?,'published',?)",
                           (topic[0], q['prompt'], json.dumps(opts, ensure_ascii=False), ans, q['explanation'], node,
