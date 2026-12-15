@@ -212,6 +212,8 @@
     '{x}，有 {n} 项到期': '{1}, {2} due',
     // 81-privacy.js: 按我的学习记录推荐 (a description of the feature; D2 2026-11-26: English is fine, the name matches the privacy notes)
     '按我的学习记录推荐': 'Recommend from my learning records',
+    '参加效果对比（内测版）': 'Join practice comparisons (beta)',
+    '随机分组试不同的练法，只看各组汇总，不看个人。': 'Learners are grouped at random to try different ways of practising. Only group totals are looked at, never one person.',
     '关掉「按我的学习记录推荐」以后，推荐只按你选的水平和新旧排，不看你的学习记录。': "Turn off “Recommend from my learning records” and suggestions follow only the level you picked and what's new, not your records.",
     '了解更多': 'Learn more',
     '打开时，语流按你的学习记录给你挑内容：今日的「今天这篇」和「也可以读」（看你学过哪些、哪些语法要补、收藏和在背的词）、今日好句、今日计划里练哪一项，以及级别建议和周报里的建议。':
