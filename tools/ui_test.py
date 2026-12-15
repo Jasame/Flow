@@ -1533,7 +1533,28 @@ def platform_run(pw):
         if link:
             link.dispatch_event('pointerdown'); pg.wait_for_timeout(250)
         check(dev, 'preload: touching a material link starts its request before the tap ends', link is not None and any(a.startswith('/api/next/material?id=') for a in asked), asked[:5])
-        go(pg, '#/me'); pg.click('#out'); pg.wait_for_timeout(800)
+        # 退出登录 asks first, with 「也清掉这台设备上的学习设置」 (handoff 5.14). Left unticked, signing out is as before: the
+        # settings stay. (A page of its own, its /api/logout answered here, so the learner's session is still there below.)
+        SEED = """() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
+          localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }"""
+        uctx, up = page(IPHONE_UA)
+        up.route('**/api/logout', lambda r: r.fulfill(json={'ok': True}))
+        up.evaluate(SEED); go(up, '#/me'); up.click('#out'); up.wait_for_selector('#sheet #soGo', timeout=4000)
+        up.click('#soGo'); up.wait_for_timeout(800)
+        kept = up.evaluate("() => [(document.getElementById('toast') || {}).textContent || ''].concat(['flow-next-guest', 'flow-next-lib-theme'].map(k => localStorage.getItem(k) !== null))")
+        check(dev, 'sign out: left unticked, it only signs out (已退出); this device\'s learning settings (goal and level, topic) stay', kept == ['已退出', True, True], kept)
+        uctx.close()
+        # ticked, what a signed-out visitor would see of this learner goes (the device's own voice stays)
+        pg.evaluate("""() => { localStorage.setItem('flow-next-guest', JSON.stringify({ goal: 'work', level: 'B2', minutes: 20 })); localStorage.setItem('flow-next-lib-theme', JSON.stringify('work'));
+          localStorage.setItem('flow-next-review-other', JSON.stringify({ at: 1 })); }""")
+        go(pg, '#/me'); voice = pg.evaluate("() => localStorage.getItem('flow-next-voice')")  # this device's voice, as it is now
+        pg.click('#out'); pg.wait_for_selector('#sheet #soGo', timeout=4000)
+        ask = pg.evaluate("() => [document.getElementById('sheetTitle').textContent, !!document.querySelector('#sheet input[name=clear]:not(:checked)'), !!document.getElementById('out')]")
+        check(dev, 'sign out: asks first (退出登录？), the box to clear this device unticked, still signed in until confirmed', ask == ['退出登录？', True, True], ask)
+        pg.check('#sheet input[name=clear]'); pg.click('#soGo'); pg.wait_for_timeout(800)
+        kept = pg.evaluate("() => ['flow-next-guest', 'flow-next-lib-theme', 'flow-next-review-other', 'flow-next-voice'].map(k => localStorage.getItem(k))")
+        check(dev, 'sign out: ticked, this device\'s learning settings go (goal and level, topic, both review copies), its voice stays',
+              kept[:3] == [None, None, None] and kept[3] == voice and voice is not None, (kept, voice))
         left = pg.evaluate("() => localStorage.getItem('flow-snap') || ''")
         check(dev, 'preload: signing out clears the copy kept on the phone (a guest\'s 今日 may follow, nothing of the account)',
               '"owner":"u' not in left and 'username' not in left, left[:120])
