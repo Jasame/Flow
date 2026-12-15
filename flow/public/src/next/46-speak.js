@@ -174,10 +174,11 @@
       // 按回答调难度 (scenarios.pace): the AI's next line follows this answer's length and mistakes; say so in one line
       const pace = r.pace === 'easier' ? '放慢了一点' : r.pace === 'harder' ? '加深了一点' : '';
       if (pace) paced[r.pace] += 1;
-      const meExtra = ((r.correction ? `<div class="fix tiny"><del translate="no">${esc(r.correction.original)}</del> → <b translate="no">${esc(r.correction.better)}</b> <span class="muted" data-ex>${esc(r.correction.why)}</span></div>` : '')
+      const fixes = r.corrections || (r.correction ? [r.correction] : []);
+      const meExtra = (fixes.map(c => `<div class="fix tiny"><del translate="no">${esc(c.original)}</del> → <b translate="no">${esc(c.better)}</b> <span class="muted" data-ex>${esc(c.why)}</span></div>`).join('')
         + (pace ? `<div class="pace tiny muted" data-pace="${r.pace}">↳ AI 按你的回答${pace}</div>` : ''));
       if (live.me) { setBubble(live.me, me, true); live.me.insertAdjacentHTML('beforeend', meExtra); tapEach(live.me, '.fix', true); } else bubble('me', me, meExtra);
-      hist.push({ role: 'me', text: me, ...(r.correction ? { fix: r.correction.original } : {}) });  // what was corrected: the summary does not praise it
+      hist.push({ role: 'me', text: me, ...(fixes.length ? { fix: fixes.map(c => c.original) } : {}) });  // what was corrected: the summary does not praise it
       if (live.ai) setBubble(live.ai, r.reply, false); else bubble('ai', r.reply);
       hist.push({ role: 'ai', text: r.reply });
       // the voice: the sentences the stream gave are playing (or played); otherwise now, as before
@@ -186,7 +187,8 @@
       else if (live.replayed && !live.sounded) waitSent(null, false);
       else if (!live.replayed && !live.sounded && !live.urls.length && !speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
       const hint = view.querySelector('#dlgHint');
-      hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');
+      const say = r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '';
+      hint.innerHTML = r.hint ? exHint(r.hint, zhEn('', ' ') + say) : say;
       const sb = hint.querySelector('#dlgSay'); if (sb) sb.onclick = () => TTS.say(r.say);
       const n = mine(); view.querySelector('#dlgCount').textContent = n >= FULL ? `这一轮说满 ${FULL} 句了，点「结束并看反馈」`
         : n < 4 ? `已经说了 ${n} 句，说到 4 句左右就可以看反馈` : `已经说了 ${n} 句，可以看反馈了`;

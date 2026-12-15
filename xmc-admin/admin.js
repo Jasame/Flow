@@ -482,9 +482,14 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
 
   function cal(days) {
-    var lv = function (x) { var t = x.steps + x.reviews; return x.future ? 'fut' : !t ? '' : t < 3 ? 'l1' : t < 10 ? 'l2' : 'l3'; };
+    // a day with only 随身听 (内测版) is a study day too, marked 听过
+    var lv = function (x) { var t = x.steps + x.reviews + (x.other || 0); return x.future ? 'fut' : !t ? (x.heard ? 'l1' : '') : t < 3 ? 'l1' : t < 10 ? 'l2' : 'l3'; };
+    var what = function (x) {
+      if (!x.steps && !x.reviews && !x.other) return x.heard ? '：听过（只用了随身听）' : '：没学';
+      return '：学材料 ' + x.steps + ' 步，复习 ' + x.reviews + ' 次' + (x.other ? '，练习和答题 ' + x.other + ' 条' : '') + (x.heard ? '，听过随身听' : '');
+    };
     return '<div class="cal-wrap"><div class="cal-days"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div><div class="cal">' + days.map(function (x) {
-      return '<i class="' + lv(x) + '" title="' + esc(x.day + (x.future ? '' : '：学材料 ' + x.steps + ' 步，复习 ' + x.reviews + ' 次')) + '"></i>';
+      return '<i class="' + lv(x) + '" title="' + esc(x.day + (x.future ? '' : what(x))) + '"></i>';
     }).join('') + '</div></div>';
   }
   // Both panels share the same drawer. Only its most recent opening may repaint it.

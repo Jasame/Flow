@@ -121,6 +121,7 @@ WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 import grammar_more as GM
 import ui_lang
 import grammar_bank as GB
+import evidence_rules as ER  # G1's evidence contract: the help an answer had (support), beside assisted
 TOPICS = GM.TOPIC_ORDER
 LEVEL_NODES = {
     'A2': ('tense-present', 'tense-past', 'tense-perfect', 'conditional-real', 'nonfinite-infinitive', 'clause-adverb', 'clause-relative') + GM.LEVEL_MORE['A2'],
@@ -141,13 +142,20 @@ SOLID_DISTINCT = 2
 # this question's answer came back with an answer in the last day (attempt_service.FAMILIAR_WINDOW). A page that says
 # nothing (an older page, an answer queued before the update) is stored as unknown, assisted NULL: still a rule-checked
 # answer, never independent (event_service.summarize and every independence count test assisted == 0).
+# G1's contract batch 1 (evidence_rules.py) adds learning_events.support: the same help as a level 0–3, counting the
+# surface's own help too (a point's page shows its lesson beside the question), on the 内测版 only. assisted keeps the
+# meaning above until the owner decides (evidence_rules.ASSISTED_FROM_SUPPORT).
 SUPPORT_KINDS = ('lookup', 'explain', 'zh', 'hint')
 ANSWER_SEEN_WINDOW = 86400
+# where a grammar answer came from (the page says it) → its surface for support; a round reschedules the point itself
+ANSWER_FROM = {'review': 'review-retry', 'mix': 'mix', 'mix-pair': 'mix-pair', 'exam': 'exam'}
 
 
 def _support(data):
     """(assisted, kinds) as the page said it: 1 / 0 / None (not said or malformed), and the known kinds it named."""
     a, kinds = data.get('assisted'), data.get('support')
+    if type(kinds) is int and 0 <= kinds <= 3:  # a level (evidence_rules.client_level), from a later page
+        return int(kinds >= 1), []
     kinds = sorted({k for k in kinds if k in SUPPORT_KINDS}) if isinstance(kinds, list) else []
     if kinds or a is True or a == 1 and type(a) is int:
         return 1, kinds
@@ -1294,12 +1302,14 @@ def node_answer(c, uid, data):
                          (uid, q['node'], f"next-node:{q['id']}:%")).fetchone()[0]
         if seen is not None and seen > now - ANSWER_SEEN_WINDOW:  # its answer was shown with that earlier reply
             assisted, kinds = 1, kinds + ['answer']
-        details = {'choice': choice, 'from': data.get('from') if data.get('from') in ('review', 'mix', 'exam') else 'node-page'}
+        surface = ANSWER_FROM.get(data.get('from'), 'node-page')
+        details = {'choice': choice, 'from': surface if surface != 'review-retry' else 'review'}
         if kinds:
             details['support'] = kinds
+        level = ER.support_level(surface, ER.client_level(data))
         __import__('event_service').record(c, uid, q['node'], f"next-node:{q['id']}:{day}", 'choice', str(q['id']), 'question:' + str(q['id']),
-                                           int(correct), assisted, 'rule', details, now)
-        if not correct and data.get('from') not in ('review', 'mix', 'exam'):  # those rounds already reschedule the point
+                                           int(correct), ER.assisted(assisted, level), 'rule', details, now, support=level if phase1() else None)
+        if not correct and surface == 'node-page':  # the rounds (review, mix, exam) already reschedule the point
             __import__('skills_service').add_mistake(c, uid, 'question', q['prompt'], f"gq:{q['id']}", '', '', 'grammar', node=q['node'],
                                                      extra={'options': options, 'answer': q['answer'], 'evidence': q['explanation'] or ''}, commit=False)
         review = GB.schedule(c, uid, q['node'], correct)
@@ -1582,7 +1592,8 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
            'trial_survey': bool(uid) and __import__('class_service').survey_due(c, uid),  # 公告 from the xmc.hk console, at the top of 今日
            'update': __import__('updates_service').latest(),  # 「语流更新了」 on 今日: the newest release's highlights (updates_service.py)
            'personalized': bool(uid) and not plain,  # 按我的学习记录推荐: whether today's picks followed the records (B8: 今日 shows nothing for it; 我的 → 设置 says it)
-           'mine': mine(c, uid, prof) if uid else None}  # 练我自己的材料 (r29): 今日's third row
+           'mine': mine(c, uid, prof) if uid else None,  # 练我自己的材料 (r29): 今日's third row
+           'compare': __import__('experiments').state(c, uid) if uid else None}  # 参加效果对比 (我的 → 设置): None = no switch
     # Guests can listen before choosing a goal. Only offer an indexed recording of a public pick.
     if not uid and picks:
         voices, version = audio_index()
@@ -1956,8 +1967,10 @@ def check(c, uid, data):
                         'code': 'check_already_answered', 'first_correct': prior == q['answer']}, 409
             return result, 200  # old clients may still ask for feedback on a different choice
         assisted, kinds = _support(data)
+        level = ER.support_level('check', ER.client_level(data))
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), assisted, 'rule', dict({'choice': choice}, **({'support': kinds} if kinds else {})))
+                                           int(correct), ER.assisted(assisted, level), 'rule', dict({'choice': choice}, **({'support': kinds} if kinds else {})),
+                                           support=level if phase1() else None)
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
         score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]
@@ -2900,6 +2913,8 @@ def post(c, uid, path, data):
         return set_weekly_goal(c, uid, data)
     if path == '/api/next/personalize':
         return set_personalize(c, uid, data)
+    if path == '/api/next/experiments':
+        return __import__('experiments').set_switch(c, uid, data)
     if path == '/api/next/exam/goal':
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':

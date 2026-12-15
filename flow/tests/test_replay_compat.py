@@ -39,10 +39,11 @@ class ReviewReplayTests(unittest.TestCase):
     def rows(self):
         return self.c.execute('SELECT COUNT(*) FROM next_reviews').fetchone()[0]
 
-    def test_an_offline_answer_keeps_its_time_for_three_days_only(self):
+    def test_an_offline_answer_keeps_its_time_for_seven_days_only(self):  # the listening window since #892 (relisten_service.LATE_DAYS)
         # (word, when the page says it was answered, when the server books it)
-        cases = [('serendipity', self.now - 3 * DAY + 60, self.now - 3 * DAY + 60),
-                 ('commute', self.now - 3 * DAY - 60, self.now),   # too old: booked as answered on arrival
+        cases = [('serendipity', self.now - 7 * DAY + 60, self.now - 7 * DAY + 60),
+                 ('gather', self.now - 3 * DAY - 60, self.now - 3 * DAY - 60),  # past the old 3 days: its own time now
+                 ('commute', self.now - 7 * DAY - 60, self.now),   # too old: booked as answered on arrival
                  ('deadline', self.now + 30, self.now),            # a slightly fast phone clock: never in the future
                  ('decision', self.now + 3600, self.now)]          # a wrong clock: ignored
         for word, at, booked in cases:

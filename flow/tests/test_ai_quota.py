@@ -282,6 +282,21 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(sorted(tuple(r) for r in self.c.execute('SELECT kind, correction FROM teaching_corrections')), [('feedback', '这里不对'), ('memory', 'not this')])
         self.assertEqual(q.prune(self.c, now), 0)
 
+    def test_the_old_tutor_and_coach_chats_go_after_180_days_with_what_hangs_on_them(self):
+        import coach_service
+        coach_service.schema(self.c)
+        now = time.time()
+        topic = self.c.execute('SELECT id FROM topics LIMIT 1').fetchone()[0]
+        for rid, at in (('old', now - 181 * 86400), ('new', now - 179 * 86400)):
+            self.c.execute("INSERT INTO chat_turns(user_id,topic,request_id,message,status,created,updated) VALUES(1,?,?,'m','complete',?,?)", (topic, rid, at, at))
+            turn = self.c.execute("INSERT INTO coach_turns(user_id,request_id,message,reply,status,created) VALUES(1,?,'m','r','complete',?)", (rid, at)).lastrowid
+            self.c.execute("INSERT INTO coach_reflections(user_id,turn,summary,created) VALUES(1,?,?,?)", (turn, rid, at))
+            self.c.execute("INSERT INTO coach_memories(user_id,kind,text,evidence,turn,created) VALUES(1,'goal',?,'e',?,?)", (rid, turn, at))
+        self.c.commit()
+        self.assertEqual(q.prune(self.c, now), 4)
+        for sql in ('SELECT request_id FROM chat_turns', 'SELECT request_id FROM coach_turns', 'SELECT summary FROM coach_reflections', 'SELECT text FROM coach_memories'):
+            self.assertEqual([r[0] for r in self.c.execute(sql)], ['new'], sql)
+
     def test_read_aloud_characters_go_after_90_days_with_the_account_and_into_the_export(self):  # B6, D2
         import account_data
         now = time.time()

@@ -865,6 +865,39 @@ class Journey(unittest.TestCase):
         self.assertEqual(p.evaluate("JSON.parse(localStorage.getItem('flow-walk')).user"), 'second')
         self.assertFalse(self.errors)
 
+    def test_walk_late_download_leaves_the_new_accounts_lesson_cached(self):
+        p = self.page
+        bundle = JS.replace('DATA.ok(); SPLASH.done(); route();', """
+            S.user.username = 'first';
+            S.home.session.paths = true;
+            window.walkState = WALK;
+            DATA.ok(); SPLASH.done(); route();
+        """)
+        p.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript', body=bundle))
+        p.route('**/api/next/listen-session?*', lambda r: r.fulfill(json=dict(
+            audio='/audio/listen/first-lesson', lesson='demo', expires=4000000000, chapters=[], duration=10)))
+        held = []
+        p.route('**/audio/listen/first-lesson', lambda r: held.append(r))
+        self.open('walk/new')
+        p.click('#wkGo')
+        for _ in range(100):
+            if held:
+                break
+            p.wait_for_timeout(50)
+        self.assertTrue(held, 'the first account never asked for its audio')
+        # the next account signs in while the file is on its way, and its own lesson is kept on the phone
+        p.evaluate("""async () => {
+          localStorage.setItem('flow-snap', JSON.stringify({v:1, owner:'u8'}));
+          const cache = await caches.open('flow-lesson-v1');
+          await cache.put('/audio/listen/second-lesson', new Response('second'));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+        }""")
+        held[0].fulfill(content_type='audio/mp4', body=b'first-lesson-audio')
+        p.wait_for_timeout(600)
+        kept = p.evaluate("async () => (await (await caches.open('flow-lesson-v1')).keys()).map(k => new URL(k.url).pathname)")
+        self.assertEqual(kept, ['/audio/listen/second-lesson'])
+        self.assertFalse(self.errors)
+
     def test_open_article_storage_switch(self):
         self.open_article_switch('storage', 'listen')
 

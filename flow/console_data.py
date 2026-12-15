@@ -1,7 +1,7 @@
 """Data for the xmc.hk console (r26), read only: learners one by one, the onboarding funnel and weekly cohorts, how each
 material and word book does, exam practice, AI use, and CSV files of the tables.
 
-Days are Asia/Shanghai calendar days. A learner studies on a day with a step of a material or a word review. What a
+Days are Asia/Shanghai calendar days. A learner studies on a day with anything 我的进步 counts (activity below). What a
 learner wrote (answers, essays, chats) never leaves here; only counts, levels, words and titles do. Emails are masked.
 """
 import csv, datetime, io, json, os, time
@@ -33,14 +33,28 @@ def _q(c, sql, *a):
     return c.execute(sql, a).fetchone()[0]
 
 
-def activity(c, uid=None):
-    """uid -> {date: [material steps, reviews]} over all time (or one learner)."""
+def activity(c, uid=None, since=0, until=None):
+    """uid -> {date: [material steps, reviews, other practice, 听过]} for records in [since, until) (or one learner).
+    The same study days as the learner's own 我的进步 (progress_service.DAY_TABLES); on the 内测版 a day with only 随身听
+    counts too, and shows as 听过 (the owner 2026-12-15)."""
+    import next_service as nx, progress_service as ps
+    tables = [t for t in ps.DAY_TABLES if t != 'next_heard']
+    if nx.phase1():
+        tables.append('next_heard')
+    kind = {'next_progress': 0, 'next_reviews': 1, 'next_heard': 3}
+    where, args = ['created>=?'], [since]
+    if until is not None:
+        where.append('created<?')
+        args.append(until)
+    if uid:
+        where.append('user_id=?')
+        args.append(uid)
     out = {}
-    where, args = ('WHERE user_id=?', (uid,)) if uid else ('', ())
-    for table, k in (('next_progress', 0), ('next_reviews', 1)):
-        for u, t in c.execute(f'SELECT user_id, created FROM {table} {where}', args):
-            cell = out.setdefault(u, {}).setdefault(day_of(t), [0, 0])
-            cell[k] += 1
+    for table in tables:
+        for u, d, n in c.execute(f'SELECT user_id, CAST((created+{ps.CN})/86400 AS INTEGER), COUNT(*) FROM {table} '
+                                 f'WHERE {" AND ".join(where)} GROUP BY 1, 2', args):
+            cell = out.setdefault(u, {}).setdefault(ps.EPOCH + datetime.timedelta(days=d), [0, 0, 0, 0])
+            cell[kind.get(table, 2)] += n
     return out
 
 
@@ -186,9 +200,11 @@ def learner(c, uid):
     first = min(days) if days else None
     # 12 weeks, Monday first, ending this week
     start = td - datetime.timedelta(days=td.weekday() + 7 * 11)
-    calendar = [{'day': (start + datetime.timedelta(days=i)).isoformat(), 'steps': days.get(start + datetime.timedelta(days=i), [0, 0])[0],
-                 'reviews': days.get(start + datetime.timedelta(days=i), [0, 0])[1], 'future': start + datetime.timedelta(days=i) > td}
-                for i in range(84)]
+    calendar = []
+    for i in range(84):
+        d = start + datetime.timedelta(days=i)
+        steps, reviews, other, heard = days.get(d, (0, 0, 0, 0))
+        calendar.append({'day': d.isoformat(), 'steps': steps, 'reviews': reviews, 'other': other, 'heard': heard, 'future': d > td})
     titles = _titles(c)
     mats = []
     for pid, steps, last in c.execute('SELECT pack, GROUP_CONCAT(step), MAX(created) FROM next_progress WHERE user_id=? GROUP BY pack ORDER BY MAX(created) DESC LIMIT 20', (uid,)):

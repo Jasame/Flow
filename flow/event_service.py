@@ -1,6 +1,12 @@
 """Append-only learning evidence. Rule checks, self ratings and AI opinions stay distinct."""
 import json,time
 DAY=86400
+# G1's evidence contract (handoff-1215/G1-events.md §1, batch 1): what an answer was like, beside whether it was right.
+# support 0–3 (evidence_rules.support_level), first (the learner's first answer to the item), family (rewrites of one
+# question are one family), format, channel (tap|type|speech), ms (time to answer) and seen_answer (its answer shown
+# before). NULL is unknown, never 0. Written on the 内测版 only (next_service.phase1()); batch 2 fills them in.
+# item_exposures: an item given, help opened, an answer shown (180 days); item_ledger: each family's firsts, kept.
+ATTEMPT_COLUMNS=(('support','INTEGER'),('first','INTEGER'),('family','TEXT'),('format','TEXT'),('channel','TEXT'),('ms','INTEGER'),('seen_answer','INTEGER'))
 
 def schema(c):
  c.executescript('''CREATE TABLE IF NOT EXISTS learning_events(
@@ -9,11 +15,36 @@ def schema(c):
  evaluator TEXT NOT NULL,details TEXT NOT NULL DEFAULT '{}',created REAL NOT NULL,
  UNIQUE(user_id,node,source));
  CREATE INDEX IF NOT EXISTS learning_event_node ON learning_events(user_id,node,id);
- CREATE INDEX IF NOT EXISTS learning_event_time ON learning_events(user_id,created);''')
+ CREATE INDEX IF NOT EXISTS learning_event_time ON learning_events(user_id,created);
+ CREATE TABLE IF NOT EXISTS item_exposures(
+ id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),item TEXT NOT NULL,family TEXT NOT NULL,
+ event TEXT NOT NULL,level INTEGER,surface TEXT NOT NULL,version TEXT,op TEXT NOT NULL,created REAL NOT NULL,
+ UNIQUE(user_id,op,item,event));
+ CREATE INDEX IF NOT EXISTS item_exposures_user ON item_exposures(user_id,family,created);
+ CREATE INDEX IF NOT EXISTS item_exposures_when ON item_exposures(created);
+ CREATE TABLE IF NOT EXISTS item_ledger(
+ user_id INTEGER NOT NULL REFERENCES users(id),family TEXT NOT NULL,
+ first_issued REAL,first_revealed REAL,first_attempt REAL,max_support INTEGER,
+ PRIMARY KEY(user_id,family));''')
+ have={r[1] for r in c.execute('PRAGMA table_info(learning_events)')}
+ for name,decl in ATTEMPT_COLUMNS:
+  if name not in have:c.execute('ALTER TABLE learning_events ADD COLUMN '+name+' '+decl)
 
-def record(c,uid,node,source,kind,item,context='',correct=None,assisted=None,evaluator='rule',details=None,created=None):
- c.execute('INSERT OR IGNORE INTO learning_events(user_id,node,source,kind,item,context,correct,assisted,evaluator,details,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
- (uid,node,source,kind,item,context,None if correct is None else int(correct),None if assisted is None else int(assisted),evaluator,json.dumps(details or {},ensure_ascii=False),time.time() if created is None else created))
+def exposures_prune(c,now=None):
+ """Once a day (ai_routes.tick): item_exposures rows older than ai_quota.JOB_KEEP_DAYS go (隐私和数据: 180 天).
+ item_ledger stays with the account: it alone says whether an item is new to the learner."""
+ keep=__import__('ai_quota').JOB_KEEP_DAYS
+ n=c.execute('DELETE FROM item_exposures WHERE created<?',((now or time.time())-keep*DAY,)).rowcount
+ c.commit()
+ return n
+
+def record(c,uid,node,source,kind,item,context='',correct=None,assisted=None,evaluator='rule',details=None,created=None,
+ support=None,first=None,family=None,format=None,channel=None,ms=None,seen_answer=None):
+ n=lambda x:None if x is None else int(x)
+ c.execute('INSERT OR IGNORE INTO learning_events(user_id,node,source,kind,item,context,correct,assisted,evaluator,details,created,'
+ 'support,first,family,format,channel,ms,seen_answer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+ (uid,node,source,kind,item,context,n(correct),n(assisted),evaluator,json.dumps(details or {},ensure_ascii=False),time.time() if created is None else created,
+ n(support),n(first),family,format,channel,n(ms),n(seen_answer)))
 
 def grammar(c,uid,attempt,assisted=None,details=None):
  """Unknown hint state stays 'legacy'; a server-recorded attempt session supplies a known state."""
