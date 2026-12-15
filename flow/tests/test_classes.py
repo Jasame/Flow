@@ -22,8 +22,9 @@ class Classes(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.patches = [patch.object(app, 'DB', Path(self.tmp.name) / 'flow.sqlite3'), patch.object(app, 'DATA', Path(self.tmp.name)),
                         patch.dict(os.environ, {'FLOW_COOKIE_SECURE': '0', 'FLOW_ADMIN_EMAILS': BOSS})]
-        for p in self.patches:
-            p.start()
+        self.addCleanup(self.tmp.cleanup)
+        for p in self.patches:  # undone by cleanups, so after what a subclass starts later: else its own undo would put BOSS back
+            p.start(); self.addCleanup(p.stop)
         app.SECURE = False
         app.init()
         self.site = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler)
@@ -37,9 +38,6 @@ class Classes(unittest.TestCase):
     def tearDown(self):
         for s in (self.site, self.admin):
             s.shutdown(); s.server_close()
-        for p in reversed(self.patches):
-            p.stop()
-        self.tmp.cleanup()
 
     def call(self, srv, path, data=None, headers=None, raw=False):
         req = urllib.request.Request(f'http://127.0.0.1:{srv.server_address[1]}{path}', data=json.dumps(data).encode() if data is not None else None,
