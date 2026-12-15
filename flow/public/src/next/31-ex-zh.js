@@ -17,15 +17,19 @@
   // a dialog's 「提示：…」 line (#dlgHint), outside the chat's block: a block of its own, with what follows it
   const exHint = (hint, after = '') => exEn(hint) ? `<div data-ex-block><span>提示：<span data-ex>${esc(hint)}</span></span>${after}</div>` : esc('提示：' + hint) + after;
   const exZhLines = block => [...block.querySelectorAll('[data-ex]')].filter(el => !el.querySelector('.ex-zh') && el.textContent.trim());
+  // The button goes right after its block. A dialog's chat is the one block whose last thing is usually not an
+  // explanation (the AI's own line): there it sits under the last correction or scene line, and moves on with the next.
   function exZhRow(block) {
-    const next = block.nextElementSibling;
-    if (next && next.classList.contains('ex-zh-row')) return next;
-    const row = document.createElement('div');
-    row.className = 'ex-zh-row'; row.setAttribute('translate', 'no');
-    row.innerHTML = `<button class="link small" type="button" aria-pressed="false">${EXZH_SHOW}</button>`;
-    block.insertAdjacentElement('afterend', row);
-    row.querySelector('button').onclick = () => exZhToggle(block, row);
-    return row;
+    let row = block.exZhButtons;
+    if (!row) {
+      row = block.exZhButtons = document.createElement('div');
+      row.className = 'ex-zh-row'; row.setAttribute('translate', 'no');
+      row.innerHTML = `<button class="link small" type="button" aria-pressed="false">${EXZH_SHOW}</button>`;
+      row.querySelector('button').onclick = () => exZhToggle(block, row);
+    }
+    const lines = block.classList.contains('chat') ? block.querySelectorAll('[data-ex]') : [];
+    const at = lines.length ? lines[lines.length - 1].closest('.fix,.scene') || block : block;
+    if (at.nextElementSibling !== row) at.insertAdjacentElement('afterend', row);
   }
   async function exZhFill(block) {
     const lines = exZhLines(block);

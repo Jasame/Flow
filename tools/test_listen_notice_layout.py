@@ -10,8 +10,12 @@ def check_controls(page, lang, width, height):
     assert page.evaluate("""() => {
         const tabs = [...document.querySelectorAll('.steps button')];
         const player = document.querySelector('.mini-player').getBoundingClientRect();
-        const nav = document.querySelector('.tabs').getBoundingClientRect();
-        return player.bottom <= nav.top && tabs.length === 4 && tabs.every(b => {
+        // 325 high or less and wider than tall (99-zz-study-short.css): the bottom tabs step aside on a material's steps,
+        // and the player stands at the foot of the screen; everywhere else it stays above the tabs
+        const nav = document.querySelector('.tabs'), shown = getComputedStyle(nav).display !== 'none';
+        const short = innerHeight <= 325 && innerWidth > innerHeight;
+        const end = shown ? nav.getBoundingClientRect().top : innerHeight;
+        return shown === !short && player.bottom <= end && tabs.length === 4 && tabs.every(b => {
             const r = b.getBoundingClientRect();
             return r.bottom <= player.top && [.1,.5,.9].every(x => [.1,.5,.9].every(y =>
                 b.contains(document.elementFromPoint(r.x+x*r.width, r.y+y*r.height))));

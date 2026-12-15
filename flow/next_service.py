@@ -41,7 +41,7 @@ def _beta():
 
 def phase1_use(cookie_value=''):
     """This request's switch (app.py, before each GET and POST)."""
-    _PHASE1.on = _beta() or bool(PHASE1_TEST_COOKIE and cookie_value == '1')
+    _PHASE1.on = bool(PHASE1_TEST_COOKIE and cookie_value == '1') or None  # None: the channel decides, asked each time
 
 
 def phase1():
@@ -60,7 +60,7 @@ _IELTS = threading.local()
 
 def ielts_use(cookie_value=''):
     """This request's 雅思备考 switch (app.py, before each GET and POST)."""
-    _IELTS.on = _beta() or bool(IELTS_TEST_COOKIE and cookie_value == '1')
+    _IELTS.on = bool(IELTS_TEST_COOKIE and cookie_value == '1') or None  # as phase1_use
 
 
 def ielts():
