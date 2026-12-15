@@ -2,7 +2,7 @@
 1–6): the help an answer had (evidence_rules.support_level, G1's SUP cases as written in g1_rules_ref.py), the new
 learning_events columns, item_exposures and item_ledger, kept 180 days / with the account, gone with 删除全部记录,
 in 导出我的数据, and never read by a teacher's view."""
-import os, re, sqlite3, sys, tempfile, unittest
+import os, re, sqlite3, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -297,6 +297,42 @@ class GrammarWrites(Db):
     def test_a_busy_database_does_not_cost_the_page(self):
         with patch.object(ev, 'expose', side_effect=sqlite3.OperationalError('database is locked')):
             self.assertEqual(nx.node(self.c, self.uid, self.nid)[1], 200)
+
+    def test_a_locked_database_does_not_hold_the_page_up(self):
+        waits = lambda: self.c.execute('PRAGMA busy_timeout').fetchone()[0]
+        usual, other = waits(), sqlite3.connect(app.DB, isolation_level=None)
+        self.addCleanup(other.close)
+        other.execute('BEGIN IMMEDIATE')  # another request is writing, and takes its time
+        began = time.monotonic()
+        self.assertEqual(nx.node(self.c, self.uid, self.nid)[1], 200)
+        self.assertLess(time.monotonic() - began, 5)  # not the 15 seconds an answer may wait
+        other.execute('ROLLBACK')
+        self.assertEqual((self.given(), waits()), ([], usual))  # the next answer waits as long as before
+        nx.node(self.c, self.uid, self.nid)
+        self.assertTrue(self.given())
+
+    def test_an_answer_shown_again_the_same_day_counts_from_the_later_time(self):
+        show = lambda event, at: ev.expose(self.c, self.uid, event, 'mix', [('gq:1', 'gf:1')], at)
+        times = lambda event: [r[0] for r in self.c.execute('SELECT created FROM item_exposures WHERE event=? ORDER BY id', (event,))]
+        for event in ('issued', 'revealed'):
+            for at in (NOW, NOW + 600, NOW + 60):  # the last one arrives late
+                show(event, at)
+        self.assertEqual((times('issued'), times('revealed')), ([NOW], [NOW + 600]))
+        self.assertEqual(self.c.execute('SELECT first_revealed FROM item_ledger').fetchone()[0], NOW)
+
+    def test_an_earlier_answer_that_arrives_last_takes_the_first(self):
+        other = self.c.execute("INSERT INTO users(username,password) VALUES('ma','x')").lastrowid
+        def answer(uid, family, at):
+            first, seen = ev.firsts(self.c, uid, family, 0, at)
+            ev.record(self.c, uid, 'n', f'{family}{at}', 'choice', family, created=at, first=first, seen_answer=seen, family=family)
+            ev.expose(self.c, uid, 'revealed', 'check', [(family, family)], at)
+        for uid, family, at in ((1, 'a', NOW + DAY), (1, 'b', NOW + DAY), (other, 'a', NOW + DAY), (1, 'a', NOW)):
+            answer(uid, family, at)
+        ev.record(self.c, 1, 'n', 'said', 'retell', 'c', created=NOW + DAY, first=1, family='c')  # no answer to see: that stays unknown
+        answer(1, 'c', NOW)
+        rows = {(r['user_id'], r['family'], r['created'] - NOW): (r['first'], r['seen_answer']) for r in self.c.execute('SELECT * FROM learning_events')}
+        self.assertEqual(rows, {(1, 'a', 0): (1, 0), (1, 'a', DAY): (0, 1), (1, 'b', DAY): (1, 0), (other, 'a', DAY): (1, 0),
+                                (1, 'c', 0): (1, 0), (1, 'c', DAY): (0, None)})
 
     def test_a_guest_leaves_nothing(self):
         nx.node(self.c, None, self.nid)
