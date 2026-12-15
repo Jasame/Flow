@@ -202,6 +202,37 @@ class OnTests(Db):
         self.beta.return_value = False
         self.assertNotIn('测评', self.week_focus() or '')
 
+    def test_points_verified_are_no_level_so_grammar_is_tested_first(self):
+        for s, kind in (('listening', 'dictation'), ('reading', 'check'), ('speaking', 'retell'), ('writing', 'essay')):
+            for i in range(6):
+                sk.log(self.c, self.uid, s, kind, 0.7, 'B1', at=NOW - 2 * DAY - i)
+        self.passed(*list(nx.nodes_meta(self.c))[:4])  # four points, every answer right
+        self.beta.return_value = False
+        page = ar.radar(self.c, self.uid, NOW)
+        scores = {d['id']: d['score'] for d in page['dims'] if d['score'] is not None}
+        self.assertEqual((page['gap'], min(scores, key=scores.get), set(scores)), ('grammar', 'grammar', {'listening', 'reading', 'grammar', 'speaking', 'writing'}))
+        self.assertEqual(page['gap_say'], {'say': 'test', 'skill': 'grammar', 'all': False})
+        self.assertEqual(self.week_focus(), '语法要先测一测，才知道离目标多远（约 5 分钟）。')
+        self.assertIn(ar.weakest(self.c, self.uid, NOW), ('listening', 'reading', 'speaking', 'writing'))  # the plan has its exercise all the same
+        ar.record(self.c, self.uid, 'grammar', 30, now=NOW - DAY)
+        self.assertEqual(ar.gap_say(self.c, self.uid, NOW), {'say': 'name', 'skill': 'grammar', 'all': False})  # a test says it
+
+    def test_by_the_new_rule_the_pages_name_a_skill_only_after_a_test(self):
+        say = lambda: ar.radar(self.c, self.uid, NOW)['gap_say']
+        self.assertIsNone(say())  # nothing on record: the pages keep their plain suggestion
+        for i in range(6):
+            sk.log(self.c, self.uid, 'writing', 'essay', 0.3, 'A2', at=NOW - 2 * DAY - i)
+        self.assertEqual(say(), {'say': 'test', 'skill': 'vocab', 'all': False})  # by practice writing is low; no test says so
+        self.goals(*ar.LABEL)
+        for d in (2, 1):
+            ar.record(self.c, self.uid, 'writing', 25, {'level': 'A2'}, now=NOW - d * DAY)
+        self.assertEqual(say(), {'say': 'name', 'skill': 'writing', 'all': False})
+        self.assertEqual(ar.furthest(self.c, self.uid, NOW), 'writing')
+        with patch.object(ar, 'focus_of', return_value=None):
+            self.assertIsNone(say())  # all well
+        with patch.object(ar, 'focus_of', return_value={'dim': 'vocab', 'why': 'due'}):
+            self.assertIsNone(say())  # at its goal and due again: the page's own 该测了 says it
+
     def week_focus(self):
         self.c.execute("INSERT OR IGNORE INTO next_progress(user_id,pack,step,created) VALUES(?,?,'read',?)", (self.uid, 'p-week', NOW - 60)); self.c.commit()
         return sk.report(self.c, self.uid)['focus']

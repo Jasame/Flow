@@ -209,6 +209,7 @@
     '单词、句子、段落，听了写下来': 'Words, sentences, passages: listen and write', '听一句，停一下，跟着说一句': 'Hear a sentence, pause, say it back',
     '把要说的稿子一段一段背下来': 'Learn a talk by heart, a paragraph at a time', '{n} 道该复习了': '{1} to review', '{n} 个该复习': '{1} to review',
     '{n} 个该复习，{n} 个新词': '{1} to review, {2} new', '试听': 'Listen', '试听{x}': 'Listen to {1}', '正在用': 'In use',
+    '有分数的几项里，{x}离你的目标最远，先练它': 'Furthest from your goal, of the skills with a score: {1}',
     '{x}离你的目标最远，先练它': '{1} is furthest from your goal', '去练{x}': 'Practice {1}',
     '{x}，有 {n} 项到期': '{1}, {2} due',
     // 81-privacy.js: 按我的学习记录推荐 (a description of the feature; D2 2026-11-26: English is fine, the name matches the privacy notes)

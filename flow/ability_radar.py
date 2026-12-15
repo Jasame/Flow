@@ -230,7 +230,7 @@ def radar(c, uid, now=None):
             dims[-1]['ai'] = k in AI_JUDGED and bool(v['assessed'])
     gap = furthest(c, uid, now)
     history = [{'created': s['created'], 'source': s['source'], 'scores': {k: _score(v, g[k]) if v is not None else None for k, v in s['scores'].items()}} for s in snaps]
-    return {'dims': dims, 'goals': g, 'goals_chosen': chosen, 'gap': gap, 'history': history, 'before': before['created'] if before else None,
+    return {'dims': dims, 'goals': g, 'goals_chosen': chosen, 'gap': gap, 'gap_say': gap_say(c, uid, now, cur), 'history': history, 'before': before['created'] if before else None,
             'due': [d['id'] for d in dims if d['due']], 'goal_levels': list(GOALS),
             'note': '雷达图上 100 分 = 稳定达到你设定的目标等级。分数是根据测评和平时练习做出的估计，用来安排学习，不是考试成绩。'}
 
@@ -266,7 +266,7 @@ def due_today(c, uid, now=None):
 
 def furthest(c, uid, now=None, among=None):
     """最弱一项: the skill furthest from its goal (the earlier of two equals, in DIMS' order), among those with anything to
-    go on; None when there is nothing yet. The radar page's gap and, in 第一期, today's plan and the weekly report.
+    go on; None when there is nothing yet. The radar page's gap, today's plan and, where gap_say lets it be said, the report.
     By the new rule: among the skills a test gave a range, as the radar ranks them (focus_of); with none, or all of them
     at their goals, practice still has to choose something, so the estimate from before (never shown) does."""
     g, _ = goals(c, uid)
@@ -277,6 +277,34 @@ def furthest(c, uid, now=None, among=None):
     cur = current(c, uid, now)
     known = [(k, _score(cur[k]['index'], g[k])) for k, _ in DIMS if (among is None or k in among) and cur[k]['index'] is not None]
     return min(known, key=lambda x: x[1])[0] if known else None
+
+
+def gap_say(c, uid, now=None, cur=None):
+    """What the pages may say of the gap (G1-rules §6.6): {'say', 'skill', 'all'}, or None for nothing.
+    'name': the skill is furthest from its goal ('all': of all six, not only of those with a score). 'do': what to
+    practise and no more, as another skill shows the same score. 'test': a test first. Grammar's score from practice is how
+    many points were verified, not a level, so it never makes grammar the furthest. One skill with a score, or the lowest
+    at its goal: None. By the new rule only a test says a skill is behind (§6.5 4)."""
+    g, cur = goals(c, uid)[0], cur or current(c, uid, now)
+    scores = {k: _score(v['index'], g[k]) for k, v in cur.items() if v['index'] is not None}
+    if not scores:
+        return None
+    if _on():
+        dims = ranges(c, uid, now)
+        known = {k: d for k, d in dims.items() if d['range']}
+        pick = focus_of(known, g)
+        if pick and pick['why'] != 'due':
+            return {'say': 'name', 'skill': pick['dim'], 'all': len(known) == len(DIMS)}
+        first = focus_of(dims, g)
+        return {'say': 'test', 'skill': first['dim'], 'all': False} if first and first['why'] != 'due' else None
+    low = min(scores, key=scores.get)
+    points = 'grammar' in scores and cur['grammar']['source'] != 'assessment'
+    if low == 'grammar' and points:
+        return {'say': 'test', 'skill': low, 'all': False}
+    if len(scores) - points < 2 or scores[low] >= 100:
+        return None
+    tied = list(scores.values()).count(scores[low]) > 1
+    return {'say': 'do' if tied else 'name', 'skill': low, 'all': len(scores) == len(DIMS)}
 
 
 FOCUS_DAYS = 30  # next_focus_day keeps this many days
@@ -310,10 +338,8 @@ def todays_focus(c, uid, now=None):
 
 
 def weakest(c, uid, now=None):
-    """The four-skill dimension furthest from its goal, for the plan's output step. Before 第一期: only once goals are
-    set; with it, against the default goals too, so the plan and the radar page rank the same way."""
-    if not nx.phase1() and not c.execute('SELECT 1 FROM next_goals WHERE user_id=?', (uid,)).fetchone():
-        return None
+    """The four-skill dimension furthest from its goal (the default goals too), for the plan's output step: the plan, the
+    radar page and the report rank the same way."""
     return furthest(c, uid, now, ('listening', 'reading', 'speaking', 'writing'))
 
 

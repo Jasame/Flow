@@ -3472,6 +3472,90 @@ def mix_point_check(browser):
     ctx.close()
 
 
+def gap_check(browser):
+    """What 能力, 练习 and 周报 say of the skill to work on (ability_radar.gap_say; 48-radar.js radarGap), the answers made here:
+    furthest of all six or of those with a score, only what to practise, a test first, nothing. On a phone and a tablet, and
+    in English no Chinese left. 周报: the words kept, none said with none, on the page and on the picture to share."""
+    dev, errors = 'gap', []
+    token = CFG['learners'][LS_SIZES['phone'][0]]
+    score = {'listening': 71, 'reading': 74, 'vocab': 67, 'grammar': 43, 'speaking': 73, 'writing': 72}
+    states = {'name': {'say': 'name', 'skill': 'grammar', 'all': True}, 'some': {'say': 'name', 'skill': 'listening', 'all': False},
+              'do': {'say': 'do', 'skill': 'listening', 'all': True}, 'test': {'say': 'test', 'skill': 'grammar', 'all': False}, 'none': None}
+    now, week = [None], [{}]
+
+    def radar(route):
+        d = route.fetch().json()
+        for x in d['dims']:
+            x.update(score=score[x['id']], level='B1', confidence='medium', assessed=None)
+        route.fulfill(json={**d, 'gap_say': now[0], 'gap': now[0]['skill'] if now[0] else 'listening'})
+
+    def open_(size, lang='zh'):
+        ctx = browser.new_context(**LS_SIZES[size][1], locale='zh-CN', service_workers='block', bypass_csp=True)
+        ctx.add_cookies([{'name': 'flow_session', 'value': token['token'], 'url': BASE}])
+        ctx.request.post(BASE + '/api/next/lang', data={'lang': lang}, headers={'X-CSRF-Token': token['csrf']})
+        if lang == 'en':
+            ctx.add_init_script(EN_ONCE)
+        ctx.add_init_script("window.__drawn = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { window.__drawn.push(String(t)); return f.apply(this, arguments); };")
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.route('**/api/next/radar', radar)
+        pg.route('**/api/next/report', lambda route: route.fulfill(json={**route.fetch().json(), **week[0]}))
+        return ctx, pg
+
+    def page(pg, hash_, sel):  # loaded afresh: the page keeps an answer for two minutes
+        pg.goto('about:blank'); pg.goto(BASE + '/' + hash_, wait_until='networkidle'); pg.wait_for_selector(sel, timeout=10000)
+    text = lambda pg, sel: pg.evaluate("s => [...document.querySelectorAll(s)].map(e => e.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')", sel)
+    TIP, PC = ('.radar-gap', '.rgap'), ('.pc-tip-b', '.pc-tip-s', '.pc-go')
+    said = {}
+    for lang in ('zh', 'en'):
+        ctx, pg = open_('phone', lang)
+        for k, now[0] in states.items():
+            page(pg, '#/radar', '.radar-each'); a = [text(pg, s) for s in TIP]
+            page(pg, '#/practice', '#pSuggest .pc-go'); pg.wait_for_timeout(300)
+            said[lang, k] = a + [text(pg, '#pSuggest ' + s) for s in PC] + [pg.get_attribute('#pSuggest .pc-go', 'href')]
+        ctx.close()
+        ctx, pg = open_('tablet', lang)
+        for k, now[0] in states.items():
+            page(pg, '#/radar', '.rd-next'); said[lang, 'tablet', k] = [text(pg, '.rd-stat:last-child'), text(pg, '.rd-next-t > *'), text(pg, '.rd-btn'), pg.get_attribute('.rd-next > :first-child', 'href')]
+        ctx.close()
+    zh = {k: v for k, v in said.items() if k[0] == 'zh'}
+    check(dev, '能力, 练习: the skill furthest from its goal is named, as of those with a score when not all six have one',
+          zh['zh', 'name'] == ['语法离目标最远，每天的计划会多安排这方面的练习。', '差距最大：语法混合复习', '语法混合复习', '语法离你的目标最远，先练它', '去练语法', '#/mix']
+          and zh['zh', 'some'][0].startswith('有分数的几项里，听力离目标最远') and zh['zh', 'some'][3] == '有分数的几项里，听力离你的目标最远，先练它', zh)
+    check(dev, '能力, 练习: grammar never tested is sent to its test, and nothing calls it the furthest',
+          zh['zh', 'test'] == ['语法要先测一测，才知道离目标多远（约 5 分钟）。', '', '先测语法', '语法要先测一测，才知道离目标多远（约 5 分钟）。', '去测语法', '#/placement'], zh['zh', 'test'])
+    check(dev, '能力, 练习: two skills with the same score: what to practise and no more; nothing to say: the plain suggestion',
+          zh['zh', 'do'] == ['', '逐句听写和精听', '逐句听写和精听', '今天练听力', '去练听力', '#/library'] and zh['zh', 'none'][:2] == ['', ''] and '最远' not in ''.join(zh['zh', 'none']), (zh['zh', 'do'], zh['zh', 'none']))
+    tb = {k[2]: v for k, v in zh.items() if k[1] == 'tablet'}
+    check(dev, '能力 on a tablet: the third figure, the block and its button say the same',
+          [tb[k][0] for k in states] == ['最该补语法', '最该补听力', '先练听力', '先测语法', '最该补—']
+          and [tb[k][1] for k in states][:4] == ['先补语法 | 离目标最远 | 语法混合复习', '先补听力 | 有分数的几项里，离目标最远 | 逐句听写和精听', '先练听力 | 逐句听写和精听', '先测语法 | 测过才知道离目标多远']
+          and [tb[k][2] for k in states][:4] == ['去测语法 · 约 5 分钟', '去测听力 · 约 8 分钟', '去测听力 · 约 8 分钟', '去测语法 · 约 5 分钟'] and tb['test'][3] == '#/placement' and tb['none'][3] is None, tb)
+    left = {k: v for k, v in said.items() if k[0] == 'en' and re.search(r'[\u4e00-\u9fff]', ' '.join(x or '' for x in v))}
+    check(dev, '能力, 练习 in English: no Chinese left in any of these', not left and said['en', 'test'][0].startswith('Grammar needs a test first (about 5 min)'), left or said['en', 'test'])
+    focus = {'name': '语法离目标最远，接下来几天每天做一轮语法混合复习。', 'some': '有分数的几项里，听力离目标最远，接下来几天每天听写三句。', 'do': '接下来几天，每天听写三句。',
+             'test': '语法要先测一测，才知道离目标多远（约 5 分钟）。'}
+    rep, english = {}, {}
+    for lang in ('zh', 'en'):
+        ctx, pg = open_('phone', lang)
+        for n in (0, 1, 3):
+            week[0] = {'mastered': n, 'reviews': 12, 'focus': focus['some']}
+            page(pg, '#/report', '.rep-hero'); pg.click('#share'); pg.wait_for_selector('#shareImg[src^="data:"]', timeout=8000)
+            rep[lang, n] = (text(pg, '.rep-hero'), [t for t in pg.evaluate('window.__drawn') if re.search('记牢|九成|次复习|≥|稳定|stick|chance|review', t)])
+        if lang == 'en':
+            for k, f in focus.items():
+                week[0] = {'focus': f, 'mastered': 0}; page(pg, '#/report', '.rep-p'); english[k] = text(pg, '.rep-blk .rep-p')
+        ctx.close()
+    ctx, _ = open_('phone'); ctx.close()  # the learner's language back to Chinese for the groups after this one
+    kept = '这 7 天复习过的词里，有 3 个估计记牢了：三周不看，也有九成左右的把握想起来。'
+    check(dev, '周报: the words kept, in plain words; none: not a word of it, and the picture shows the reviews in its place',
+          kept in rep['zh', 3][0] and rep['zh', 3][1] == ['个词估计记牢*', '* 估计三周不看，也有九成左右的把握想起来'] and rep['zh', 0][1] == ['次复习']
+          and not re.search('记牢|九成|稳定|21', rep['zh', 0][0]), rep)
+    check(dev, '周报 in English: the words kept and every kind of 接下来的重点, no Chinese left',
+          'recalling each one' in rep['en', 3][0] and 'recalling it.' in rep['en', 1][0] and len(rep['en', 3][1]) == 2 and rep['en', 0][1] == ['reviews']
+          and len(english) == 4 and not re.search(r'[\u4e00-\u9fff]', ' '.join(list(english.values()) + [x for k in (0, 1, 3) for x in (rep['en', k][0], *rep['en', k][1])])), (english, rep))
+    check(dev, 'no script errors', not errors, errors[:3])
+
+
 def walk_check(browser):
     """随身听's player (27-walk.js) with a made-up lesson: the lesson's two calls are answered here (a silent file), the
     听过 report goes to the server. One phone only (the group's time)."""
@@ -10562,12 +10646,13 @@ def main():
             except Exception:
                 print(traceback.format_exc())
                 check('swipe', 'run finished', False, traceback.format_exc()[-600:])
-        if not ONLY or 'recite' in ONLY:  # 背稿 and a point's mixed round: their own group (UI share 2)
+        if not ONLY or 'recite' in ONLY:  # 背稿, a point's mixed round, what is said of the gap: their own group (UI share 2)
             try:
                 browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
                 try:
                     recite_check(browser)
                     mix_point_check(browser)
+                    gap_check(browser)
                 finally:
                     browser.close()
             except Exception:

@@ -45,21 +45,78 @@ class RadarTests(unittest.TestCase):
         nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'abroad', 'target': 'C1', 'themes': [], 'minutes': 20})
         for skill, idx in (('vocab', 20), ('listening', 70), ('reading', 45), ('speaking', 60), ('writing', 65), ('grammar', 80)):
             AR.record(self.c, 1, skill, idx)
-        for channel, goal, plan, name in (('', 'B2', None, None), ('beta', 'C1', 'reading', '词汇')):
+        for channel, goal in (('', 'B2'), ('beta', 'C1')):
             with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
                 nx.phase1_use('')
                 r = AR.radar(self.c, 1)
                 self.assertEqual((set(r['goals'].values()), r['goals_chosen'], r['gap']), ({goal}, False, 'vocab'), channel)
-                self.assertEqual(AR.weakest(self.c, 1), plan, channel)  # the output step: of the four it can practise
+                self.assertEqual(AR.weakest(self.c, 1), 'reading', channel)  # the output step: of the four it can practise
+                self.assertIn('retell', [s['key'] for s in nx.home(self.c, 1)['path']['steps']], channel)
                 focus = sk.report(self.c, 1)['focus'] or ''
-                if name:
-                    self.assertTrue(focus.startswith(name + '离目标最远，接下来几天'), focus)
-                else:
-                    self.assertNotIn('词汇', focus)
+                self.assertTrue(focus.startswith('词汇离目标最远，接下来几天'), (channel, focus))
                 AR.set_goals(self.c, 1, {'goals': {'reading': 'B1'}})  # what the learner sets themself stands
                 self.assertEqual(AR.radar(self.c, 1)['goals']['reading'], 'B1')
                 self.c.execute('DELETE FROM next_goals'); self.c.commit()
         nx.phase1_use('')
+
+    def test_what_may_be_said_of_the_gap(self):
+        import skills_service as sk
+        # G1-rules §6.6, GAP-01 to 08: the six scores as shown (None: nothing yet), whether grammar was tested → what is said
+        do = {'listening': '每天听写三句', 'grammar': '每天做一轮语法混合复习'}
+        cases = (('01', (100, 100, 100, 100, 100, 100), True, None, None),
+                 ('02', (41, None, None, None, None, None), False, None, None),
+                 ('03', (71, 74, None, 33, 73, 72), False, ('test', 'grammar', False), '语法要先测一测，才知道离目标多远（约 5 分钟）。'),
+                 ('04', (71, 74, 67, 43, 73, 72), True, ('name', 'grammar', True), '语法离目标最远，接下来几天' + do['grammar'] + '。'),
+                 ('05', (71, 74, 80, 78, 73, 72), False, ('name', 'listening', True), '听力离目标最远，接下来几天' + do['listening'] + '。'),
+                 ('06', (41, None, None, 60, None, None), False, None, None),
+                 ('07', (60, 60, 80, 90, 73, 72), True, ('do', 'listening', True), '接下来几天，' + do['listening'] + '。'),
+                 ('08', (71, 74, None, None, 73, 72), False, ('name', 'listening', False), '有分数的几项里，听力离目标最远，接下来几天' + do['listening'] + '。'),
+                 ('none', (None,) * 6, False, None, None),
+                 ('one short of it', (99, 100, 100, 100, 100, 100), True, ('name', 'listening', True), '听力离目标最远，接下来几天' + do['listening'] + '。'))
+        sk.log(self.c, 1, 'translation', 'translate', 0.5, 'B1')  # a day studied, so that nothing said is None
+        for case, scores, tested, want, text in cases:
+            cur = {k: {'index': None if v is None else v * AR.goal_index('B2') / 100, 'confidence': 'high', 'assessed': None,
+                       'source': 'assessment' if k != 'grammar' or tested else 'practice'} for (k, _), v in zip(AR.DIMS, scores)}
+            with patch.object(AR, 'current', return_value=cur):
+                say, r, page = AR.gap_say(self.c, 1), sk.report(self.c, 1), AR.radar(self.c, 1)
+            self.assertEqual(say and (say['say'], say['skill'], say['all']), want, case)
+            self.assertEqual((r['focus'], page['gap_say']), (text, say), case)
+            self.assertEqual([m['now'] for m in r['radar']['moves']], [v for v in scores if v is not None], case)
+            if say:
+                self.assertEqual(say['skill'], page['gap'], case)
+
+    def test_the_report_the_plan_and_the_radar_page_never_disagree(self):
+        import random
+        import skills_service as sk
+        kind, rnd, said = {'listening': 'dictation', 'reading': 'check', 'speaking': 'retell', 'writing': 'essay'}, random.Random(5), 0
+        now = time.time()
+        for n in range(40):  # learners who practise, take some tests and set goals or not; a snapshot up to a week old besides
+            for t in ('next_skill_events', 'next_assess', 'next_radar', 'next_goals'):
+                self.c.execute(f'DELETE FROM {t}')
+            for s in kind:
+                if rnd.random() < .8:
+                    score, level, days = rnd.uniform(.2, 1), rnd.choice(('A2', 'B1', 'B2')), rnd.randint(0, 20)
+                    for i in range(4):
+                        sk.log(self.c, 1, s, kind[s], score, level, at=now - days * 86400 - i, commit=False)
+            for k, _ in AR.DIMS:
+                if rnd.random() < .5:
+                    AR.record(self.c, 1, k, rnd.randint(20, 90), now=now - rnd.randint(0, 60) * 86400)
+            if n % 3 == 0:
+                AR.set_goals(self.c, 1, {'goals': {k: rnd.choice(AR.GOALS) for k, _ in AR.DIMS}})
+            r, page = sk.report(self.c, 1), AR.radar(self.c, 1)
+            shown = {m['label']: m['now'] for m in r['radar']['moves']}
+            self.assertEqual(shown, {d['label']: d['score'] for d in page['dims'] if d['score'] is not None})
+            four = {d['id']: d['score'] for d in page['dims'] if d['id'] in kind and d['score'] is not None}
+            plan = AR.weakest(self.c, 1)
+            self.assertEqual(four.get(plan), min(four.values()) if four else None)
+            say = page['gap_say']
+            named = [x for x in shown if x + '离目标最远' in (r['focus'] or '')]
+            self.assertEqual(named, [AR.LABEL[page['gap']]] if say and say['say'] == 'name' else [])
+            if named:
+                said += 1
+                self.assertEqual([x for x in shown if shown[x] <= shown[named[0]]], named)  # the lowest of the figures above it, alone
+                self.assertTrue(plan == page['gap'] or page['gap'] not in kind)
+        self.assertGreater(said, 25)
 
     def test_a_reading_check_scores_against_the_goal_and_shows_the_change_next_time(self):
         AR.set_goals(self.c, 1, {'goals': {'reading': 'B1'}})

@@ -76,11 +76,12 @@
     '听力': 'Listening', '阅读': 'Reading', '口语': 'Speaking', '发音': 'Pronunciation',
     '先把单词积压清掉：现在有 {n} 个单词到了复习时间。接下来几天，每天先复习一轮，再学新的内容。':
       'Clear the word backlog first: {1} {1|word is|words are} due for review. For the next few days, do one round of review before anything new.',
-    // 「{skill}是现在最弱的一项，接下来几天{what}。」: the what parts read inside that sentence
+    // 「{skill}离目标最远，接下来几天{what}。」: the what parts read inside that sentence
     '{x}离目标最远，接下来几天{x}。': '{1} is farthest from its goal. For the next few days, {2}.',
     '{x}该再测了，先到「能力」里测一次。': '{1} is due for a retest. Take it under Skills first.',
     '{x}还没有可用的测评，先到「能力」里测一次，之后的安排才有依据。': "There's no {1} test yet to base the plan on. Take one under Skills first.",
-    '{x}是现在最弱的一项，接下来几天{x}。': '{1} is your weakest skill now. For the next few days, {2}.',
+    '有分数的几项里，{x}离目标最远，接下来几天{x}。': 'Furthest from its goal, of the skills with a score: {1}. For the next few days, {2}.',
+    '接下来几天，{x}。': 'For the next few days, {1}.', '{x}要先测一测，才知道离目标多远（约 {n} 分钟）。': '{1} needs a test first (about {2} min) to show how far it is from your goal.',
     '每天复述一篇或和 AI 对话一轮': 'retell a text or do one dialogue with the AI each day', '写一段短文让 AI 批改': 'write a short paragraph for the AI to mark',
     '每天听写三句': 'do dictation, 3 lines a day', '先读懂再做理解题': 'understand the text before the questions', '多练这一项': 'practice it more',
     '每天先把到期的单词复习完': 'finish the words due for review each day', '每天做一轮语法混合复习': 'do one round of mixed grammar review each day',

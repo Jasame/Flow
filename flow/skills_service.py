@@ -531,9 +531,9 @@ def daily_path(c, uid, home, now=None):
         # page picks the pair from the text as shown (a level's version may differ from the original).
         add({'key': 'two', 'title': '听两句、答一句', 'sub': '听完用一句话回答', 'href': f"#/two/{pick['id']}", 'done': 'two' in today_kinds},
             3, ('output',), 3)
-    # With goals set, the output step works on the skill furthest from its goal on the radar; otherwise the weakest estimate.
+    # The output step works on the skill furthest from its goal on the radar (the goals set, or the default ones).
     # 按我的学习记录推荐 switched off: the skill goes round by the day instead (speaking, writing, listening, reading)
-    weakest = (__import__('ability_radar').weakest(c, uid, now) or ability(c, uid, now)['weakest']) if nx.follows_records(prof) else \
+    weakest = __import__('ability_radar').weakest(c, uid, now) if nx.follows_records(prof) else \
         ('speaking', 'writing', 'listening', 'reading')[datetime.date.fromisoformat(nx._day(now)).toordinal() % 4]
     level = prof.get('level') or 'B1'
     if level == 'A2' and minutes <= 10 and 'say' not in today_kinds:
@@ -733,18 +733,18 @@ def report(c, uid, now=None):
     meta = nx.nodes_meta(c)
     watch = [{'id': n, 'title': meta.get(n, {}).get('title', n)} for n, s in nx.graph_states(c, uid).items() if s['status'] == 'watch'][:3]
     ab = ability(c, uid, now)
-    # 第一期: the same 最弱一项 as the radar page (ability_radar.furthest, six skills against the goals); before it, the
-    # weakest of four by practice alone
-    weak = __import__('ability_radar').furthest(c, uid, now) if nx.phase1() else ab['weakest']
+    # 接下来的重点 and the six figures both go by today's radar scores, so the report never calls its own highest the lowest
+    ar = __import__('ability_radar')
+    cur = ar.current(c, uid, now)
+    gap = ar.gap_say(c, uid, now, cur)
     focus, on = None, __import__('event_service').on()
     backlog = __import__('vocab_service').counts(c, uid, now)['due']
     if backlog > 100:  # a pile of words due comes first: it only grows while other things are practised
         focus = f'先把单词积压清掉：现在有 {backlog} 个单词到了复习时间。接下来几天，每天先复习一轮，再学新的内容。'
-    elif nx.follows_records(nx.profile(c, uid)) and (weak or on):  # 按我的学习记录推荐 off: no advice picked from the records
+    elif nx.follows_records(nx.profile(c, uid)) and (gap or on):  # 按我的学习记录推荐 off: no advice picked from the records
         what = {'speaking': '每天复述一篇或和 AI 对话一轮', 'writing': '写一段短文让 AI 批改', 'listening': '每天听写三句', 'reading': '先读懂再做理解题',
                 'vocab': '每天先把到期的单词复习完', 'grammar': '每天做一轮语法混合复习'}
         if on:  # as the radar ranks them (ability_radar.focus_of); all well: nothing to say
-            ar = __import__('ability_radar')
             first = ar.focus_of(ar.ranges(c, uid, now), ar.goals(c, uid)[0])
             name = SKILLS[first['dim']] if first else None
             if first and first['why'] in ('not_yet', 'maybe'):
@@ -752,19 +752,22 @@ def report(c, uid, now=None):
             elif first:
                 focus = f"{name}该再测了，先到「能力」里测一次。" if first['why'] == 'due' else f"{name}还没有可用的测评，先到「能力」里测一次，之后的安排才有依据。"
         else:
-            focus = f"{SKILLS[weak]}是现在最弱的一项，接下来几天{what.get(weak, '多练这一项')}。"
+            name, do = SKILLS[gap['skill']], what[gap['skill']]
+            focus = f'{name}要先测一测，才知道离目标多远（约 5 分钟）。' if gap['say'] == 'test' else f'接下来几天，{do}。' if gap['say'] == 'do' else \
+                f"{'' if gap['all'] else '有分数的几项里，'}{name}离目标最远，接下来几天{do}。"
     elif not days:
         focus = '这 7 天还没学：每天 10 分钟，先从今天这篇开始。'
     return {'from': nx._day(week), 'to': nx._day(now), 'days': len(days), 'minutes': minutes, 'materials': materials, 'outputs': outputs,
             'reviews': reviews, 'learned': learned, 'mastered': mastered, 'mistakes_new': new_mistakes, 'mistakes_fixed': fixed,
             'skills': skills, 'watch': watch, 'focus': focus, 'ability': ab['skills'], 'relisten': __import__('relisten_service').week(c, uid, week),
             'progress': ps.week_progress(c, uid, now),  # 这周的一次进步 and 还要接着练 (r29 第 3 项)
-            **_week_more(c, uid, now, week, prev)}
+            **_week_more(c, uid, now, week, prev, cur)}
 
 
-def _week_more(c, uid, now, week, prev):
+def _week_more(c, uid, now, week, prev, cur=None):
     """The rest of the week: easy reading (texts, words, speed), speaking scenes, and how the ability radar moved."""
     import ability_radar as ar, scenarios
+    cur = cur or ar.current(c, uid, now)
     n, words, wpm = c.execute('SELECT COUNT(*), COALESCE(SUM(words),0), AVG(wpm) FROM next_easy_reads WHERE user_id=? AND created>=? AND created<?', (uid, week, week + 7 * 86400)).fetchone()
     wpm0 = c.execute('SELECT AVG(wpm) FROM next_easy_reads WHERE user_id=? AND created>=? AND created<?', (uid, prev, week)).fetchone()[0]
     scene = lambda since: {r[0][6:] for r in c.execute("SELECT DISTINCT pack FROM next_skill_events WHERE user_id=? AND kind='dialog' AND pack LIKE 'scene-%' AND created>?", (uid, since))} & set(scenarios.SCENES)
@@ -772,8 +775,8 @@ def _week_more(c, uid, now, week, prev):
     snaps = [(r[0], json.loads(r[1]), r[2]) for r in c.execute('SELECT created, scores, source FROM next_radar WHERE user_id=? ORDER BY created', (uid,))]
     last = lambda k, until: next((s[1][k] for s in reversed(snaps) if s[0] <= until and s[1].get(k) is not None), None)
     moves = []
-    for k, label in ar.DIMS:  # each skill's latest measure, against its latest one from before this week
-        now_s = ar._score(last(k, now), g[k])
+    for k, label in ar.DIMS:  # each skill's score today (cur, as on the radar page), against its latest one from before this week
+        now_s = ar._score(cur[k]['index'], g[k])
         if now_s is not None:
             moves.append({'id': k, 'label': label, 'now': now_s, 'before': ar._score(last(k, week), g[k])})
             if __import__('next_service').phase1():  # 第一期 (loop.md P3 ②): 涨 / 跌 only past the threshold

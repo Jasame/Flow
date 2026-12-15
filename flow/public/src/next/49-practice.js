@@ -77,7 +77,7 @@
     // once (fresh: drawn from data just fetched)
     if (S.user && !fresh) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
     if (S.user) api('/api/next/radar').then(r => {
-      const el = document.getElementById('pSuggest'); if (el && r && r.gap && !(S.home && oneOn(S.home))) el.innerHTML = practiceTip(r, words);
+      const el = document.getElementById('pSuggest'); if (el && r && radarGap(r) && !(S.home && oneOn(S.home))) el.innerHTML = practiceTip(r, words);
     }).catch(() => { /* the plain suggestion stays */ });
   }
   // 雅思备考 (47-ielts-home.js; the 内测版 only: ieltsOn): one row to its page, on top of the right column
@@ -89,13 +89,14 @@
   const followRow = () => practiceRow(['#/follow', '跟读', '听一句，停一下，跟着说一句', 'mic'], 0, 'practice-follow');
   // 背稿 (53-recite.js): a row of 说和写, the same 内测版 switch
   const reciteRow = () => (S.user && phase1On() ? practiceRow(['#/recite', '背稿', '把要说的稿子一段一段背下来', 'voice'], 0, 'practice-recite') : '');
-  // 今天建议: the skill furthest from the learner's goal (能力雷达), else the words due, else today's plan. A white card
+  // 今天建议: the skill furthest from the learner's goal, or the check it needs first (能力雷达, radarGap), else the words due, else today's plan. A white card
   // (its icon the one accent tile on the page) and the page's one green button under it.
   const TIP_ICON = { '#/library': 'layers', '#/easy': 'read', '#/vocab/plan': 'cal', '#/mix': 'shuffle', '#/speak': 'chat', '#/write': 'docpen', '#/': 'docpen', '#/review': 'stack' };
   // words: {due, new} of today's share; only the due ones are 「等你复习」, new words are said as new (B9's audit 第 1 条)
   function practiceTip(radar, words) {
-    const d = radar && radar.dims.find(x => x.id === radar.gap), w = words || { due: 0, new: 0 };
-    const [href, head, sub, go, icon] = d ? [d.href, d.tip, `${d.label}离你的目标最远，先练它`, `去练${d.label}`, TIP_ICON[d.href] || 'target']
+    const d = radar && radarGap(radar), w = words || { due: 0, new: 0 };
+    const [href, head, sub, go, icon] = d && d.say === 'test' ? [DIM_TEST[d.id], `先测${d.label}`, testFirst(d), `去测${d.label}`, 'target']
+      : d ? [d.href, d.tip, d.say === 'do' ? zhEn(`今天练${d.label}`, `Practice ${zhEn(d.label)} today`) : `${ofScored(d)}${d.label}离你的目标最远，先练它`, `去练${d.label}`, TIP_ICON[d.href] || 'target']
       : w.due ? ['#/review', `有 ${w.due} 个词等你复习`, w.new ? `复习完还有 ${w.new} 个新词。` : '先复习再学新的，记得最牢。', '开始复习', 'stack']
       : w.new ? ['#/review', `今天还有 ${w.new} 个新词`, '背完今天的新词，再去练别的。', '开始背新词', 'stack']
       : ['#/', '先做今天的计划', '今日页已经按你的水平排好了顺序。', '打开今日', 'target'];

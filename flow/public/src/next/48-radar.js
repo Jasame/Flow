@@ -82,13 +82,22 @@
   // from its goal. Upright the radar and the figures side by side on top, the same blocks under them. A phone and a
   // computer show none of it (.rd-stats and .rd-right are drawn only inside the tablet queries) and keep 每一项 below.
   const RADAR_MIN = { vocab: 3, grammar: 5, reading: 6, listening: 8, speaking: 3, writing: 10 };  // minutes a check takes
+  // What may be said of the gap (ability_radar.gap_say): 'name' it is furthest from the goal (all: of all six skills, not
+  // only of those with a score), 'do' what to practise and no more (another skill has the same score), 'test' a check first
+  // (grammar scored by practice alone says how many points were done, not a level); null: nothing.
+  function radarGap(r) {
+    const s = 'gap_say' in r ? r.gap_say : r.gap ? { say: 'name', skill: r.gap, all: true } : null, d = s && r.dims.find(x => x.id === s.skill);  // an answer kept from before has r.gap alone
+    return d ? Object.assign({}, d, { say: s.say, all: s.all }) : null;
+  }
+  const ofScored = gap => (gap.all ? '' : '有分数的几项里，');
+  const testFirst = gap => `${gap.label}要先测一测，才知道离目标多远（约 ${RADAR_MIN[gap.id]} 分钟）。`;
   function radarStats(r, tested) {
-    const p = (S.home && S.home.profile) || {}, gap = r.gap && r.dims.find(d => d.id === r.gap);
+    const p = (S.home && S.home.profile) || {}, gap = radarGap(r);
     const cell = (k, v) => `<div class="rd-stat"><span>${k}</span><b>${v}</b></div>`;
-    return `<div class="rd-stats">${cell('现在大约', p.level && !levelUntested(p) ? esc(p.level) : '还没测')}${cell('测过', `${tested} / ${r.dims.length}`)}${cell('最该补', gap ? esc(gap.label) : '—')}</div>`;
+    return `<div class="rd-stats">${cell('现在大约', p.level && !levelUntested(p) ? esc(p.level) : '还没测')}${cell('测过', `${tested} / ${r.dims.length}`)}${cell(!gap || gap.say === 'name' ? '最该补' : gap.say === 'do' ? '先练' : '先测', gap ? esc(gap.label) : '—')}</div>`;
   }
   function radarSide(r, head, goText) {
-    const gap = r.gap && r.dims.find(d => d.id === r.gap);
+    const gap = radarGap(r);
     const rows = r.dims.map(d => `<div class="rd-row"><b class="rd-n">${esc(d.label)}</b>
         <span class="vbar rd-bar${d.score == null ? ' none' : ''}" role="img" aria-label="${esc(d.score == null ? zhEn('还没有数据') : zhEn(`${d.score} 分，目标 ${d.goal}`, `${d.score} points, goal ${d.goal}`))}"><i data-w="${d.score == null ? 0 : d.score}"></i></span>
         <b class="rd-lv">${d.score == null ? '—' : esc(d.level)}</b>
@@ -99,7 +108,8 @@
       return d.change === 'same' ? '<span class="tiny">差不多</span>' : 'change' in d ? radarMove(d, delta) || '—' : delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : delta === 0 ? '0' : '—'; };
     return `<div class="rd-right"><section class="rd-card rd-six" aria-labelledby="rdSixH"><div class="rd-h"><h2 id="rdSixH">六项</h2><a class="radar-goals" href="#/radar/goals" data-tap="radar-goals">调整目标 ›</a></div>${rows}</section>
       ${moved ? `<section class="rd-card rd-moves" aria-labelledby="rdMoveH"><h2 class="rd-k" id="rdMoveH">和上次比</h2><div class="rd-mv">${r.dims.map(d => `<div><span>${esc(d.label)}</span><b>${move(d)}</b></div>`).join('')}</div></section>` : ''}
-      <section class="rd-card rd-next">${gap ? `<a class="rd-next-t" href="${gap.href}"><b>先补${esc(gap.label)}</b><span>离目标最远</span><span class="rd-tip">${esc(gap.tip)}</span></a>`
+      <section class="rd-card rd-next">${gap && gap.say === 'test' ? `<a class="rd-next-t" href="${DIM_TEST[gap.id]}"><b>先测${esc(gap.label)}</b><span>测过才知道离目标多远</span></a>`
+        : gap ? `<a class="rd-next-t" href="${gap.href}"><b>${gap.say === 'do' ? '先练' : '先补'}${esc(gap.label)}</b>${gap.say === 'do' ? '' : `<span>${ofScored(gap)}离目标最远</span>`}<span class="rd-tip">${esc(gap.tip)}</span></a>`
         : `<div class="rd-next-t"><b>${head}</b><span>每项 3–8 分钟，可以分几次测。</span></div>`}
         <a class="rd-btn" href="${gap ? DIM_TEST[gap.id] : '#/radar/test'}" data-tap="radar-go">${gap ? `去测${esc(gap.label)} · 约 ${RADAR_MIN[gap.id]} 分钟` : goText}</a></section></div>`;
   }
@@ -109,7 +119,7 @@
     const got = await Promise.all([api('/api/next/radar'), phase1On() ? api('/api/next/path').catch(() => null) : null]);
     const r = got[0], route = got[1] && got[1].path ? got[1] : null;
     const prev = r.before ? (r.history.find(h => h.created === r.before) || {}).scores : null;
-    const known = r.dims.filter(d => d.score != null);
+    const known = r.dims.filter(d => d.score != null), gap = radarGap(r);
     // One screen first (the user: 一个屏幕能展示的内容就展示掉): the title, the radar with its six names, the one green
     // button. What the page also had (goals, each skill's detail, the estimate from practice) comes below, nothing dropped.
     // 测过 means a check was done (d.assessed); a score can also be an estimate from practice, and the line in the card says so
@@ -131,8 +141,8 @@
           ${d.score == null ? `<div class="small muted">还没有数据 · <a class="link" href="${DIM_TEST[d.id]}">测一测</a></div>` : `
           <div class="rbar"><span class="vbar"><i data-w="${d.score}"></i></span><b class="num">${d.score}</b>${'change' in d ? radarMove(d, delta) : delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : ''}${spark(r.history.map(h => h.scores[d.id]))}</div>
           <div class="tiny muted">${zhEn(`现在约 ${esc(d.level)} · ${CONF[d.confidence] || ''}${d.assessed ? '（' + zhDate(d.assessed) + ' 测评）' : '（来自平时练习）'}`, `Now about ${esc(d.level)} · ${radarWhen(d)}`)}${d.ai ? zhEn(' · AI 单次估计', ' · one AI estimate') : ''}
-            · <a class="link" href="${DIM_TEST[d.id]}">${!d.assessed ? '去测' : d.due ? zhEn('该测了', 'Retest now') : '重测'}</a>${r.gap === d.id ? `<a class="link rgap" href="${d.href}">差距最大：${esc(d.tip)}</a>` : ''}</div>`}</div>`; }).join('')}
-        ${r.gap ? `<p class="small muted radar-gap">${esc(r.dims.find(d => d.id === r.gap).label)}离目标最远，每天的计划会多安排这方面的练习。</p>` : ''}</section>
+            · <a class="link" href="${DIM_TEST[d.id]}">${!d.assessed ? '去测' : d.due ? zhEn('该测了', 'Retest now') : '重测'}</a>${gap && gap.id === d.id && gap.say !== 'test' ? `<a class="link rgap" href="${d.href}">${gap.say === 'do' ? '' : '差距最大：'}${esc(d.tip)}</a>` : ''}</div>`}</div>`; }).join('')}
+        ${gap && gap.say !== 'do' ? `<p class="small muted radar-gap">${gap.say === 'test' ? esc(testFirst(gap)) : `${ofScored(gap)}${esc(gap.label)}离目标最远，每天的计划会多安排这方面的练习。`}</p>` : ''}</section>
       <p class="muted small radar-about">${esc(r.note)}</p>
       <details class="card flat fold" id="abFold"><summary><b>按平时练习估计</b><span class="tiny muted">近 45 天 · 8 项，含翻译和发音</span></summary><div id="abSlot"><p class="muted small"><span class="spin"></span></p></div></details></div>`;
     document.body.classList.add('wide-radar');  // a tablet's two columns (99-zz-tablet-b5.css); route() takes it off again (clearWide)

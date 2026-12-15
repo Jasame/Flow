@@ -100,7 +100,9 @@
     '每一项': 'Each skill', '调整目标 ›': 'Edit goals ›', '还没有数据': 'No data yet', '测一测': 'Test it', '重测': 'Retest',
     // the page on a tablet (99-zz-tablet-b5.css): three figures, the six rows, since last time, the one button
     '现在大约': 'Now about', '还没测': 'Not tested', '测过': 'Tested', '最该补': 'Work on', '六项': 'Six skills', '平时练习': 'From practice',
-    '和上次比': 'Since last time', '先补{x}': '{1} first', '离目标最远': 'Furthest from your goal', '去测{x}': 'Test {1}',
+    '和上次比': 'Since last time', '先补{x}': '{1} first', '离目标最远': 'Furthest from your goal', '有分数的几项里，离目标最远': 'Furthest from your goal, of those with a score',
+    '先测{x}': 'Test {1} first', '先练{x}': 'Practice {1} first', '先测': 'Test first', '先练': 'Practice first', '测过才知道离目标多远': 'A test shows how far your goal is', '去测{x}': 'Test {1}',
+    '有分数的几项里，{x}离目标最远，每天的计划会多安排这方面的练习。': 'Furthest from its goal, of the skills with a score: {1}. Your daily plan gives it more practice.',
     '差距最大：{x}': 'Biggest gap: {1}', '{x}离目标最远，每天的计划会多安排这方面的练习。': '{1} is furthest from its goal, so your daily plan gives it more practice.',
     '雷达图上 100 分 = 稳定达到你设定的目标等级。分数是根据测评和平时练习做出的估计，用来安排学习，不是考试成绩。':
       '100 on the radar means you reliably reach your goal level. Scores are estimates from tests and practice, used to plan study. They are not exam scores.',
