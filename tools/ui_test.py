@@ -3425,6 +3425,16 @@ def mix_point_check(browser):
     rows = pg.evaluate("[...document.querySelectorAll('.mix-done .nrow b')].map(b => b.textContent)")
     check(dev, '混着练一轮: six questions on four points, the point not named before an answer, all four at the end',
           (n, len(rows), title in rows, title in before, '6 道题，4 个点' in before) == (6, 4, True, False, True), (n, rows, before[:80]))
+    way = []
+    for nid, state in (('voice-basic', {'key': 'tried', 'watch': True, 'highest': 'later_day', 'proof': {'kind': 'recover', 'to': 'later_day', 'need': 2}}),
+                       ('tense-past', {'key': 'met', 'watch': True, 'highest': None, 'proof': {'kind': 'beat_chance', 'to': 'independent', 'need': 4}})):
+        pg.route('**/api/next/node?id=' + nid + '*', (lambda s: lambda route: route.fulfill(
+            json={**route.fetch().json(), 'status': 'watch', 'state': {'notes': [], **s}}))(state))
+        pg.goto(BASE + '/#/graph'); pg.wait_for_selector('.gnext', timeout=8000)
+        pg.goto(BASE + '/#/graph/' + nid); pg.wait_for_selector('#nodeProof', timeout=8000)
+        way.append((pg.get_attribute('.node-head .row .btn', 'href'), '不看讲解再连对 2 题' in pg.inner_text('#nodeProof')))
+    check(dev, '需要巩固: a point once right goes back up by a round without its lesson, one never right starts with the lesson',
+          way == [('#/mix/node/voice-basic', True), (None, False)], way)
     pg.route('**/api/next/mix?set=*', lambda route: route.fulfill(json={'items': [], 'kind': route.request.url.split('set=')[1], 'nodes': [], 'left': 0, 'note': None}))
     said = []
     for kind in ('firm', 'recheck'):
