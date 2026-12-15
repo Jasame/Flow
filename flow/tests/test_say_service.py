@@ -566,8 +566,8 @@ class RetestTests(Base):
     def test_dealing_with_it_another_way_is_the_goal_met_without_the_line(self):
         q = {'ability': 'use', 'unit': CATCH, 'scene': 'p2'}
         _, s = sg.sense(CATCH)
-        ss._outcome(self.c, 1, q, sg.scene(s, 'p2'), 'say:op-a', 'other_way', 'rule')
-        ss._outcome(self.c, 1, q, sg.scene(s, 'p2'), 'say:op-b', 'sense_mismatch', 'rule')
+        ss._outcome(self.c, 1, q, sg.scene(s, 'p2'), 'say:op-a', 'other_way')
+        ss._outcome(self.c, 1, q, sg.scene(s, 'p2'), 'say:op-b', 'sense_mismatch')
         rows = [tuple(r) for r in self.c.execute('SELECT goal_met, target_used, pragmatic_ok FROM task_outcomes ORDER BY id')]
         self.assertEqual(rows, [(1, 0, None), (None, 0, None)])
 
@@ -576,7 +576,7 @@ class RetestTests(Base):
         q = {'ability': 'use', 'unit': EAR, 'scene': p['id']}
         self.assertEqual(ss._verdict(q, p, 'exact', 0), (0, 'rule', None))
         self.assertEqual(ss._verdict(q, p, 'none', 0), (None, 'self', None))
-        ss._outcome(self.c, 1, q, p, 'say:op-c', 'equivalent', 'rule')
+        ss._outcome(self.c, 1, q, p, 'say:op-c', 'equivalent')
         self.assertEqual(tuple(self.c.execute('SELECT goal_met, target_used, pragmatic_ok FROM task_outcomes').fetchone()), (0, 1, 0))
 
     def misfits(self):
@@ -594,18 +594,18 @@ class RetestTests(Base):
         return q
 
     def test_only_the_line_alone_is_the_mistake_where_it_does_not_fit(self):
-        last = lambda: tuple(self.c.execute('SELECT goal_met, target_used, pragmatic_ok, evaluator FROM task_outcomes ORDER BY id DESC').fetchone())
+        rows = lambda op: [tuple(r) for r in self.c.execute('SELECT goal_met, target_used, pragmatic_ok, evaluator FROM task_outcomes WHERE attempt=? ORDER BY id', ('say:' + op,))]
         # the learner did decide, and only said one of the lines beside it
         o = self.send(self.to_scene(EAR, 'p4'), text="Book it now, and let's see how it goes.", operation_id='op-mixed-001')
         self.assertEqual((o['match'], o['fits'], o['self'], o['goal_zh']), ('mixed', False, True, '给出一个明确的决定'))
-        self.assertEqual(last(), (None, 1, None, 'self'))
+        self.assertEqual(rows('op-mixed-001'), [(None, 1, None, 'rule')])  # what the rules saw, before and after the learner's word
         self.assertEqual((self.events()[-1]['correct'], self.events()[-1]['evaluator']), (None, 'self'))
         self.assertEqual(ss.self_rate(self.c, 1, {'operation_id': 'op-mixed-001', 'rating': 'hard'})[1], 200)
-        self.assertEqual(last(), (1, 1, None, 'self'))
+        self.assertEqual(rows('op-mixed-001'), [(None, 1, None, 'rule'), (1, None, None, 'self')])
         # nothing but the line
-        o = self.send(self.to_scene('say:reply-when-free/no-rush', 'p4'), text='Oh, no rush. Thanks!')
+        o = self.send(self.to_scene('say:reply-when-free/no-rush', 'p4'), text='Oh, no rush. Thanks!', operation_id='op-alone-001')
         self.assertEqual((o['match'], o['fits'], o['self'], o['goal_zh']), ('exact', False, False, '说清楚你明天上午开会前就要'))
-        self.assertEqual(last(), (0, 1, 0, 'rule'))
+        self.assertEqual(rows('op-alone-001'), [(0, 1, 0, 'rule')])
         self.assertEqual((self.events()[-1]['correct'], self.events()[-1]['evaluator']), (0, 'rule'))
         for text, want in [("Let's play it by ear. We'll decide when we know more.", 'exact'), ("Yes. Let's see how it goes.", 'mixed')]:
             it, s = sg.sense(EAR)  # with the sentence its own page teaches after it: still the mistake; a yes is the decision asked for
@@ -614,9 +614,16 @@ class RetestTests(Base):
     def test_the_learners_word_on_an_unknown_answer(self):
         q = self.to_retest()
         self.send(q, text='The number one more time please', operation_id='op-own-00001')
-        self.assertIsNone(self.c.execute('SELECT goal_met FROM task_outcomes').fetchone()[0])
-        self.assertEqual(ss.self_rate(self.c, 1, {'operation_id': 'op-own-00001', 'rating': 'hard'})[1], 200)
-        self.assertEqual([tuple(r) for r in self.c.execute('SELECT goal_met, evaluator FROM task_outcomes')], [(1, 'self')])
+        rows = lambda: [tuple(r) for r in self.c.execute('SELECT goal_met, target_used, pragmatic_ok, evaluator FROM task_outcomes ORDER BY id')]
+        self.assertEqual(rows(), [(None, 0, None, 'rule')])
+        for _ in range(2):  # tapped once, sent twice
+            self.assertEqual(ss.self_rate(self.c, 1, {'operation_id': 'op-own-00001', 'rating': 'hard'})[1], 200)
+        self.assertEqual(rows(), [(None, 0, None, 'rule'), (1, None, None, 'self')])
+
+    def test_not_recalled_is_the_learners_word_too(self):
+        self.send(self.to_retest(), skip=True)
+        self.assertEqual([tuple(r) for r in self.c.execute('SELECT goal_met, target_used, pragmatic_ok, evaluator FROM task_outcomes ORDER BY id')],
+                         [(None, 0, None, 'rule'), (0, None, None, 'self')])
 
 
 class ApartTests(Base):
@@ -729,6 +736,24 @@ class PrivacyTests(Base):
         self.assertNotIn('use', [q['ability'] for q in self.round()])
         self.assertEqual(len(ss.kept(self.c, 1)['items']), 1)
         self.assert_days_only()
+
+    def test_after_deleting_the_days_studied_and_the_words_reviewed_stay_as_they_were(self):
+        self.to_retest()
+        self.c.execute("INSERT INTO next_cards(id,user_id,text,norm,kind,meaning,state,due,created) VALUES(900,1,'commute','commute','word','通勤','review',?,?)", (self.t, self.t - 9 * DAY))
+        for at in (self.t - 3 * DAY, self.t):  # a word reviewed on a day with a line, and today
+            self.c.execute("INSERT INTO next_reviews(user_id,card,rating,created,mode) VALUES(1,900,'good',?,'recall')", (at,))
+        self.c.commit()
+        seen = lambda: (sorted(ps.study_day_kinds(self.c, 1, 0)), nx.stats(self.c, 1)['reviews_week'],
+                        self.c.execute('SELECT COUNT(*), MAX(created) FROM next_reviews WHERE user_id=1 AND ' + vs.CARD_REVIEW).fetchone()[:], vs._answers_today(self.c, 1, self.t))
+        before = seen()
+        self.assertGreater(len(before[0]), 2)
+        self.assertEqual(before[2][0], 2)
+        ss.remove(self.c, 1, {'unit': CATCH})
+        self.assertEqual(seen(), before)
+        self.keep(); self.later(1)
+        self.pick(self.one()); before = seen()
+        self.assertEqual(history_service.delete_all(self.c, 1, {'mistakes': False})[1], 200)
+        self.assertEqual(seen(), before)
 
     def assert_days_only(self):
         """Of every answer only the time is left, for the days studied: no line, question, rating or time taken."""

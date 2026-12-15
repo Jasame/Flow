@@ -17,7 +17,10 @@ not there is answered 「还没有这一句」. The learner may keep the line. F
   what the lists do not know, and another sense's line, are never a miss: the learner says how it went (at most 模糊). So
   too in a scene where the line does not belong, unless the line is the whole answer.
 - Evidence as G1's contract has it (handoff-1215/G1-events.md): nodes u:<ability>:<unit>, families uf:/tf:, task_outcomes
-  for the retests. Only classes, hints and times are kept, never what was typed or looked up.
+  for the retests: what the rules saw in one row, the learner's own word (the goal alone) in another. Only classes, hints
+  and times are kept, never what was typed or looked up.
+- To read it: the rules judge only some answers, and not a random part of them. A rate of right answers counts every first
+  answer, the unjudged too, and says how many those were (details.match is always there; G1, 2026-12-15).
 """
 import datetime
 import hashlib
@@ -415,14 +418,19 @@ def _schedule(c, uid, r, rating, now):
     return n
 
 
-def _outcome(c, uid, q, p, source, match, evaluator, goal=None):
+def _outcome(c, uid, q, p, source, match):
+    """What the rules see of an answer in a new scene, in a row of its own (evaluator rule): whether the line was said and,
+    where they can tell, whether it did the job and fitted. The learner's word never goes into it (G1, 2026-12-15)."""
     used = int(match in sg.RIGHT or match == 'mixed')
     if p.get('expect') == 'not_target':
-        met, fits = (0, 0) if match in sg.RIGHT else (goal, None)
+        met, fits = (0, 0) if match in sg.RIGHT else (None, None)
     else:
-        met, fits = (1, 1) if used else (1, None) if match == 'other_way' else (goal, None)
-    ev.outcome(c, uid, f"{q['unit']}#{p['id']}", family('use', q['unit'], p['id']), source, met, evaluator, q['unit'],
-               target_used=used, pragmatic_ok=fits)
+        met, fits = (1, 1) if used else (1, None) if match == 'other_way' else (None, None)
+    _task(c, uid, q, source, met, 'rule', target_used=used, pragmatic_ok=fits)
+
+
+def _task(c, uid, q, source, met, evaluator, **seen):
+    ev.outcome(c, uid, f"{q['unit']}#{q['scene']}", family('use', q['unit'], q['scene']), source, met, evaluator, q['unit'], **seen)
 
 
 def _reply(c, uid, q, it, s, match, about, now):
@@ -484,7 +492,9 @@ def answer(c, uid, data):
                    (now - r['last']) / DAY if r['last'] and n else None, n['stability'] if n else None))
         _book(c, uid, q, s, source, match, correct, evaluator, support, ms, now)
         if q['ability'] == 'use':
-            _outcome(c, uid, q, p, source, match, evaluator, 0 if match == 'skip' else None)
+            _outcome(c, uid, q, p, source, match)
+            if match == 'skip':  # 想不起来 is the learner's word
+                _task(c, uid, q, source, 0, 'self')
         if q['ability'] == 'read' and n and (n['stability'] or 0) >= UNLOCK and n['state'] == 'review':
             _add(c, uid, it, s, 'recall', now)
         return _reply(c, uid, q, it, s, match, about, now), 200
@@ -525,7 +535,7 @@ def self_rate(c, uid, data):
             q = {'ability': ability, 'unit': unit, 'scene': d.get('scene')}
             c.execute('UPDATE learning_events SET details=? WHERE id=?', (json.dumps({**d, 'rating': rating}), e['id']))
             if ability == 'use':
-                _outcome(c, uid, q, sg.scene(s, d['scene']), source, d['match'], 'self', int(rating == 'hard'))
+                _task(c, uid, q, source, int(rating == 'hard'), 'self')  # the goal alone: that the line was said is the rules' row
             elif ability in rows and (rows[ability]['last'] or 0) < e['created']:
                 # as of when it was answered; a newer answer (another device, the next day) has the last word on the schedule
                 r = rows[ability]
