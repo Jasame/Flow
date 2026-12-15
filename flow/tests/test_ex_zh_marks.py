@@ -73,7 +73,7 @@ class QuotedChineseTests(unittest.TestCase):
 
 class LookupTests(unittest.TestCase):
     def sense(self, lang):
-        stubs = ('const S = { user: 1 }, aiMark = () => "", needLogin = () => {}, toast = () => {};\n'
+        stubs = ('const S = { user: 1 }, aiMark = () => "", needLogin = () => {}, toast = () => {}, sameRid = () => "ls-1";\n'
                  'const b = {}, box = { innerHTML: "", querySelector: s => s === "#senseAsk" ? b : null };\n'
                  f'const api = async () => ({{ lang: {json.dumps(lang)}, sense: {{ pos: "n.", sense: "meaning", note: "note" }} }});\n')
         return node(lang, stubs + cut('30-lookup.js', '  async function senseAsk(') + 'await senseAsk(box, "w", "s", null); console.log(JSON.stringify(box.innerHTML));')
@@ -91,7 +91,7 @@ class LookupTests(unittest.TestCase):
 
     def test_a_word_the_dictionary_lacks(self):
         h = self.senses('en')
-        self.assertIn('data-ex-block', h); self.assertIn('<div class="lk-senses"><p data-ex>first</p></div>', h)
+        self.assertIn('data-ex-block', h); self.assertIn('<div class="lk-senses" data-ex-block><p data-ex>first</p></div>', h)
         h = self.senses('zh')
         self.assertNotIn('data-ex', h); self.assertIn('<div class="lk-senses" data-zh><p>first</p></div>', h)
 
@@ -108,6 +108,35 @@ class HintAndRadarTests(unittest.TestCase):
         detail = cut('48-radar.js', '<div class="stack" data-ex-block>', '`, null, edited')
         self.assertIn('<span class="muted" data-ex>${esc(f.why)}</span>', detail)
         self.assertEqual(detail.count('<div'), detail.count('</div>'))  # the block closes after the corrections
+
+
+class ButtonPlaceTests(unittest.TestCase):
+    def test_a_chats_button_follows_its_last_explanation_and_other_blocks_keep_it_after_them(self):
+        # a stand-in DOM: a list of siblings, and the block's explanation lines
+        run = """
+const list = [], el = name => ({ name, classList: { contains: c => c === name }, closest() { return this.line; },
+  querySelector: () => ({}), setAttribute() {}, get nextElementSibling() { return list[list.indexOf(this) + 1] || null; },
+  insertAdjacentElement(_, x) { if (list.includes(x)) list.splice(list.indexOf(x), 1); list.splice(list.indexOf(this) + 1, 0, x); } });
+const EXZH_SHOW = '', exZhToggle = () => {}, document = { createElement: () => el('row') };
+""" + cut('31-ex-zh.js', '  function exZhRow(block) {') + """
+const names = () => list.map(x => x.name).join(' '), out = [];
+const fix = (n) => { const f = el(n); f.line = f; return { closest: () => f, f }; };
+const lines = [], chat = el('chat'); chat.querySelectorAll = () => lines;
+const one = fix('fix1'), two = fix('fix2');
+list.push(chat, one.f, el('ai1'));
+exZhRow(chat); out.push(names());
+lines.push(one); exZhRow(chat); out.push(names());
+list.push(two.f, el('ai2')); lines.push(two); exZhRow(chat); exZhRow(chat); out.push(names());
+list.length = 0;
+const card = el('card'); card.querySelectorAll = () => [one]; list.push(card, el('button'));
+exZhRow(card); exZhRow(card); out.push(names());
+console.log(JSON.stringify(out));
+"""
+        self.assertEqual(node('en', run), ['chat row fix1 ai1', 'chat fix1 row ai1', 'chat fix1 ai1 fix2 row ai2', 'card row button'])
+
+    def test_the_scene_line_and_the_dictionarys_senses_are_each_their_own_piece(self):
+        self.assertIn('<div class="scene small"${r.scene ? \' data-ex\' : \'\'}>', src('46-speak.js'))  # the Chinese after the role note too
+        self.assertNotIn('<div class="lk-ai stack-s"${', src('51-lookup.js'))  # the button under the senses, not the card's actions
 
 
 if __name__ == '__main__':

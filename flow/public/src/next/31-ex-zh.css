@@ -1,6 +1,10 @@
 /* 看中文 under the AI's English explanations (31-ex-zh.js): the Chinese under its line, grey; the button row under the block */
-.ex-zh{display:block;margin-top:3px;font-size:var(--t-sub);line-height:1.5;color:var(--muted)}
+.ex-zh{display:block;margin-top:3px;font-size:min(1em,var(--t-sub));line-height:1.5;color:var(--muted)}
 [data-exzh=off] .ex-zh{display:none}
 .ex-zh-row{display:flex;align-items:center;gap:8px;margin:6px 0 2px}
 .ex-zh-row .busy{opacity:.55}
+/* a dictionary page's AI senses: each with its Chinese. A dialog's chat: the button on its line's side */
+.lk-senses .ex-zh{margin-bottom:8px}
+.chat .msg.me>.ex-zh-row{justify-content:flex-end}
+.chat .scene+.ex-zh-row{justify-content:center}
 body.wide-speak #dlgIn>#dlgHint .ex-zh-row{justify-content:center}
