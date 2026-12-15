@@ -102,7 +102,14 @@
     //   page as the screen turns or a keyboard goes (jump; when the scroll came first, sized puts it right).
     // - A finger drawn slowly moves the page a pixel or less at a time: the steps are added up, not each one looked at
     //   by itself and found too small.
-    let tail = null, due = 0, atEnd = true, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0;
+    // - Reading back holds until the learner is at the end again, by scrolling there or by a key of the bar (send, the
+    //   record key, 「有新回答」). A new line does not end it: the answer come while they read an earlier line stays
+    //   under the bar, and 「有新回答」 over the bar says so and goes there (news: something came or grew under the bar
+    //   since they left). 46-speak.js asks chat.dataset.back before its own scrolling to a new line or to the box.
+    let tail = null, tailH = 0, due = 0, atEnd = true, news = false, byHand = 0, lastY = 0, jump = 0, hold = 0, later = 0, own = 0, left = 0;
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'btn small dlg-new'; more.hidden = true;  // shown only while reading back, which a phone's page never is
+    more.textContent = zhEn('有新回答', 'New reply') + ' ↓'; box.insertBefore(more, box.firstChild);
+    const mark = () => { if (atEnd) { news = false; delete chat.dataset.back; } else chat.dataset.back = '1'; more.hidden = atEnd || !news; };
     const HAND = ['touchmove', 'wheel', 'keydown', 'mousedown'];
     const vv = window.visualViewport;
     const where = () => {
@@ -123,17 +130,19 @@
       if (gone()) return;
       const w = where();
       if (!w) { tail = chat.lastElementChild; return; }
-      const fresh = w.m !== tail; tail = w.m;
-      if (fresh) atEnd = true;
+      const fresh = w.m !== tail, h = w.m.offsetHeight;
+      if (!atEnd && (fresh || h > tailH) && w.under > 1) news = true;
+      tail = w.m; tailH = h;
+      if (!atEnd) { mark(); return; }  // reading back
       const wait = hold - Date.now();
       if (!fresh && wait > 0) { clearTimeout(later); later = setTimeout(soon, wait + 20); return; }
-      if (!atEnd || w.under <= 1) return;  // reading back; or clear of the bar already
+      if (w.under <= 1) return;  // clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
       if (by < 0) own = Date.now() + 700;
       if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED || Date.now() < jump ? 'auto' : 'smooth' });
     };
     function soon() { if (!due) due = requestAnimationFrame(clear); }
-    function sized() { const now = Date.now(); if (now - left < 500) atEnd = true; left = 0; jump = now + 1300; soon(); setTimeout(soon, 400); setTimeout(soon, 1000); }
+    function sized() { const now = Date.now(); if (now - left < 500) { atEnd = true; mark(); } left = 0; jump = now + 1300; soon(); setTimeout(soon, 400); setTimeout(soon, 1000); }
     // where the learner's own scrolling has left the page
     function scrolled() {
       const now = Date.now(), y = vv ? vv.pageTop : scrollY, back = y < lastY - 1;
@@ -143,13 +152,14 @@
       if (handed) { byHand = now + 400; hold = Math.max(hold, now + 200); }
       const w = where();
       if (!w) return;
-      if (w.under <= 24 || w.over <= 24) atEnd = true;
-      else if (back && atEnd && (handed || (now > jump && now > own))) { atEnd = false; left = handed ? 0 : now; }
+      if (w.under <= 24 || w.over <= 24) { if (!atEnd) { atEnd = true; mark(); } }
+      else if (back && atEnd && (handed || (now > jump && now > own))) { atEnd = false; left = handed ? 0 : now; mark(); }
     }
     function hand(e) { if (e.type === 'touchmove' || e.type === 'wheel' || !box.contains(e.target)) { byHand = Date.now() + 1200; hold = Date.now() + 400; } }
     if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
     if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
     lastY = vv ? vv.pageTop : scrollY;
+    box.addEventListener('click', e => { if (atEnd || !e.target.closest('button')) return; atEnd = true; hold = 0; mark(); soon(); }, true);
     addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', sized);
     HAND.forEach(n => addEventListener(n, hand, { passive: true }));
     if (vv) vv.addEventListener('resize', sized);

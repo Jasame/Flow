@@ -4166,6 +4166,39 @@ def speak_bar_check(browser):
     pg.wait_for_timeout(900); y2 = pg.evaluate('scrollY')
     check(dev, '口语情景, the answer whole: back at the start with no hand on the page, an earlier line opening does not throw the page to the end',
           y0 > 100 and y2 <= 2 and not errors, {'at the end': y0, 'after the line opened': y2, 'errors': errors[:1]})
+    # Waiting for the answer, the learner goes back to read an earlier line: the answer coming, and growing, leaves the
+    # page there; 「有新回答」 comes up over the bar (a key a finger can hit), and a touch on it goes to the answer, which
+    # the page then follows again. Nothing new under the bar: no such key.
+    MORE = """() => { const b = document.querySelector('#dlgIn .dlg-new'), r = b && b.getBoundingClientRect();
+      return b ? { shown: !b.hidden && r.height > 0, h: Math.round(r.height), text: b.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, back: document.getElementById('chat').dataset.back || '' } : null; }"""
+    ctx.close()  # a round is 8 lines: a new one
+    ctx, pg, seen, errors = talk(1180, 820, True, lines=2, motion='no-preference')
+    cdp = ctx.new_cdp_session(pg); pg.evaluate(STREAM)
+    pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'I want a large latte, please.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000)
+    pg.wait_for_function("() => { const m = document.getElementById('chat').lastElementChild; return m.classList.contains('dlg-wait') && m.getBoundingClientRect().bottom <= document.getElementById('dlgIn').getBoundingClientRect().top + 1; }", timeout=8000)
+    pg.wait_for_timeout(500); y0 = pg.evaluate('scrollY'); tries = 0
+    while tries < 5 and pg.evaluate('scrollY') > y0 - 100:
+        flick(260); tries += 1
+    y1 = pg.evaluate('scrollY'); m0 = pg.evaluate(MORE)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': parts[0]})); pg.wait_for_timeout(700)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 1, 'text': parts[1]})); pg.wait_for_timeout(700)
+    y2 = pg.evaluate('scrollY'); m1 = pg.evaluate(MORE); x = pg.evaluate(READ); pg.screenshot(path=str(OUT / 'tablet-speak-1180-new-reply.png'))
+    check(dev, '口语情景, waiting for the answer and gone back to read: the answer coming does not pull the page down, and 「有新回答」 is over the bar (56 px or more), not before there is one',
+          y1 <= y0 - 100 and abs(y2 - y1) <= 2 and x['ai'] and x['bottom'] > x['bar'] and m0 and not m0['shown'] and m1 and m1['shown'] and m1['h'] >= 56 and '有新回答' in m1['text'] and not errors,
+          {'at the end': y0, 'after the finger': y1, 'after the answer came': y2, 'last': x['bottom'], 'bar': x['bar'], 'key before': m0, 'key after': m1, 'errors': errors[:1]})
+    if m1 and m1['shown']:
+        pg.touchscreen.tap(m1['x'], m1['y'])
+    pg.wait_for_timeout(900); xa = pg.evaluate(READ); m2 = pg.evaluate(MORE)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 2, 'text': parts[2]})); pg.wait_for_timeout(900); xb = pg.evaluate(READ)
+    check(dev, '口语情景, 「有新回答」 touched: the answer is above the bar, the key is gone, and the next sentence is followed again',
+          clear(xa) and clear(xb) and m2 and not m2['shown'] and not errors, {'after the touch': (xa['bottom'], xa['bar']), 'after one more sentence': (xb['bottom'], xb['bar']), 'key': m2, 'errors': errors[:1]})
+    # reading back when the answer is whole: the words on the screen do not move (the box was scrolled to, 22 to 44 px)
+    tries = 0; y0 = pg.evaluate('scrollY')
+    while tries < 5 and pg.evaluate('scrollY') > y0 - 100:
+        flick(260); tries += 1
+    y1 = pg.evaluate('scrollY'); finish(pg); y2 = pg.evaluate('scrollY')
+    check(dev, '口语情景, gone back to read and the answer is whole: the page stays where it is, to the pixel',
+          y1 <= y0 - 100 and abs(y2 - y1) <= 1 and not errors, {'at the end': y0, 'after the finger': y1, 'after the answer was whole': y2, 'errors': errors[:1]})
     ctx.close()
     # the screen turned upright some seconds after the learner scrolled by hand (back, and to the end again), the browser
     # throwing the page to its top first as iOS does: that jump is not the learner reading back, the last answer is in sight
