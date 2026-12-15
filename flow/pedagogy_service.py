@@ -84,7 +84,7 @@ def next_step(c,uid,queue=None,return_to=None,missions=None,detours_only=False):
  # With a saved stage in progress, its next task is the next step; nothing else competes with it.
  if any(m['status']=='active' for m in missions):return None
  # Before any learning record exists, the start flow (starting check or first lesson) leads instead.
- if not c.execute('SELECT 1 FROM learning_events WHERE user_id=? LIMIT 1',(uid,)).fetchone():return None
+ if not c.execute("SELECT 1 FROM learning_events WHERE user_id=? AND node NOT LIKE 'u:%' LIMIT 1",(uid,)).fetchone():return None
  t=grammar_target(c,uid,queue=queue)
  if not t:return None
  return {'type':'grammar','node':t['node'],'title':('复习：' if t['purpose'] in ('repair','unassisted','delayed','transfer') else '学习：')+t['title'],'purpose':t['purpose'],'reason':t['reason'],'basis':t['basis'],'minutes':4,'return_to':back,'policy':POLICY}

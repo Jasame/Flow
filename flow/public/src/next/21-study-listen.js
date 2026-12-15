@@ -557,7 +557,7 @@
           const k = st.bf.k, qi = m.listen_qs[k], pick = Number(b.dataset.bf);
           pane.querySelectorAll('[data-bf]').forEach(x => { x.disabled = true; });
           let r;
-          try { r = await api('/api/next/listen-check', { pack: id, index: qi, choice: pick, operation_id: rid('lc') }); }
+          try { r = await api('/api/next/listen-check', { pack: id, index: qi, choice: pick, operation_id: rid('lc'), support: st.blind ? 0 : 2 }); }
           catch (e) { toast(e.network ? '没联网：先看原文' : e.message); return bfOpen(null); }
           pane.querySelectorAll('[data-bf]').forEach(x => { if (Number(x.dataset.bf) === r.answer) x.classList.add('right'); });
           if (!r.correct) b.classList.add('wrong'); else st.bf.right++;

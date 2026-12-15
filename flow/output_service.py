@@ -135,6 +135,8 @@ def retell(c, uid, data):
 
     def save_records(r, rid):
         sk.log(c, uid, 'speaking' if audio else 'writing', 'retell', retell_score(r), nx.cefr(p), p['id'], commit=False)
+        nx._evidence(c, uid, 'speak:' + p['id'], 'ai:' + rid, 'retell', 'sp:retell:' + p['id'], 'sf:' + nx._material(p) + ':retell',
+                     'speak' if audio else 'write', 'speech' if audio else 'type', support=nx.ER.client_level(data))
         if not audio:  # 周报的「这周」: written sentences only (spoken words are never kept)
             __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'retell', rid, data.get('assisted'), source=p.get('body', ''))
             __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」: typed only (a recording has its transcript)
@@ -333,6 +335,8 @@ def dialog(c, uid, data):
 
     def save_dialog(r, rid):
         sk.log(c, uid, 'speaking', 'dialog', r['score'], nx.cefr(p), p['id'], commit=False)
+        nx._evidence(c, uid, 'speak:' + p['id'], 'ai:' + rid, 'dialog', 'sp:dialog:' + p['id'], 'sf:' + nx._material(p) + ':dialog',
+                     'speak' if audio else 'write', 'speech' if audio else 'type', support=nx.ER.client_level(data))
         sk.mistakes_from_changes(c, uid, r['fixes'], '', 'speaking', p['id'], request_id=rid, kind='dialog', commit=False)
 
     options = {'wrap': turn.invoke} if turn else {}
@@ -898,6 +902,8 @@ def say(c, uid, data):
                          (uid, key, time.time() - 7 * 86400)).fetchone()
         # a reference verdict counts as practice (today's 发音 step) at a neutral 0.5: never one of the two misses, no pull on 能力
         sk.log(c, uid, 'pronunciation', 'say', 0.5 if r.get('tentative') else 1.0 if r['ok'] else 0.0, pack=key, commit=False)
+        # the word is on the screen while it is said: level 2
+        __import__('next_service')._evidence(c, uid, key, 'ai:' + rid, 'say', 'sp:' + key, 'sf:' + key, 'speak', 'speech', support=2)
         r['confirmed'] = not r.get('tentative') and not r['ok'] and last is not None and last['score'] == 0
         if r['confirmed']:
             # ai_note: the model wrote the tip (the local judge's comes from the fixed sound tips)
