@@ -1240,7 +1240,7 @@
       var shown = items.slice(0, CT.limit);
       var er = function (e) { var t = (e.easy || 0) + (e.ok || 0) + (e.hard || 0); return t ? '<span title="容易 / 正好 / 难">' + (e.easy || 0) + ' / ' + (e.ok || 0) + ' / ' + (e.hard || 0) + '</span>' : '<span class="muted">—</span>'; };
       main.innerHTML =
-        '<div class="head-row"><div><h1>材料</h1><p class="muted">学员在书库、今日、练习里能看到的材料。「学过的人」是做过任何一步的人数；「学完」是做到「用出来」的比例；轻松读的评价是读完后选的「容易 / 正好 / 难」。</p></div>' +
+        '<div class="head-row"><div><h1>材料</h1><p class="muted">学员在书库、今日、练习里能看到的材料。「学过的人」是做过任何一步的人数；「学完」是' + (d.done_step === 'check' ? '做完理解题' : '做到「用出来」') + '的比例；轻松读的评价是读完后选的「容易 / 正好 / 难」。</p></div>' +
         '<div class="toolbar">' + (isAdmin() ? '<a class="btn" href="' + API + '/export/materials.csv">导出 CSV</a>' : '') + '</div></div>' +
         '<div class="kpi-grid k3">' + kpi('材料', n(d.total), Object.keys(d.levels).sort().map(function (k) { return k + ' ' + d.levels[k]; }).join(' · ')) +
           kpi('有人学过', n(d.used), CT.days ? '近 ' + CT.days + ' 天' : '全部时间') + kpi('已下架', n(d.hidden), '学员的列表里看不到，已学的记录保留') + '</div>' +
