@@ -1,6 +1,6 @@
 """全英文界面 (docs/english-ui.md): the request's language, English error messages, the choice kept with the account, and
 the front end's English tables read the way 00-i18n.js reads them."""
-import json, os, re, sys, tempfile, threading, unittest, urllib.error, urllib.request
+import ast, importlib, json, os, re, subprocess, sys, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -71,6 +71,35 @@ class RequestLanguageTests(unittest.TestCase):
         self.assertEqual(ui_lang.english('还剩 3 次，8 点重置', table), '3 left, resets at 8')
         self.assertIsNone(ui_lang.english('最多三个词', table))
         self.assertIsNone(ui_lang.english('No Chinese here', table))
+
+    def test_every_error_of_these_services_has_english(self):
+        """Also the ones check_i18n cannot read: a constant, two strings joined, a message kept beside its code. Each
+        'error' value in these files is worked out as the code would (numbers for what is filled in) and looked up."""
+        for name in ('privacy_service', 'class_service', 'tts_service'):
+            mod = importlib.import_module(name)
+            tree = ast.parse((ROOT / 'flow' / (name + '.py')).read_text(encoding='utf-8'))
+            seen = 0
+            for d in (n for n in ast.walk(tree) if isinstance(n, ast.Dict)):
+                for key, value in zip(d.keys, d.values):
+                    if not (isinstance(key, ast.Constant) and key.value == 'error'):
+                        continue
+                    seen += 1
+                    at = '%s.py:%d %s' % (name, value.lineno, ast.unparse(value)[:80])
+                    if isinstance(value, ast.Call) and getattr(value.func, 'id', '') == 'L':
+                        self.assertEqual(len(value.args), 2, at)
+                        continue
+                    if isinstance(value, ast.BinOp) and isinstance(value.op, ast.Mod):  # '… %d 分钟 …' % x
+                        text = re.sub(r'%\.?\d*[dfs]', '7', value.left.value)
+                    elif isinstance(value, ast.JoinedStr):  # f'… {N} 个字'
+                        text = ''.join(x.value if isinstance(x, ast.Constant) else '7' for x in value.values)
+                    else:
+                        try:
+                            text = eval(compile(ast.Expression(value), name, 'eval'), {**vars(mod), 'pv': importlib.import_module('privacy_service')})
+                        except Exception as e:  # a variable: say what it holds in the code, or wrap it in L()
+                            self.fail('%s: cannot be checked (%r)' % (at, e))
+                    if HAN.search(text):
+                        self.assertIsNotNone(ui_lang.english(text), at + ' has no English in ui_lang.ERRORS')
+            self.assertGreater(seen, 5, name)
 
     def test_the_error_table_is_chinese_to_english(self):
         for zh, en in ui_lang.ERRORS.items():
@@ -155,6 +184,31 @@ class FrontTableTests(unittest.TestCase):
             key = ' '.join(zh.split())
             self.assertFalse(key in seen and seen[key] != en, (f, zh, en, seen.get(key)))  # one Chinese, one English
             seen[key] = en
+
+    def test_the_pages_own_look_up_finds_hours_and_keys_with_digits(self):
+        js = (SRC / '00-i18n.js').read_text(encoding='utf-8')
+        code = js[js.index('  function enTable(rows)'):js.index('  // ---- the page in English as it is drawn')]
+        code += '\n'.join(f.read_text(encoding='utf-8') for f in sorted(SRC.glob('01-en-*.js')))
+        code += """
+const han = /[\\u3400-\\u9fff]/, said = ['每天 19:00，不用装 App、不用邮箱', '每天 7:00，不用装 App、不用邮箱', '好，每天 7:00 用 App 通知提醒你', '好，按每天 20:00 提醒'];
+const lost = said.filter(s => han.test(enText(s)));
+Object.keys(enTable.all).filter(k => k.includes('{n}') && !k.includes('{x}') && enText(k.replace(/\\{n\\}/g, '7')) === k.replace(/\\{n\\}/g, '7')).forEach(k => lost.push(k));
+console.log(JSON.stringify(lost));
+"""
+        out = subprocess.run(['node', '-'], input=code, capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        self.assertEqual(json.loads(out), [])
+
+    def test_a_mark_left_after_bold_turns_english_and_a_learners_own_marks_do_not(self):
+        js = (SRC / '00-i18n.js').read_text(encoding='utf-8')
+        code = js[js.index('  const EN_MARKS = '):js.index('  function enAttr(')]
+        code = """
+const ZH_CHAR = /[\\u3400-\\u9fff]/, EN_SET = new WeakMap(), enSkip = () => false, enLookup = () => null;
+""" + code + """
+const said = (v, before) => { const n = { nodeValue: v, previousSibling: before && { nodeName: before } }; enTextNode(n); return n.nodeValue; };
+console.log(JSON.stringify([said('」', 'B'), said('）', 'B'), said('）', 'SPAN'), said('（'), said('」')]));
+"""
+        out = subprocess.run(['node', '-'], input=code, capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        self.assertEqual(json.loads(out), ['”', ')', '）', '（', '」'])
 
     def test_the_front_end_tells_the_server_its_language(self):
         head = (SRC / '00-head.js').read_text(encoding='utf-8')

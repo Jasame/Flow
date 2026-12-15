@@ -114,9 +114,9 @@ class ButtonPlaceTests(unittest.TestCase):
     def test_a_chats_button_follows_its_last_explanation_and_other_blocks_keep_it_after_them(self):
         # a stand-in DOM: a list of siblings, and the block's explanation lines
         run = """
-const list = [], el = name => ({ name, classList: { contains: c => c === name }, closest() { return this.line; },
+const list = [], el = name => ({ name, dataset: {}, get previousElementSibling() { return list[list.indexOf(this) - 1] || null; }, classList: { contains: c => c === name }, closest() { return this.line; },
   querySelector: () => ({}), setAttribute() {}, get nextElementSibling() { return list[list.indexOf(this) + 1] || null; },
-  insertAdjacentElement(_, x) { if (list.includes(x)) list.splice(list.indexOf(x), 1); list.splice(list.indexOf(this) + 1, 0, x); } });
+  insertAdjacentElement(where, x) { if (list.includes(x)) list.splice(list.indexOf(x), 1); list.splice(list.indexOf(this) + (where === 'beforebegin' ? 0 : 1), 0, x); } });
 const EXZH_SHOW = '', exZhToggle = () => {}, document = { createElement: () => el('row') };
 """ + cut('31-ex-zh.js', '  function exZhRow(block) {') + """
 const names = () => list.map(x => x.name).join(' '), out = [];
@@ -130,9 +130,21 @@ list.push(two.f, el('ai2')); lines.push(two); exZhRow(chat); exZhRow(chat); out.
 list.length = 0;
 const card = el('card'); card.querySelectorAll = () => [one]; list.push(card, el('button'));
 exZhRow(card); exZhRow(card); out.push(names());
+list.length = 0;
+const kept = el('kept'); kept.dataset.exTop = '1'; kept.querySelectorAll = () => [one]; list.push(el('head'), kept, el('again'));
+exZhRow(kept); exZhRow(kept); out.push(names());
 console.log(JSON.stringify(out));
 """
-        self.assertEqual(node('en', run), ['chat row fix1 ai1', 'chat fix1 row ai1', 'chat fix1 ai1 fix2 row ai2', 'card row button'])
+        self.assertEqual(node('en', run), ['chat row fix1 ai1', 'chat fix1 row ai1', 'chat fix1 ai1 fix2 row ai2', 'card row button', 'head row kept again'])
+
+    def test_a_kept_records_button_is_above_its_feedback(self):
+        self.assertEqual(src('86-history.js').count("view.querySelectorAll('[data-ex-block]').forEach(b => { b.dataset.exTop = '1'; })"), 2)  # 写作批改, and the rest
+
+    def test_a_sentences_explanation_has_its_own_block_above_the_pattern_and_close(self):
+        js = src('30-lookup.js'); sheet = js[js.index('class="stack explain enter"'):]
+        self.assertNotIn('data-ex-block', sheet[:sheet.index('${why.trim()')])
+        self.assertLess(sheet.index('data-ex-block>${why}'), sheet.index('可模仿的句型'))
+        self.assertLess(sheet.index('data-ex-block>${why}'), sheet.index('data-close>关闭'))
 
     def test_the_scene_line_and_the_dictionarys_senses_are_each_their_own_piece(self):
         self.assertIn('<div class="scene small"${r.scene ? \' data-ex\' : \'\'}>', src('46-speak.js'))  # the Chinese after the role note too
