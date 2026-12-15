@@ -7628,6 +7628,8 @@ def shell_run(pw):
         rp.click('#redoCheck'); rp.wait_for_timeout(600)
         rp.click('#redoGo'); rp.wait_for_selector('#redoIn', timeout=4000); rp.fill('#redoIn', 'They went.'); rp.press('#redoIn', 'Enter'); rp.wait_for_timeout(300)
         right = (rp.text_content('#redoRes') or '').strip()
+        # 写完了 is off until the server has the try, and Enter does nothing meanwhile: a slow save lost this press (CI 2026-12-15)
+        rp.wait_for_selector('#redoCheck:enabled', timeout=8000)
         rp.press('#redoIn', 'Enter'); rp.wait_for_timeout(700)
         line = (rp.text_content('#histRedo .redo-done') or '').strip()
         kept = rp.evaluate("fetch('/api/next/history/redo?id=%s').then(r => r.json()).then(j => j.done)" % rec_id)
