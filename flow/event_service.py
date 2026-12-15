@@ -51,16 +51,20 @@ def _note(c,uid,family,column,at,level=None):
  'max_support=CASE WHEN excluded.max_support IS NULL THEN max_support ELSE MAX(COALESCE(max_support,0),excluded.max_support) END',(uid,family,at,level))
 
 def expose(c,uid,event,surface,items,now=None,version=None,level=None):
- """items [(item, family)] given (issued), helped (support, with its level) or shown with the answer (revealed) on a
- surface: one row per item, surface, event and China-time day, and the family's first. An answer shown again the same day
- moves that row to the later time: "within 24 hours" goes by the last one (G1-events §3.4). 内测版 only, as 隐私和数据 says."""
+ """items [(item, family)] or [(item, family, version)] given (issued), helped (support, with its level) or shown with
+ the answer (revealed) on a surface: one row per item, version, surface, event and China-time day, and the family's
+ first. An answer shown again the same day moves that row to the later time: "within 24 hours" goes by the last one
+ (G1-events §3.4). 内测版 only, as 隐私和数据 says."""
  if not uid or not items or not __import__('next_service').phase1():return
  now=now or time.time();op=f'{surface}:{int((now+8*3600)//DAY)}'
- for item,family in items:
+ for item,family,*own in items:
+  ver=own[0] if own else version  # in the op too: reworded the same day, the question was given in both wordings
   c.execute('INSERT INTO item_exposures(user_id,item,family,event,level,surface,version,op,created) VALUES(?,?,?,?,?,?,?,?,?) '
   "ON CONFLICT(user_id,op,item,event) DO UPDATE SET created=excluded.created WHERE event='revealed' AND excluded.created>created",
-  (uid,item,family,event,level,surface,version,op,now))
-  if event!='support':_note(c,uid,family,'first_'+event,now)
+  (uid,item,family,event,level,surface,ver,op+(':'+ver if ver else ''),now))
+  # offline: a copy kept on the phone, often put there by the app itself (99-boot.js) before anyone has read a line of
+  # it. It was sent, not seen: no first in the ledger, and its answers count as shown once they are used (G1 12-15)
+  if event!='support' and surface!='offline':_note(c,uid,family,'first_'+event,now)
 
 ISSUE_WAIT=300
 def issue(c,uid,surface,items,version=None):
@@ -131,11 +135,14 @@ def issued(c,uid,item,family,surface,op):
   (uid,item,family,'issued',surface,op,now)).rowcount:return
  _note(c,uid,family,'first_issued',now)
 
-def outcome(c,uid,task,family,attempt,goal_met,evaluator,unit=None):
- """Did the task do its job (task_outcomes)? One row per attempt and judge; a later judgement replaces the earlier."""
- c.execute('INSERT INTO task_outcomes(user_id,task,family,unit,attempt,goal_met,evaluator,created) VALUES(?,?,?,?,?,?,?,?) '
-  'ON CONFLICT(user_id,attempt,evaluator,rater) DO UPDATE SET goal_met=excluded.goal_met,created=excluded.created',
-  (uid,task,family,unit,attempt,None if goal_met is None else int(bool(goal_met)),evaluator,time.time()))
+def outcome(c,uid,task,family,attempt,goal_met,evaluator,unit=None,target_used=None,pragmatic_ok=None):
+ """Did the task do its job (task_outcomes)? One row per attempt and judge; a later judgement replaces the earlier.
+ target_used, pragmatic_ok: the line practised was said, and it fitted the scene (say_service); None is not known."""
+ n=lambda x:None if x is None else int(bool(x))
+ c.execute('INSERT INTO task_outcomes(user_id,task,family,unit,attempt,goal_met,target_used,pragmatic_ok,evaluator,created) VALUES(?,?,?,?,?,?,?,?,?,?) '
+  'ON CONFLICT(user_id,attempt,evaluator,rater) DO UPDATE SET goal_met=excluded.goal_met,target_used=excluded.target_used,'
+  'pragmatic_ok=excluded.pragmatic_ok,created=excluded.created',
+  (uid,task,family,unit,attempt,n(goal_met),n(target_used),n(pragmatic_ok),evaluator,time.time()))
 
 def grammar(c,uid,attempt,assisted=None,details=None):
  """Unknown hint state stays 'legacy'; a server-recorded attempt session supplies a known state."""

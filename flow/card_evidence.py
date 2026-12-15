@@ -139,9 +139,3 @@ def taken_back(c, uid, card, op, review_id):
         left = c.execute('SELECT MIN(created) AS t, MAX(support) AS s FROM learning_events WHERE user_id=? AND family=?', (uid, fam)).fetchone()
         c.execute('UPDATE item_ledger SET first_attempt=?, max_support=? WHERE user_id=? AND family=?', (left['t'], left['s'], uid, fam))
 
-
-def leave_out(alias=''):
-    """SQL: the card rows, left out of the counts a learner sees (语法做题, 做题正确率)."""
-    col = f'{alias}.node' if alias else 'node'
-    return f"COALESCE({col}, '') NOT LIKE 'card:%'"
-

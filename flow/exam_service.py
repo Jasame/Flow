@@ -186,7 +186,8 @@ def paper(c, uid, exam):
                'reading': [{'pack': p['id'], 'answer': q['answer'], 'evidence': q.get('evidence', '')} for p in reading for q in p['questions'][:READING_Q]],
                'minutes': minutes}
     c.execute('INSERT INTO next_exam_papers(id,user_id,exam,content,created) VALUES(?,?,?,?,?)', (pid, uid, exam, json.dumps(content, ensure_ascii=False), now))
-    __import__('event_service').expose(c, uid, 'issued', 'exam', [GB.keys(q['id']) for q in grammar], now)
+    __import__('event_service').expose(c, uid, 'issued', 'exam', [GB.keys(q['id']) for q in grammar]
+                                       + [x for p in reading for x in __import__('practice_service').items(p, READING_Q)], now)
     c.commit()
     parts = [{'key': 'vocab', 'title': '词汇', 'hint': '选出单词的中文意思', 'items': [{k: v[k] for k in ('word', 'phonetic', 'options')} for v in vocab]},
              {'key': 'grammar', 'title': '语法', 'hint': '选出最合适的一项', 'items': grammar}]
@@ -264,10 +265,13 @@ def submit(c, uid, data):
         seen = {}
         for r, pick in zip(reading, picked):
             k = seen[r['pack']] = seen.get(r['pack'], -1) + 1  # the passage's questions in order, its first READING_Q
+            row = nx._pack_row(c, uid, r['pack'])
+            p = json.loads(row['content']) if row else {}
+            qs = p.get('questions') or []
+            if k < len(qs):
+                __import__('practice_service').shown(c, uid, p, k, 'exam', pick is not None, now)
             if r['correct'] or pick is None:
                 continue
-            row = nx._pack_row(c, uid, r['pack'])
-            qs = json.loads(row['content']).get('questions') or [] if row else []
             if k < len(qs):  # the card of a missed question in 学一篇 (nx.check), its passage with it
                 q = qs[k]
                 log_miss(q['prompt'], f"q:{r['pack']}:{k}", q.get('evidence', ''), '', 'reading', pack=r['pack'],
