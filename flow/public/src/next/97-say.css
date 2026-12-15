@@ -32,6 +32,7 @@
 .sy-res p>[lang=en]{margin-right:.3em}html[lang=en] .sy-res p>[lang]{margin-left:.3em}
 #syKeep{display:grid;gap:8px;margin-top:4px}
 #syKeep .btn{min-height:52px;justify-self:start}#syKeep .btn.block{justify-self:stretch}
+.sy-kept>span+span{display:inline-block}  /* on a phone the second sentence starts its own line, not its last character */
 .sy-kept>span:first-child{color:var(--green-ink)}
 .sy-go{margin:12px 0;min-height:52px}
 .sy-list{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
