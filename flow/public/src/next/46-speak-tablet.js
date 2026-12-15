@@ -71,4 +71,44 @@
     // the hint goes with the box it belongs to: not there before the talk, gone with the feedback (in the right column it would stay)
     if (window.MutationObserver) new MutationObserver(() => { hint.hidden = box.hidden; if (!box.hidden && page.classList.contains('sp-ready')) { page.classList.remove('sp-ready'); fold(); } }).observe(box, { attributes: true, attributeFilter: ['hidden'] });
     listen(RAIL, set); listen(TOP_TABS, set); set();
+    // The bar under the talk is stuck to the foot of the screen (99-zz-tablet-b4.css), so a line the page scrolled to
+    // with block:'nearest' counts as in sight while it lies under the bar (B8, 2026-12-15: from the 2nd to 4th line on,
+    // the AI's new answer could not be seen). Whenever the talk grows, the bar changes height or the screen does (turned,
+    // a keyboard), the last thing in the talk is brought clear of the bar as high as it is now (the record key, or the
+    // box; upright the hint is in it too), or of the keyboard where that covers more. A line longer than the room keeps
+    // its first words in sight. Only a new line does this from anywhere: once the learner has scrolled back to read
+    // (the end no longer in sight), a line that grows (看中文 opened, an answer still coming) leaves the page where it is.
+    let tail = null, due = 0, atEnd = true, ours = 0;
+    const vv = window.visualViewport;
+    const where = () => {
+      const m = chat.lastElementChild;
+      if (!m || box.hidden || getComputedStyle(box).position !== 'sticky') return null;
+      const shift = vv ? scrollY - vv.pageTop : 0;  // client rects → what is in sight (04-home-app.js)
+      const foot = Math.min(box.getBoundingClientRect().top + shift, vv ? vv.height : innerHeight) - 8, r = m.getBoundingClientRect();
+      return { m, under: r.bottom + shift - foot, over: r.top + shift - 12 };
+    };
+    const gone = () => {
+      if (chat.isConnected) return false;
+      removeEventListener('scroll', scrolled); removeEventListener('resize', soon); if (vv) vv.removeEventListener('resize', soon);
+      return true;
+    };
+    const clear = () => {
+      due = 0;
+      if (gone()) return;
+      const w = where();
+      if (!w) { tail = chat.lastElementChild; return; }
+      const fresh = w.m !== tail; tail = w.m;
+      if (w.under <= 1) { if (fresh) atEnd = true; return; }  // clear of the bar already
+      if (!fresh && !atEnd) return;
+      const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
+      atEnd = true;
+      if (by > 1 || (fresh && by < -1)) { ours = Date.now() + 900; scrollBy({ top: by, behavior: REDUCED ? 'auto' : 'smooth' }); }
+    };
+    function soon() { if (!due) due = requestAnimationFrame(clear); }
+    // the learner's own scrolling says whether the end is in sight (the page's own way there is not theirs)
+    function scrolled() { if (gone() || Date.now() < ours) return; const w = where(); if (w) atEnd = w.under <= 24 || w.over <= 24; }
+    if (window.MutationObserver) new MutationObserver(soon).observe(chat, { childList: true, subtree: true, characterData: true });
+    if (window.ResizeObserver) { const ro = new ResizeObserver(soon); ro.observe(chat); ro.observe(box); }
+    addEventListener('scroll', scrolled, { passive: true }); addEventListener('resize', soon);
+    if (vv) vv.addEventListener('resize', soon);
   }

@@ -577,7 +577,8 @@ def listing(c, uid, q):
     # so the page offers it to someone who has only done questions (B6 12-15). 内测版 only, where they are kept
     marks = {'marks': any(c.execute(f'SELECT 1 FROM {t} WHERE user_id=? LIMIT 1', (uid,)).fetchone()
                           for t in ('item_ledger', 'item_exposures'))} if nx.phase1() else {}  # a copy on the phone is only in the second
-    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None, **marks}, 200
+    heard = {'heard': __import__('relisten_service').heard_any(c, uid)} if nx.phase1() else {}  # 清空随身听记录, offered with or without a practice record
+    return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None, **marks, **heard}, 200
 
 
 # ---------- 2. one record ----------

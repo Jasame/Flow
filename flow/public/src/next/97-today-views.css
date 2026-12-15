@@ -225,6 +225,10 @@
   .today-main{--plan-gap:6px}
   .today-main .tv-fold>summary{min-height:44px}
 }
+@media (min-width:420px) and (max-width:959px) and (max-height:270px){  /* 这周 and the button under it do not both fit above the tabs: the button first */
+  .today-main>.today-plan>.go-next{grid-area:1/1}
+  .today-main>.tv-week{grid-area:2/1;min-height:0}
+}
 @media (max-width:959px) and (max-height:350px){
   #view:has(>.tv-deckbox){/* compat-ok: older Safari keeps the usual top inset */padding-top:calc(8px + var(--sat,0px))}
   /* mountDeck reserves 180px below 560px wide; leave room for the arrow row too. */

@@ -61,6 +61,19 @@
       });
     });
   }
+  // 清空随身听记录 (内测版; B6 12-15): what 随身听 played, the recall answers and the scripts written for them, all at once
+  function heardClear(after) {
+    openSheet(`<div class="stack hist-del"><h2 class="h2" id="sheetTitle">清空随身听记录？</h2>
+      <p>听过的记录、回想小测里每个词的对错和为你写的听力都会删掉，找不回来。只听了随身听的那些天不再算学过；过去已经达成的周不受影响。</p>
+      <button class="btn block" type="button" id="heardClearGo">清空</button>
+      <button class="btn ghost block" type="button" data-close>先不清空</button><p class="tiny" id="heardClearErr" role="alert"></p></div>`, card => {
+      const go = card.querySelector('#heardClearGo');
+      go.onclick = async () => {
+        go.disabled = true;
+        try { await api('/api/next/listen/heard/clear', {}); closeSheet(); toast('随身听记录已清空'); after(); } catch (e) { go.disabled = false; card.querySelector('#heardClearErr').textContent = e.message; }
+      };
+    });
+  }
   // 改完马上再写一遍 (the user, 2026-12-01: 被改的地方挖空重写; the audit's 「改完错不再产出一次」). Under a marked piece of
   // writing (仿写, 写作, 翻译) and on its record: the corrected places, each as the learner's own sentence with a gap
   // where the correction goes, to write again from memory. It opens as a sheet, so the corrections listed on the page
@@ -307,10 +320,10 @@
   }
   // #/history: every record, newest first, a day a block; the kinds across the top
   async function historyView() {
-    let type = historyView.type || '', items = [], more = false, total = 0, marks = false;
+    let type = historyView.type || '', items = [], more = false, total = 0, marks = false, heard = false;
     const load = async before => {
       const r = await api('/api/next/history?limit=20' + (type ? '&type=' + type : '') + (before ? '&before=' + before : ''));
-      items = before ? items.concat(r.items) : r.items; more = !!r.more; total = r.total || 0; marks = !!r.marks;
+      items = before ? items.concat(r.items) : r.items; more = !!r.more; total = r.total || 0; marks = !!r.marks; heard = !!r.heard;
     };
     const list = () => items.length ? histGroups(items)
       : `<div class="empty"><p>${type ? '这一类还没有记录。' : '还没有记录。口语情景、复述、作文、翻译这些练完以后，AI 的反馈会留在这里，以后还能再看。'}</p></div>`;
@@ -321,10 +334,13 @@
         <div id="histList">${list()}</div>
         ${more ? `<button class="hist-more" id="histMore" type="button">更早的 ${HIST_DOWN}</button>` : ''}
         ${total ? `<p class="hist-foot">${HIST_KEEP}只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>`
-          : marks && !type ? '<p class="hist-foot">做题记录记的是哪道题或哪个词、时间、看没看提示和答案，只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>' : ''}`;
+          : marks && !type ? '<p class="hist-foot">做题记录记的是哪道题或哪个词、时间、看没看提示和答案，只有你自己看得到。<br><button class="hist-link" id="histAll" type="button" data-tap="history-delete-all">删除全部记录</button></p>' : ''}
+        ${heard ? '<p class="hist-foot"><button class="hist-link" id="histHeard" type="button" data-tap="history-clear-heard">清空随身听记录</button></p>' : ''}`;
       view.querySelectorAll('.hist-chip').forEach(b => b.onclick = async () => { type = historyView.type = b.dataset.type; try { await load(); } catch (e) { toast(e.message); return; } draw(); });
       const m = document.getElementById('histMore');
       if (m) m.onclick = async () => { m.disabled = true; try { await load(items[items.length - 1].at); } catch (e) { m.disabled = false; toast(e.message); return; } draw(); };
+      const clear = document.getElementById('histHeard');
+      if (clear) clear.onclick = () => heardClear(async () => { try { await load(); } catch (e) { /* the page as it is */ } draw(); });
       const all = document.getElementById('histAll');
       if (all) all.onclick = () => historyDelete(null, async () => { try { await load(); } catch (e) { /* the page as it is */ } draw(); }, marks, !total);
     };
