@@ -207,23 +207,24 @@ class PointTests(Db):
         for n in range(3):
             self.answer(n, at=NOW + n, support=['explain'])
         self.assertEqual((self.state()['key'], self.state()['proof']['need']), ('tried', 3))
-        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(self.questions()[k][0]) for k in (3, 4, 5)], NOW + 9)
+        of = len(self.questions())
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q, _ in self.questions()[3:of - 4]], NOW + 9)
         for n in range(3, 6):
             self.answer(n, at=NOW + 10 + n)
         self.assertEqual(self.state()['key'], 'tried')
-        self.assertEqual(self.state()['proof'], {'to': 'independent', 'kind': 'beat_chance', 'need': 3})  # four of the ten are left
-        for n in (6, 7):
+        self.assertEqual(self.state()['proof'], {'to': 'independent', 'kind': 'beat_chance', 'need': 3})  # four of its questions are left
+        for n in (of - 4, of - 3):
             self.answer(n, False, at=NOW + 30 + n)
         self.assertEqual(self.state()['proof']['kind'], 'no_new')
 
     def test_new_questions_are_the_published_ones_whose_answer_was_not_seen(self):
-        eight = [q for q, _ in self.questions()[:8]]
-        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in eight], NOW); self.c.commit()
+        most = [q for q, _ in self.questions()[:-2]]
+        ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in most], NOW); self.c.commit()
         self.assertEqual(self.state()['proof']['kind'], 'no_new')  # two left, and it takes three
         for t in ('item_ledger', 'item_exposures'):
             self.c.execute(f'DELETE FROM {t}')
         self.assertEqual(self.state()['proof']['kind'], 'beat_chance')
-        self.c.executemany("UPDATE questions SET status='retired' WHERE id=?", [(q,) for q in eight]); self.c.commit()
+        self.c.executemany("UPDATE questions SET status='retired' WHERE id=?", [(q,) for q in most]); self.c.commit()
         self.assertEqual(self.state()['proof']['kind'], 'no_new')
 
     def test_the_route_says_the_same_as_the_topics(self):
@@ -263,7 +264,7 @@ class PointTests(Db):
         self.assertEqual(old(), (None, False, []))
 
     def test_questions_done_stay_done_after_the_records_are_deleted(self):
-        for n in range(10):
+        for n in range(len(self.questions())):
             self.answer(n, right=n % 2 == 0, at=NOW + n)
         self.assertEqual(self.state()['proof']['kind'], 'no_new')
         self.assertEqual(hs.delete_all(self.c, self.uid, {'mistakes': False})[1], 200)
@@ -324,23 +325,24 @@ class RoundTests(Db):
     def mark(self, qs):
         if not any(r['name'] == 'contrast' for r in self.c.execute('PRAGMA table_info(questions)')):
             self.c.execute('ALTER TABLE questions ADD COLUMN contrast INTEGER')
+        self.c.execute('UPDATE questions SET contrast=0 WHERE node=?', (P,))
         self.c.executemany('UPDATE questions SET contrast=1 WHERE id=?', [(q,) for q in qs]); self.c.commit()
 
     def drawn(self, k=4, times=12, **how):
         return [[x['id'] for x in GB.draw(self.c, P, k, uid=self.uid, **how)] for _ in range(times)]
 
     def test_new_questions_first_then_the_others(self):
-        ids = self.ids(); self.had(ids[:8])
+        ids = self.ids(); self.had(ids[:-2])
         for got in self.drawn():
-            self.assertEqual((len(set(got)), set(ids[8:]) <= set(got)), (4, True))
+            self.assertEqual((len(set(got)), set(ids[-2:]) <= set(got)), (4, True))
         self.assertGreater(len({tuple(x) for x in self.drawn()}), 1)  # in no fixed order
         self.had(ids)
         self.assertEqual([len(set(x)) for x in self.drawn()], [4] * 12)  # none new: old ones rather than none
         self.assertGreater(len({q for x in self.drawn() for q in x}), 4)  # and not the same four every time
 
     def test_only_the_learners_own_and_only_on_the_beta(self):
-        self.had(self.ids()[:6])
-        left = set(self.ids()[6:])
+        self.had(self.ids()[:-4])
+        left = set(self.ids()[-4:])
         self.assertEqual({frozenset(x) for x in self.drawn()}, {frozenset(left)})
         for uid, beta in ((None, True), (self.uid, False)):
             self.beta.return_value = beta
@@ -353,12 +355,11 @@ class RoundTests(Db):
             self.assertEqual(len({x['id'] for x in page}), 4)
             for x in page:
                 nx.node_answer(self.c, self.uid, {'question': x['id'], 'choice': dict(self.questions())[x['id']], 'assisted': False})
-        self.assertEqual(len(GB.seen(self.c, self.uid)), 5)
+        self.assertEqual(len(GB.seen(self.c, self.uid)), len(self.ids()) // 2)
         self.assertEqual(self.state()['proof']['kind'], 'beat_chance')  # there is a way on, where no lesson is above the questions
-        self.had(self.ids()[:7])  # elsewhere too many are gone already: the page takes no new one
-        new = set(self.ids()) - set(map(int, GB.seen(self.c, self.uid)))
-        self.assertTrue(new)
-        self.assertFalse(new & {q for x in self.drawn(keep=True) for q in x})
+        new = [q for q in self.ids() if str(q) not in GB.seen(self.c, self.uid)]
+        self.had(new[:2])  # elsewhere too many are gone already: the page takes no new one
+        self.assertFalse(set(new[2:]) & {q for x in self.drawn(keep=True) for q in x})
 
     def test_a_pairs_note_is_help_so_it_leaves_half_too(self):
         pair = P + ',tense-past'
@@ -366,16 +367,16 @@ class RoundTests(Db):
             r = self.get('mix', pair=pair)
             self.assertTrue(r['note'])
             self.had([x['id'] for x in r['items']])
-        self.assertEqual([len(set(map(str, self.ids(n))) - GB.seen(self.c, self.uid)) for n in pair.split(',')], [5, 5])
+        self.assertEqual([len(set(map(str, self.ids(n))) - GB.seen(self.c, self.uid)) for n in pair.split(',')], [len(self.ids(n)) // 2 for n in pair.split(',')])
 
     def test_contrast_questions_are_asked_and_half_of_them_kept(self):
         ids = self.ids(); self.mark(ids[:4])
-        two = [len(set(x) & set(ids[:4])) for x in self.drawn(k=2, times=30)]
+        two = [len(set(x) & set(ids[:4])) for x in self.drawn(k=2, times=60)]
         self.assertEqual(set(two), {1, 2})  # always one, and no more than chance brings
-        self.assertEqual({len(set(x) & set(ids[:4])) for x in self.drawn(k=1, times=30)}, {0, 1})  # a single question: no rule
+        self.assertEqual({len(set(x) & set(ids[:4])) for x in self.drawn(k=1, times=60)}, {0, 1})  # a single question: no rule
         for _ in range(8):  # however often the page is opened and done
             self.had(self.drawn(keep=True, times=1)[0])
-        self.assertEqual((len(set(map(str, ids[:4])) - GB.seen(self.c, self.uid)), len(set(map(str, ids[4:])) - GB.seen(self.c, self.uid))), (2, 3))
+        self.assertEqual((len(set(map(str, ids[:4])) - GB.seen(self.c, self.uid)), len(set(map(str, ids[4:])) - GB.seen(self.c, self.uid))), (2, (len(ids) - 4) // 2))
 
     def test_a_mistakes_other_questions_take_turns_and_never_use_up_the_new(self):
         """G1's walks: one mistake reviewed eight times, the point named above each, had left one new question of nine; with
@@ -387,12 +388,12 @@ class RoundTests(Db):
             q = pick(k); self.had([q]); asked.append(q)
             self.assertEqual(pick(k), q)  # loaded again after the answer: the same one
         self.assertEqual((asked, set(asked) & {missed, *ids[1:3]}), (asked[:3] * 4, set()))  # three in turn, not the one missed nor a contrast one
-        self.assertEqual((len(set(asked)), len(set(map(str, ids)) - GB.seen(self.c, self.uid))), (3, 6))
+        self.assertEqual((len(set(asked)), len(set(map(str, ids)) - GB.seen(self.c, self.uid))), (3, len(ids) - 4))
         self.had(ids[6:8])
         self.assertEqual(sorted({pick(k) for k in range(10)}), sorted({*asked, *ids[6:8]}))  # enough old ones: those, and no new one
         self.c.execute('DELETE FROM item_ledger'); self.had([missed, ids[8]])
         self.assertEqual(len({pick(k) for k in range(9)}), 3)  # one old one: two new ones join it
-        self.c.execute("UPDATE questions SET status='draft' WHERE id IN (%s)" % ','.join('?' * 6), ids[3:8] + ids[9:]); self.c.commit()
+        self.c.executemany("UPDATE questions SET status='draft' WHERE id=?", [(q,) for q in ids[3:8] + ids[9:]]); self.c.commit()
         self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # four left to the point, two of them new: those stay
         self.c.execute('DELETE FROM item_ledger'); self.had([missed])
         self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # nothing old at all, two of four stay: no contrast one
@@ -400,14 +401,14 @@ class RoundTests(Db):
         self.assertEqual({pick(k) for k in range(9)}, {ids[8]})  # a point of two: something is asked all the same
         self.c.execute("UPDATE questions SET status='published' WHERE node=?", (P,)); self.c.commit()
         self.beta.return_value = False
-        self.assertEqual([GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(9)], ids[1:])  # the 正式版: as it was
+        self.assertEqual([GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(len(ids) - 1)], ids[1:])  # the 正式版: as it was
 
     def test_the_exams_paper_takes_new_questions_first(self):
         import exam_service as es, random
         nodes = [n for n in nx.nodes_meta(self.c) if nx.node_level(n) == 'A2']
         for n in nodes:
-            self.had(self.ids(n)[:9])
-        new = lambda uid: [q['id'] == self.ids(q_node)[9] for q in es._grammar(self.c, uid, random.Random(7), ('A2',), 8)
+            self.had(self.ids(n)[:-1])
+        new = lambda uid: [q['id'] == self.ids(q_node)[-1] for q in es._grammar(self.c, uid, random.Random(7), ('A2',), 8)
                            for q_node in [self.c.execute('SELECT node FROM questions WHERE id=?', (q['id'],)).fetchone()[0]]]
         self.assertEqual(new(self.uid), [True] * 8)
         self.assertNotEqual(new(None), [True] * 8)  # nobody signed in: at random
@@ -445,13 +446,13 @@ class RoundTests(Db):
         self.assertEqual(GB.variant(self.c, P, ids[0], ids.index(turn[1]) - 1, self.uid, NOW)['id'], turn[1])  # the 正式版: in turn, as it was
 
     def test_a_round_from_a_point_hides_it_among_others(self):
-        self.had(self.ids()[:7])
+        self.had(self.ids()[:-3])
         self.assertEqual({b for b, _ in __import__('graph_links').confusable(P)}, {'tense-past', 'tense-present', 'tense-perfect-continuous'})
         for _ in range(6):
             r = self.get('mix', node=P)
             by = [x['node'] for x in r['items']]
             self.assertEqual((r['kind'], len(by), by.count(P), len(set(by)), r['note']), ('point', 6, 3, 4, None))
-            self.assertEqual({x['id'] for x in r['items'] if x['node'] == P}, set(self.ids()[7:]))  # its three new ones
+            self.assertEqual({x['id'] for x in r['items'] if x['node'] == P}, set(self.ids()[-3:]))  # its three new ones
             self.assertLess({'tense-past', 'tense-present'}, set(by))  # the ones easily taken for it, and not the B2 one
             self.assertNotIn('tense-perfect-continuous', by)
             self.assertEqual({x['id'] for x in r['nodes']}, set(by))
