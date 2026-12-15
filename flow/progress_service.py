@@ -319,7 +319,7 @@ def _answers(c, uid, lo, hi):
     The placement test is left out (it climbs until the learner misses, so about half is wrong by design)."""
     right, total = c.execute("SELECT COALESCE(SUM(correct),0), COUNT(*) FROM learning_events WHERE user_id=? AND correct IS NOT NULL "
                              "AND evaluator='rule' AND assisted=0 AND COALESCE(context,'')!='placement' AND COALESCE(source,'') NOT LIKE 'placement:%' "
-                             'AND created>=? AND created<?', (uid, lo, hi)).fetchone()
+                             'AND created>=? AND created<? AND ' + __import__('card_evidence').leave_out(), (uid, lo, hi)).fetchone()  # not word cards (G1 batch 3)
     return {'right': right, 'total': total, 'rate': round(right / total * 100) if total >= MIN_ANSWERS else None}
 
 

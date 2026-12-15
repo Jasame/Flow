@@ -14,7 +14,7 @@ const { pairs, key, rate, front, wordDiff } = vm.runInNewContext([
   part(source('50-words'), 'function cuePattern', 'function definitionHTML'),
   part(review, 'const SPELLING_PAIRS', 'async function reviewView'),
   'function rate(text, v) { const c = {text}, t0 = 0;',
-  part(review, 'function spellResult(v)', 'wrongHere = r'),
+  part(review, 'function spellResult(v)', 'wrongHere = '),  // up to the line after the rating (spellRating since 12-15)
   'return r; } return spellResult(v); }',
   'function front(c) { const pattern = false;',
   part(review, "const re = c.mode === 'recognize'", 'if (!sent &&'),

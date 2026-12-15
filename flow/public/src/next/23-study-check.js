@@ -16,7 +16,10 @@
       // options fold away, the learner's pick and the right one stay, and the block under them says which was right,
       // shows the sentence in the text, and holds the one button (下一题, 看结果 after the last). The result page lists
       // the questions (a tap opens one again, as it was answered) and leads on to 用出来.
-      const n = m.questions.length, got = {}, version = m.check_version;
+      const n = m.questions.length, got = {};
+      // was: the version before v2- (2026-12-15); a round saved on this device under it goes on under it, not lost
+      const was = typeof m.check_version_was === 'string' && m.check_version_was.trim() ? m.check_version_was : null;
+      let version = m.check_version;
       const all = () => Object.keys(got).length === n;
       // Use the step-data prefix so logout and account removal also clear partial rounds.
       // Save only acknowledged outcomes, never choices, answer keys or evidence text.
@@ -35,13 +38,13 @@
           if (sameOwner()) {
             raw = localStorage.getItem(slot);
             const item = JSON.parse(raw);
-            const matches = item && item.owner === studyOwner && item.pack === id && item.version === version;
+            const matches = item && item.owner === studyOwner && item.pack === id && (item.version === version || (was !== null && item.version === was));
             expired = !!(matches && item.expired === true);
             if (matches && !expired &&
                 typeof item.round === 'string' && /^check[-a-zA-Z0-9_]{1,75}$/.test(item.round) &&
                 Array.isArray(item.marks) && item.marks.length === n && item.marks.includes(null) &&
                 item.marks.some(v => typeof v === 'boolean') && item.marks.every(v => v === null || typeof v === 'boolean')) {
-              roundId = item.round;
+              roundId = item.round; version = item.version;
               item.marks.forEach((correct, k) => { if (correct !== null) got[k] = { correct, resumed: true }; });
             }
           }
@@ -170,7 +173,7 @@
             box.querySelector('.fb').textContent = zhEn('账号已切换，请刷新后再练习。', 'Account changed. Reload before answering.');
             return;
           }
-          if (version !== m.check_version || typeof version !== 'string' || !version.trim()) {
+          if ((version !== m.check_version && version !== was) || typeof version !== 'string' || !version.trim()) {
             box.querySelector('.fb').textContent = zhEn('无法确认题目版本，请联网刷新页面后重新作答。',
               'Cannot verify the question version. Reconnect and reload the page before answering.');
             return;
@@ -180,11 +183,11 @@
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
             // help used on this text before the answer (20-study.js HELP): 查词, AI 讲解, 中文
-            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version, assisted: help.length > 0, support: help };
+            const help = HELP.of(id), body = { pack: id, index: k, choice: j, round_id: roundId, check_version: version, assisted: help.length > 0, support: help };
             validateAnswer(k);
             // Keep a second attempt behind the first answer during a reconnect.
             const pendingAnswer = () => OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&
-              it.body.pack === id && it.body.index === k && it.body.check_version === m.check_version);
+              it.body.pack === id && it.body.index === k && it.body.check_version === version);
             if (navigator.onLine !== false && pendingAnswer()) {
               await OUTBOX.flush();
               if (studyOwner !== snapOwner()) return;
