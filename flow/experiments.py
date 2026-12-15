@@ -46,6 +46,8 @@ def state(c, uid):
 
 def set_switch(c, uid, data):
     """POST /api/next/experiments {on: bool}: off deletes the account's groups at once."""
+    if not offered(c, uid):  # no switch for this account (隐私和数据「谁不参加」): nothing is kept about it either
+        return {'error': '接口不存在'}, 404
     on = data.get('on')
     if type(on) is not bool:
         return {'error': '参数不正确'}, 400

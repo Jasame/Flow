@@ -83,7 +83,7 @@
       const k = b.k, qi = m.listen_qs[k], q = k == null ? null : m.questions[qi];
       return `<div class="card stack-s bf" id="bf" aria-live="polite">
         ${q ? `<span class="tiny muted">听懂题 ${k + 1} / ${m.listen_qs.length}</span><div class="prompt">${esc(q.prompt)}</div>
-          <div class="stack-s">${q.options.map((o, j) => `<button class="ans" type="button" data-bf="${j}"><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span></button>`).join('')}</div><div class="small" id="bfFb"></div>`
+          <div class="stack-s">${optionOrder(id + ':' + qi, q.options.length).map((j, pos) => `<button class="ans" type="button" data-bf="${j}"><span class="k">${'ABCD'[pos]}</span><span class="t">${esc(q.options[j])}</span></button>`).join('')}</div><div class="small" id="bfFb"></div>`
         : `<span class="small">听完一遍，点这里答题。</span>
           <div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>`}</div>`;
     }

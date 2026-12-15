@@ -1627,7 +1627,9 @@ def stats(c, uid):
     week = [_day(now - i * 86400) for i in range(6, -1, -1)]
     # the last 7 days, each studied or not by the one rule 今日's 这周, 我的, 我的进步 and 班级 all count by
     # (progress_service.study_days: anything learned; signing in or saving a word is not studying)
-    days = {d.isoformat() for d in __import__('progress_service').study_days(c, uid, now - 8 * 86400)}
+    days = {d.isoformat(): k for d, k in __import__('progress_service').study_day_kinds(c, uid, now - 8 * 86400).items()}
+    # 内测版: a day with only 随身听 counts and says so (「听过」, the user 2026-12-15); the 正式版's days have no such key
+    mark = (lambda d: {'heard': days.get(d) == 'heard'}) if phase1() else (lambda d: {})
     import vocab_service
     vocab_service.introduce(c, uid, now)  # today's new words from the learner's word book, so home shows the real task
     # words only (单词 and its badge); 其他复习 apart (练习's badge, review-split-plan.md). Today's share under the word
@@ -1646,7 +1648,7 @@ def stats(c, uid):
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
         'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND ' + __import__('vocab_service').CARD_REVIEW,
                                   (uid, week_start)).fetchone()[0],
-        'week': [{'day': d, 'active': d in days} for d in week],
+        'week': [{'day': d, 'active': d in days, **mark(d)} for d in week],
         'habit': habit(c, uid, ((profile(c, uid) or {}).get('weekly_goal')) or 4, now),
         'progress': __import__('progress_service').week(c, uid, now),  # 这周进步 at the top of 今日 (r27)
     }
@@ -1662,8 +1664,11 @@ def habit(c, uid, goal, now=None):
     D = datetime.timedelta
     today = datetime.datetime.fromtimestamp(now, TZ).date()
     monday = today - D(days=today.weekday())
-    days = PS.study_days(c, uid)
+    kinds = PS.study_day_kinds(c, uid)
+    days = set(kinds)
     count = lambda mon: sum(1 for k in range(7) if mon + D(days=k) in days)
+    # 内测版: 随身听 alone counts as a day, marked 「听过」 (progress_service.study_day_kinds)
+    mark = (lambda d: {'heard': kinds.get(d) == 'heard'}) if phase1() else (lambda d: {})
     done, last = count(monday), count(monday - D(weeks=1))
     streak, w = 0, monday - D(weeks=1)
     while streak < 52 and count(w) >= goal:
@@ -1677,7 +1682,8 @@ def habit(c, uid, goal, now=None):
         lower = {'goal': max(2, w1, w2), 'weeks': [w2, w1]}
     return {'goal': goal, 'done': done, 'met': done >= goal, 'streak': streak + (done >= goal), 'monday': monday.isoformat(),
             'weeks': PS.weeks_reached(c, uid, goal, days, monday),
-            'days': [{'day': (monday + D(days=k)).isoformat(), 'active': monday + D(days=k) in days, 'today': monday + D(days=k) == today} for k in range(7)],
+            'days': [{'day': (monday + D(days=k)).isoformat(), 'active': monday + D(days=k) in days, 'today': monday + D(days=k) == today,
+                      **mark(monday + D(days=k))} for k in range(7)],
             'last_week': {'done': last, 'met': last >= goal}, 'lower': lower}
 
 
@@ -1806,6 +1812,18 @@ def _task(pack, level):
 
 
 def _check_version(questions):
+    """The version a round of 理解 answers is kept under: what grading rests on (each prompt, its answer's number and
+    text, how many options), so rewording a wrong option (content_v50.distractors_only, rev) neither ends a round nor
+    loses the answers given in it (5.11, 2026-12-15). A changed prompt or answer, or another question, still does."""
+    key = [[q.get('prompt'), q.get('answer'), (q.get('options') or [None])[q['answer']] if type(q.get('answer')) is int
+            and 0 <= q['answer'] < len(q.get('options') or []) else None, len(q.get('options') or [])]
+           for q in questions if isinstance(q, dict)]
+    return 'v2-' + hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
+
+
+def _legacy_check_version(questions):
+    """The version before 2026-12-15 (every field of every question): a round begun on it is still taken while its
+    questions are as they were, so the change of formula ends nobody's round."""
     return hashlib.sha256(json.dumps(questions, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -1869,6 +1887,7 @@ def material(c, uid, pid, level=None, offline=False):
             'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
             'check_version': _check_version(p.get('questions', [])),
+            'check_version_was': _legacy_check_version(p.get('questions', [])),  # a round saved before v2- (12-15) goes on
             'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': dictation_index(body, p.get('dictation_index')),  # among sentences(body)
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],
             'origin': origin(p),
@@ -1963,6 +1982,8 @@ def check(c, uid, data):
     # Named rounds have always been issued with a version. Inferring today's version
     # on a retry would give an old answer a second receipt after the questions change.
     version = _check_version(qs)
+    if round_id and data.get('check_version') == _legacy_check_version(qs):
+        version = data['check_version']  # a round begun before the version became v2- goes on under its own key
     if data.get('check_version', None if round_id else version) != version:
         return {'error': ui_lang.L('材料题目已更新，请刷新后重练。', 'Reading questions changed. Refresh the text and try again.'),
                 'code': 'check_version_expired'}, 409
@@ -1989,7 +2010,8 @@ def check(c, uid, data):
         assisted, kinds = _support(data)
         level = ER.support_level('check', ER.client_level(data))
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
-                                           int(correct), ER.assisted(assisted, level), 'rule', dict({'choice': choice}, **({'support': kinds} if kinds else {})),
+                                           int(correct), ER.assisted(assisted, level), 'rule', dict({'choice': choice, 'rev': q.get('rev', 1)},  # rev: which wording was answered
+                                                                                                    **({'support': kinds} if kinds else {})),
                                            support=level if phase1() else None)
         # A pre-upgrade retry may already have first-answer evidence but no receipt.
         # A named new round counts again, without converting it to fresh independent evidence.
@@ -1998,7 +2020,7 @@ def check(c, uid, data):
             sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False)
         if score and not correct:
             sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
-                           extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', '')}, commit=False)
+                           extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'rev': q.get('rev', 1)}, commit=False)
         if c.execute('SELECT COUNT(*) FROM next_check_answers WHERE ' + where, key).fetchone()[0] == len(qs):
             mark(c, uid, p['id'], 'check', commit=False)
     return result, 200

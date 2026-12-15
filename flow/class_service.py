@@ -162,7 +162,7 @@ def _trial(c, cid=None):
            'JOIN classes k ON k.id=m.class_id WHERE COALESCE(u.admin,0)=0 AND u.storage_no IS NULL AND m.user_id IS NOT k.teacher')
     out = {}
     for r in c.execute(sql + (' AND m.class_id=?' if cid is not None else ''), (cid,) if cid is not None else ()).fetchall():
-        days = ps.study_days(c, r['user_id'], r['joined_at'], r['left_at'])
+        days = ps.study_days(c, r['user_id'], r['joined_at'], r['left_at'], heard=False)  # the teacher's view keeps its days (随身听 is B6's call)
         if days:
             out.setdefault((r['user_id'], r['class_id']), set()).update(days)
     return out
