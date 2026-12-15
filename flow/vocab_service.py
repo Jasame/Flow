@@ -1940,7 +1940,10 @@ def score_test(c, uid, data):
         c.commit()
         ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
         # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)
-        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest})
+        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest,
+                  # 内测版: [known, asked] of each list and of the made-up words, and how long each list was that day: the
+                  # range of the size is worked out from these (G1-rules §6.3). Counts only, never which words
+                  **({'per': per, 'fake': fake, 'sizes': sizes} if nx.phase1() else {})})
     return {'estimate': estimate, 'suggest': suggest, 'bands': {k: round(v, 2) for k, v in known.items()}, 'ceiling': ceiling,
             'titles': {**{b['id']: b['title'] for b in registry()}, 'beyond': '超纲难词'},
             'guessing': fa > 0.2, 'skip_rank': skip_rank}, 200
