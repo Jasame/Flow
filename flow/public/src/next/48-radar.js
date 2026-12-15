@@ -197,7 +197,7 @@
         ${kind === 'reading' ? `<h2 class="h2">${esc(p.title)} ${aiTag()}</h2><div class="exam-passage">${esc(p.body)}</div>` :
           `<p class="small muted">${p.questions.length === 4 ? '听一段录音，然后回答四道题。最多听两遍，听的时候看不到原文。' : '听一段录音，然后回答两道题。最多听两遍，听的时候看不到原文。'} ${aiTag()} ${aiVoiceNote('录音由 AI 合成', 'span')}</p><button class="btn primary block" id="aPlay">▶ 播放录音</button><p class="tiny muted" id="aNote" role="status" hidden></p><p class="tiny muted" id="aPlays"></p>`}
         <div id="aQs" ${kind === 'listening' ? 'hidden' : ''}>${p.questions.map(q => `<div class="q gq" data-i="${q.i}"><div class="prompt">${esc(q.prompt)}</div>
-          ${q.options.map((o, j) => `<button class="ans" data-o="${j}"><span class="k">${'ABCD'[j]}</span><span>${esc(o)}</span></button>`).join('')}</div>`).join('')}
+          ${optionOrder(p.pack + ':' + q.i, q.options.length).map((j, pos) => `<button class="ans" data-o="${j}"><span class="k">${'ABCD'[pos]}</span><span>${esc(q.options[j])}</span></button>`).join('')}</div>`).join('')}
           <button class="btn primary block" id="aNext" disabled>${last() ? '交卷，看结果' : '下一段'}</button></div></div>`;
       const chosen = {};
       view.querySelectorAll('.gq').forEach(box => box.querySelectorAll('.ans').forEach(b => b.onclick = () => {

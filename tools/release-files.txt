@@ -465,6 +465,7 @@ flow/tests/test_migration.py
 flow/tests/test_next.py
 flow/tests/test_no_gemini.py
 flow/tests/test_old_queue_replay.py
+flow/tests/test_option_balance.py
 flow/tests/test_origin_install.py
 flow/tests/test_output_draft_guard.py
 flow/tests/test_package.py

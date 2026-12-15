@@ -20,7 +20,7 @@ script = """
 const view = document.body, pane = document.querySelector('#pane'), st = {blind:true};
 let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true;
 const snapOwner = () => owner, id = 'pack', esc = String;
-""" + section('00-head', '  function rid(', '  // .up:') + """
+""" + section('00-head', '  function rid(', '  // .up:') + section('00-head', '  function optionOrder(', '  function hasProfile(') + """
 const zhEn = (zh,en) => en, toast = msg => { if (/Could not save sync records/.test(msg)) window.syncWarning = msg; }, markStep = () => marked++;
 const m = {id, questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
 const MAT = {pack:m}, OFF = {get:()=>m};
