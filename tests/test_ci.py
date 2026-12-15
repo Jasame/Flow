@@ -363,6 +363,7 @@ class MsiRunnerTests(unittest.TestCase):
         """watch() against an api whose job listing answers from `answers` (an exception is raised, the last one repeats)."""
         import urllib.error
         calls, queue, clock = [], list(answers), [0.0]
+        self.slept = []
 
         def api(method, path, body=None):
             calls.append((method, path, body))
@@ -376,14 +377,14 @@ class MsiRunnerTests(unittest.TestCase):
         self.cr.time.monotonic = lambda: clock[0]
         try:
             out = self.cr.watch(env or self.env(GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='main'), api,
-                                sleep=lambda s: clock.__setitem__(0, clock[0] + s), minutes=minutes)
+                                sleep=lambda s: (self.slept.append(s), clock.__setitem__(0, clock[0] + s)), minutes=minutes)
         finally:
             self.cr.time.monotonic = old
         return out, calls
 
-    def http(self, code):
+    def http(self, code, **headers):
         import urllib.error
-        return urllib.error.HTTPError('https://api.github.com/x', code, 'x', {}, None)
+        return urllib.error.HTTPError('https://api.github.com/x', code, 'x', headers, None)
 
     def test_a_502_once_is_asked_again_and_the_watch_goes_on(self):
         out, calls = self.watch_with([self.http(502), 'in_progress'], minutes=5)
@@ -409,6 +410,37 @@ class MsiRunnerTests(unittest.TestCase):
         out, calls = self.watch_with([OSError('network unreachable')], env=self.env(), minutes=2)
         self.assertIn('not asked', out)
         self.assertEqual([c for c in calls if c[0] == 'POST'], [])
+
+    def test_a_rate_limit_is_waited_out_as_long_as_github_says_and_other_403s_are_errors(self):
+        for limited in (self.http(403, **{'retry-after': '90'}), self.http(403, **{'x-ratelimit-remaining': '0'}),
+                        self.http(429)):
+            out, calls = self.watch_with([limited, 'in_progress'], minutes=10)
+            self.assertEqual(out, 'every MSI job has a machine', limited.headers)
+        # the pause is what GitHub asked for, not 20 s again and again
+        import urllib.error
+        out, calls = self.watch_with([self.http(403, **{'retry-after': '90'}), 'in_progress'], minutes=10)
+        self.assertEqual(len([c for c in calls if c[0] == 'GET']), 2)
+        self.assertEqual(sum(self.slept), 90)
+        out, calls = self.watch_with([self.http(502), 'in_progress'], minutes=10)
+        self.assertEqual(self.slept, [20])
+        self.assertEqual(self.cr.retry_in(self.http(403, **{'retry-after': '90'})), 90)
+        self.assertEqual(self.cr.retry_in(self.http(403, **{'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1060'}), now=1000), 60)
+        self.assertEqual(self.cr.retry_in(self.http(429)), self.cr.RETRY_SECONDS)
+        self.assertEqual(self.cr.retry_in(self.http(403, **{'retry-after': '5'})), self.cr.RETRY_SECONDS)  # never faster than 20 s
+        # a 403 with no limit header, or with some left, is the setup's mistake
+        for plain in (self.http(403), self.http(403, **{'x-ratelimit-remaining': '4999'})):
+            self.assertIsNone(self.cr.retry_in(plain))
+            with self.assertRaises(urllib.error.HTTPError):
+                self.watch_with([plain], minutes=5)
+
+    def test_a_rate_limit_longer_than_the_watch_has_ends_it_without_asking_again(self):
+        out, calls = self.watch_with([self.http(403, **{'retry-after': '4000'}), 'in_progress'], minutes=5)
+        self.assertIn('not asked', out)
+        self.assertIn('longer wait', out)
+        self.assertEqual([c[0] for c in calls], ['GET'])  # asked once; not again while the limit runs
+        out, calls = self.watch_with([self.http(429, **{'retry-after': '4000'})], env=self.env(), minutes=5)
+        self.assertEqual([c[0] for c in calls], ['GET'])
+        self.assertIn('not asked', out)
 
     def test_a_refusal_is_still_an_error(self):
         for code in (401, 403, 404):
