@@ -4850,9 +4850,26 @@ def class_run(pw):
         pg.screenshot(path=str(OUT / 'one-1180.png'))
         check(dev, '今天这一件 横屏 1180: steps in a 440 column, the text for today and the button at the right, nothing sideways',
               oneL['cols'] == 440 and oneL['start'] and oneL['start'][0] > 700 and oneL['goHidden'] and oneL['prev'] and oneL['wide'] <= 0, oneL)
+        # a phone held sideways (12-15): the button just above the 48px tabs, nothing of the page showing between them
+        for w, h in ((844, 390), (667, 375), (480, 220)):
+            pg.set_viewport_size({'width': w, 'height': h}); pg.evaluate('scrollTo(0, 0)'); pg.wait_for_timeout(300)
+            side = pg.evaluate("""() => { const R = s => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(); return r && r.width ? r : null; };
+              const go = R('.one-go'), foot = R('.one-foot'), tabs = R('body>.tabs'), st = R('.one-start');
+              return { top: go && Math.round(go.top), gap: go && Math.round(tabs.top - go.bottom), strip: foot && Math.round(tabs.top - foot.bottom), two: !!(go && st) }; }""")
+            check(dev, f'今天这一件 手机横屏 ({w}×{h}): one start button, whole, right above the tabs', side['top'] is not None and side['top'] >= 0 and 0 <= side['gap'] <= 24 and side['strip'] <= 0 and not side['two'], side)
         pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(200)
         pg.reload(wait_until='networkidle'); settle(pg)
         check(dev, '场景: today\'s choice kept on this phone', pg.query_selector('.vt-scene [data-scene=listen].on') is not None)
+        # 清空随身听记录 (B6 12-15): at the foot of 练习记录 while there is something to clear, its own sheet, gone afterwards
+        pg.evaluate("""async () => { const s = await (await fetch('/api/session')).json();
+          await fetch('/api/next/listen/heard', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.user.csrf },
+            body: JSON.stringify({ lesson: 'lesson-ui-clear-1', items: [{ kind: 'own', count: 1, seconds: 60 }] }) }); }""")
+        pg.goto(BASE + '/#/history', wait_until='networkidle'); pg.wait_for_selector('#histHeard', timeout=8000)
+        pg.click('#histHeard'); pg.wait_for_selector('#heardClearGo', timeout=4000); asked = pg.inner_text('.hist-del p')
+        pg.click('#heardClearGo'); pg.wait_for_selector('#histHeard', state='detached', timeout=8000)
+        left = pg.evaluate("fetch('/api/next/history').then(r => r.json()).then(r => r.heard)")
+        check(dev, '练习记录: 清空随身听记录 says what goes and what stays, and after it there is nothing left to clear', '找不回来' in asked and '已经达成的周不受影响' in asked and left is False, (asked, left))
+        pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
         pg.click('.vt-scene [data-scene=desk]'); pg.wait_for_timeout(300)
         # 流程里的进度条: opened from the button, a step's page has ✕ and four segments; 「下一步」 only once the plan says it is done
         pg.click('#view .one-go'); pg.wait_for_selector('.one-flow', timeout=8000)
@@ -6076,6 +6093,11 @@ def progress_run(pw):
                       lst['order'] == ['week', 'plan', 'go', 'fold'] and not lst['old'] and lst['wide'] <= 0 and lst['sw'] == [['列表', 'true'], ['卡片', 'false']] and lst['goH'] >= 56, lst)
                 if h >= 700:  # phones held upright, iPad, computer: the button on the first screen
                     check(dev, f'{tag}: the plan\'s button on the first screen', lst['goBottom'] is not None and lst['goBottom'] <= lst['tabTop'], lst)
+                if w < 600:  # a window 220 high (B8 12-15): 这周 and the button do not both fit, the button comes first
+                    pg.set_viewport_size({'width': 480, 'height': 220}); pg.evaluate('scrollTo(0, 0)'); pg.wait_for_timeout(300)
+                    low = pg.evaluate(LIST_JS)
+                    check(dev, f'{tag}: turned into 480×220, the plan\'s button is whole above the tabs', low['goBottom'] is not None and low['goBottom'] <= low['tabTop'], low)
+                    pg.set_viewport_size({'width': w, 'height': h}); pg.wait_for_timeout(300)
                 first_h = pg.evaluate("(() => { const h = document.querySelector('#view h1, #view h2, #view h3'); return h ? h.tagName + ' ' + h.textContent.trim() : null; })()")
                 check(dev, f'{tag}: 今日\'s first heading is its h1, 今天的计划', bool(first_h) and first_h.startswith('H1 今天的计划'), first_h)
                 # under 还有时间的话: 今日好句, 我的材料, 今日一读 (marked AI 生成), then the plan's own extra steps
