@@ -7,6 +7,7 @@ and a point answered correctly comes back on a widening ladder (1, 3, 7, 21, 60 
 first rung. Every question here is original.
 """
 import hashlib, json, random, time
+from pathlib import Path
 
 import ui_lang
 
@@ -389,6 +390,31 @@ def _shuffled(prompt, options, answer):
     order = list(range(len(options)))
     rnd.shuffle(order)
     return [options[i] for i in order], order.index(answer)
+
+
+MORE = Path(__file__).parent / 'corpus_data/grammar-questions.json'
+
+
+def install_more(c):
+    """The questions written since (B4, 2026-12-15), in corpus_data/grammar-questions.json: each batch once, after the first
+    ten. Ten a point was too few: three rounds left two unseen, and only an unseen question shows that a point holds
+    on another day."""
+    import next_service as nx
+    for b in json.loads(MORE.read_text(encoding='utf-8'))['batches']:
+        version = f"grammar-more-{b['batch']}"
+        if c.execute('SELECT 1 FROM migrations WHERE version=?', (version,)).fetchone():
+            continue
+        for p in b['points']:
+            node, level = p['node'], nx.node_level(p['node'])
+            topic = c.execute('SELECT topic FROM subskills WHERE id=?', (node,)).fetchone()
+            if not topic:
+                continue
+            for q in p['questions']:
+                opts, ans = _shuffled(q['prompt'], [q['answer']] + [w['text'] for w in q['wrong']], 0)
+                c.execute("INSERT INTO questions(topic,prompt,options,answer,explanation,node,status,difficulty) VALUES(?,?,?,?,?,?,'published',?)",
+                          (topic[0], q['prompt'], json.dumps(opts, ensure_ascii=False), ans, q['explanation'], node,
+                           'easy' if level == 'A2' else 'hard' if level in ('B2', 'C1') else 'medium'))
+        c.execute('INSERT INTO migrations VALUES(?)', (version,))
 
 
 def install(c):

@@ -1,0 +1,2333 @@
+{
+ "note": "More questions for the grammar points (B4, 2026-12-15; rules: G1). Written by hand, AI 辅助编写. answer: the right option; wrong: the other three, each with the rule it breaks. kind: gap, context (two or three sentences), meaning; band: low, level, high, against the level of the point. A published batch is not edited here: grammar_bank.install_more adds each batch once.",
+ "batches": [
+  {
+   "batch": 1,
+   "points": [
+    {
+     "node": "agreement-head",
+     "uses": [
+      "复数中心词+单数修饰语",
+      "单数中心词+复数修饰语",
+      "a number of 和 the number of",
+      "成双的物品",
+      "动名词、金额作主语"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "复数中心词",
+       "prompt": "The shoes in the window ____ too small for me.",
+       "answer": "look",
+       "wrong": [
+        {
+         "text": "looks",
+         "why": "把 window 当成了主语"
+        },
+        {
+         "text": "is",
+         "why": "单数，跟着 window 走"
+        },
+        {
+         "text": "was",
+         "why": "单数，跟着 window 走"
+        }
+       ],
+       "explanation": "主语是 shoes，不是 window，用复数 look。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "成双的物品",
+       "prompt": "My glasses ____ on the desk a minute ago, but now I can't find them.",
+       "answer": "were",
+       "wrong": [
+        {
+         "text": "was",
+         "why": "眼镜按复数算"
+        },
+        {
+         "text": "is",
+         "why": "单数，时间也不对"
+        },
+        {
+         "text": "has been",
+         "why": "单数，而且 a minute ago 不用完成时"
+        }
+       ],
+       "explanation": "glasses（眼镜）是复数；a minute ago 是过去，用 were。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "复数中心词",
+       "prompt": "The prices of fresh fruit ____ gone up again this month.",
+       "answer": "have",
+       "wrong": [
+        {
+         "text": "has",
+         "why": "跟着 fruit 用了单数"
+        },
+        {
+         "text": "is",
+         "why": "单数，中心词是 prices"
+        },
+        {
+         "text": "was",
+         "why": "单数，中心词是 prices"
+        }
+       ],
+       "explanation": "主语是 prices，用 have gone up。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "a number of",
+       "prompt": "A number of students in our class ____ to school by bike.",
+       "answer": "come",
+       "wrong": [
+        {
+         "text": "comes",
+         "why": "把 a number 当成了单数主语"
+        },
+        {
+         "text": "is coming",
+         "why": "把 a number 或 class 当成了主语"
+        },
+        {
+         "text": "has come",
+         "why": "把 a number 或 class 当成了主语"
+        }
+       ],
+       "explanation": "a number of 是“一些”，动词跟后面的复数名词走。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "the number of",
+       "prompt": "The number of visitors to the museum ____ every summer.",
+       "answer": "rises",
+       "wrong": [
+        {
+         "text": "rise",
+         "why": "跟着 visitors 用了复数"
+        },
+        {
+         "text": "are rising",
+         "why": "跟着 visitors 用了复数"
+        },
+        {
+         "text": "have risen",
+         "why": "跟着 visitors 用了复数"
+        }
+       ],
+       "explanation": "the number of 是“……的数量”，主语是 number，用单数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "动名词作主语",
+       "prompt": "Reading books in two languages ____ a lot of practice.",
+       "answer": "takes",
+       "wrong": [
+        {
+         "text": "take",
+         "why": "跟着 books 或 languages 用了复数"
+        },
+        {
+         "text": "are taking",
+         "why": "跟着 languages 用了复数"
+        },
+        {
+         "text": "have taken",
+         "why": "跟着 languages 用了复数"
+        }
+       ],
+       "explanation": "主语是 reading 这件事，用单数。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "金额作主语",
+       "prompt": "This pen was 20 yuan in the shop and 12 online. Eight yuan ____ much, but I was still annoyed.",
+       "answer": "isn't",
+       "wrong": [
+        {
+         "text": "aren't",
+         "why": "把八元当成了八个东西"
+        },
+        {
+         "text": "weren't",
+         "why": "把八元当成了八个东西"
+        },
+        {
+         "text": "haven't been",
+         "why": "把八元当成了八个东西"
+        }
+       ],
+       "explanation": "一笔钱当一个整体，用单数。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "成双的物品",
+       "prompt": "\"I need to cut this paper.\" \"The scissors ____ in the top drawer, next to the tape.\"",
+       "answer": "are",
+       "wrong": [
+        {
+         "text": "is",
+         "why": "剪刀按复数算"
+        },
+        {
+         "text": "was",
+         "why": "剪刀按复数算"
+        },
+        {
+         "text": "has been",
+         "why": "剪刀按复数算"
+        }
+       ],
+       "explanation": "scissors（剪刀）按复数算。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "复数中心词",
+       "prompt": "We wanted a sunny room. But the rooms on the top floor, which is the sunniest, ____ more than we can pay.",
+       "answer": "cost",
+       "wrong": [
+        {
+         "text": "costs",
+         "why": "跟着 floor 用了单数"
+        },
+        {
+         "text": "is",
+         "why": "跟着 floor 用了单数"
+        },
+        {
+         "text": "was",
+         "why": "跟着 floor 用了单数"
+        }
+       ],
+       "explanation": "which is the sunniest 说的是 floor；主语仍是 rooms。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "单数中心词",
+       "prompt": "The teacher gave back our essays. The ideas were good, but the spelling in most of them ____ poor.",
+       "answer": "was",
+       "wrong": [
+        {
+         "text": "were",
+         "why": "跟着 them 用了复数"
+        },
+        {
+         "text": "are",
+         "why": "跟着 them 用了复数"
+        },
+        {
+         "text": "have been",
+         "why": "跟着 them 用了复数"
+        }
+       ],
+       "explanation": "主语是 spelling，most of them 只是修饰它。"
+      }
+     ]
+    },
+    {
+     "node": "agreement-either",
+     "uses": [
+      "neither…nor、either…or、not only…but also 就近",
+      "as well as、along with、together with 看前面的主语",
+      "both…and 用复数",
+      "and 连接两个人"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "both…and",
+       "prompt": "Both my aunt and my uncle ____ in the hospital across the road.",
+       "answer": "work",
+       "wrong": [
+        {
+         "text": "works",
+         "why": "跟着 uncle 用了单数"
+        },
+        {
+         "text": "is",
+         "why": "跟着 uncle 用了单数"
+        },
+        {
+         "text": "was",
+         "why": "跟着 uncle 用了单数"
+        }
+       ],
+       "explanation": "both … and 连接两个人，用复数。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "就近一致",
+       "prompt": "Neither the manager nor the waiters ____ English.",
+       "answer": "speak",
+       "wrong": [
+        {
+         "text": "speaks",
+         "why": "跟着 manager 用了单数"
+        },
+        {
+         "text": "is speaking",
+         "why": "跟着 manager 用了单数"
+        },
+        {
+         "text": "has spoken",
+         "why": "跟着 manager 用了单数"
+        }
+       ],
+       "explanation": "neither … nor 看离动词近的 waiters，用复数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "就近一致",
+       "prompt": "Not only the twins but also their cousin ____ to come with us.",
+       "answer": "wants",
+       "wrong": [
+        {
+         "text": "want",
+         "why": "跟着 twins 用了复数"
+        },
+        {
+         "text": "are wanting",
+         "why": "复数；want 一般也不用进行时"
+        },
+        {
+         "text": "have wanted",
+         "why": "跟着 twins 用了复数"
+        }
+       ],
+       "explanation": "not only … but also 看离动词近的 cousin，用单数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "along with",
+       "prompt": "The captain, along with two of his players, ____ interviewed after the match last night.",
+       "answer": "was",
+       "wrong": [
+        {
+         "text": "were",
+         "why": "把 players 也算进了主语"
+        },
+        {
+         "text": "are",
+         "why": "复数，时间也不对"
+        },
+        {
+         "text": "have been",
+         "why": "复数，last night 也不用完成时"
+        }
+       ],
+       "explanation": "along with 不算并列，主语只是 the captain。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "就近一致",
+       "prompt": "Either the lamp or the batteries ____ to be changed.",
+       "answer": "need",
+       "wrong": [
+        {
+         "text": "needs",
+         "why": "跟着 lamp 用了单数"
+        },
+        {
+         "text": "is",
+         "why": "跟着 lamp 用了单数"
+        },
+        {
+         "text": "was",
+         "why": "跟着 lamp 用了单数"
+        }
+       ],
+       "explanation": "either … or 看离动词近的 batteries，用复数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "and 连接两个人",
+       "prompt": "The writer and the director, who had never met before, ____ given seats at different tables.",
+       "answer": "were",
+       "wrong": [
+        {
+         "text": "was",
+         "why": "当成了同一个人"
+        },
+        {
+         "text": "is",
+         "why": "当成了同一个人"
+        },
+        {
+         "text": "has been",
+         "why": "当成了同一个人"
+        }
+       ],
+       "explanation": "两个人（从没见过面，坐在不同的桌子），用复数。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "就近一致",
+       "prompt": "\"Can anyone let you in?\" \"No. Neither my flatmates nor my sister ____ a key, so I'm waiting outside.\"",
+       "answer": "has",
+       "wrong": [
+        {
+         "text": "have",
+         "why": "跟着 flatmates 用了复数"
+        },
+        {
+         "text": "are having",
+         "why": "复数；表示“有”也不用进行时"
+        },
+        {
+         "text": "were having",
+         "why": "复数；表示“有”也不用进行时"
+        }
+       ],
+       "explanation": "看离动词近的 my sister，用单数。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "as well as",
+       "prompt": "We wanted to eat outside. But the tables, as well as the long bench, ____ full, so we sat by the window.",
+       "answer": "were",
+       "wrong": [
+        {
+         "text": "was",
+         "why": "跟着 bench 用了单数"
+        },
+        {
+         "text": "is",
+         "why": "跟着 bench 用了单数"
+        },
+        {
+         "text": "has been",
+         "why": "跟着 bench 用了单数"
+        }
+       ],
+       "explanation": "as well as 不算并列，主语是前面的 the tables。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "together with",
+       "prompt": "The tickets never came. The receipt, together with the tickets, ____ posted last Friday, so I called the theatre.",
+       "answer": "was",
+       "wrong": [
+        {
+         "text": "were",
+         "why": "把 tickets 也算进了主语"
+        },
+        {
+         "text": "are",
+         "why": "复数，时间也不对"
+        },
+        {
+         "text": "have been",
+         "why": "复数，last Friday 也不用完成时"
+        }
+       ],
+       "explanation": "together with 不算并列，主语是 the receipt；last Friday 用过去时。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "就近一致",
+       "prompt": "\"I can't find the instructions.\" \"That's odd. Neither the box nor the bags inside it ____ any paper in them.\"",
+       "answer": "have",
+       "wrong": [
+        {
+         "text": "has",
+         "why": "跟着 box 或 it 用了单数"
+        },
+        {
+         "text": "is",
+         "why": "单数，这里也要用 have 表示“有”"
+        },
+        {
+         "text": "was",
+         "why": "单数，这里也要用 have 表示“有”"
+        }
+       ],
+       "explanation": "看离动词近的 the bags，用复数 have；inside it 只是修饰。"
+      }
+     ]
+    },
+    {
+     "node": "agreement-each",
+     "uses": [
+      "each、every、nobody 等用单数",
+      "all、both、some of+复数名词用复数",
+      "all、most of+不可数名词用单数",
+      "复数主语+each 用复数"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "all of+复数",
+       "prompt": "All of the shops in this street ____ at ten on Sundays.",
+       "answer": "open",
+       "wrong": [
+        {
+         "text": "opens",
+         "why": "把 all 或 street 当成了单数主语"
+        },
+        {
+         "text": "is opening",
+         "why": "把 all 或 street 当成了单数主语"
+        },
+        {
+         "text": "has opened",
+         "why": "把 all 或 street 当成了单数主语"
+        }
+       ],
+       "explanation": "all of 后面是复数 shops，用复数。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "nobody",
+       "prompt": "Nobody in my family ____ coffee.",
+       "answer": "drinks",
+       "wrong": [
+        {
+         "text": "drink",
+         "why": "把一家人当成了复数"
+        },
+        {
+         "text": "are drinking",
+         "why": "把一家人当成了复数"
+        },
+        {
+         "text": "have drunk",
+         "why": "把一家人当成了复数"
+        }
+       ],
+       "explanation": "nobody 用单数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "most of+不可数",
+       "prompt": "Most of the bread ____ gone by the time we sat down to eat.",
+       "answer": "was",
+       "wrong": [
+        {
+         "text": "were",
+         "why": "看到 most 就用了复数"
+        },
+        {
+         "text": "are",
+         "why": "看到 most 就用了复数"
+        },
+        {
+         "text": "have been",
+         "why": "看到 most 就用了复数"
+        }
+       ],
+       "explanation": "most of 看后面的名词；bread 不可数，用单数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "复数主语+each",
+       "prompt": "The twins each ____ a room of their own.",
+       "answer": "want",
+       "wrong": [
+        {
+         "text": "wants",
+         "why": "看到 each 就用了单数"
+        },
+        {
+         "text": "is wanting",
+         "why": "单数；want 一般也不用进行时"
+        },
+        {
+         "text": "has wanted",
+         "why": "看到 each 就用了单数"
+        }
+       ],
+       "explanation": "主语是 the twins，each 放在后面不改变单复数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "every…and every",
+       "prompt": "Every cup and every plate ____ its own place on the shelf.",
+       "answer": "has",
+       "wrong": [
+        {
+         "text": "have",
+         "why": "看到 and 就用了复数"
+        },
+        {
+         "text": "are having",
+         "why": "复数；表示“有”也不用进行时"
+        },
+        {
+         "text": "were having",
+         "why": "复数；表示“有”也不用进行时"
+        }
+       ],
+       "explanation": "every … and every … 仍按单数算。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "both of",
+       "prompt": "Both of my grandmothers ____ in the same small town.",
+       "answer": "live",
+       "wrong": [
+        {
+         "text": "lives",
+         "why": "both 要用复数"
+        },
+        {
+         "text": "is",
+         "why": "both 要用复数"
+        },
+        {
+         "text": "was",
+         "why": "both 要用复数"
+        }
+       ],
+       "explanation": "both 指两个人，用复数。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "some of+复数",
+       "prompt": "\"Were the exam results good?\" \"Very good. Some of the students ____ even surprised their teachers.\"",
+       "answer": "have",
+       "wrong": [
+        {
+         "text": "has",
+         "why": "把 some 当成了单数"
+        },
+        {
+         "text": "is",
+         "why": "单数，中心是 students"
+        },
+        {
+         "text": "was",
+         "why": "单数，中心是 students"
+        }
+       ],
+       "explanation": "some of 后面是复数 students，用 have surprised。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "each of",
+       "prompt": "\"Are the rooms all 300 yuan a night?\" \"No, each of them ____ a different amount, so please check the list.\"",
+       "answer": "costs",
+       "wrong": [
+        {
+         "text": "cost",
+         "why": "跟着 them 用了复数"
+        },
+        {
+         "text": "are costing",
+         "why": "跟着 them 用了复数"
+        },
+        {
+         "text": "have cost",
+         "why": "跟着 them 用了复数"
+        }
+       ],
+       "explanation": "each of 后面虽然是复数，动词用单数。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "all of+不可数",
+       "prompt": "The furniture came yesterday. All of it ____ still in boxes, so tonight we're sleeping on the floor.",
+       "answer": "is",
+       "wrong": [
+        {
+         "text": "are",
+         "why": "看到 all 就用了复数"
+        },
+        {
+         "text": "were",
+         "why": "看到 all 就用了复数"
+        },
+        {
+         "text": "have been",
+         "why": "看到 all 就用了复数"
+        }
+       ],
+       "explanation": "it 指 furniture，不可数，用单数。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "everyone who",
+       "prompt": "Six people share this kitchen. Everyone who uses the pans ____ to wash them, but nobody does.",
+       "answer": "is supposed",
+       "wrong": [
+        {
+         "text": "are supposed",
+         "why": "跟着 pans 用了复数"
+        },
+        {
+         "text": "were supposed",
+         "why": "跟着 pans 用了复数"
+        },
+        {
+         "text": "have supposed",
+         "why": "复数，也缺少 be"
+        }
+       ],
+       "explanation": "主语是 everyone，who uses the pans 只是修饰它。"
+      }
+     ]
+    },
+    {
+     "node": "det-zero",
+     "uses": [
+      "泛指复数或不可数不加冠词",
+      "特指用 the",
+      "go to bed、by coach 等固定说法",
+      "国名中的 the",
+      "school 和 the school"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "泛指不可数",
+       "prompt": "My sister is a vegetarian, so she never eats ____.",
+       "answer": "meat",
+       "wrong": [
+        {
+         "text": "the meat",
+         "why": "变成了某一份特定的肉，前面没有提到"
+        },
+        {
+         "text": "a meat",
+         "why": "meat 不可数，不能加 a"
+        },
+        {
+         "text": "meats",
+         "why": "meat 不可数，这里没有复数"
+        }
+       ],
+       "explanation": "泛指“肉”这一类，不可数，不加冠词。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "特指",
+       "prompt": "____ we bought yesterday is already bad.",
+       "answer": "The milk",
+       "wrong": [
+        {
+         "text": "Milk",
+         "why": "只能指所有的牛奶"
+        },
+        {
+         "text": "A milk",
+         "why": "milk 不可数，不能加 a"
+        },
+        {
+         "text": "Milks",
+         "why": "milk 不可数，这里没有复数"
+        }
+       ],
+       "explanation": "昨天买的那一份，特指，用 the。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "固定说法",
+       "prompt": "I'm so tired that I'm going to ____ at nine tonight.",
+       "answer": "bed",
+       "wrong": [
+        {
+         "text": "the bed",
+         "why": "变成了走到那张床边"
+        },
+        {
+         "text": "a bed",
+         "why": "变成了走到某一张床边"
+        },
+        {
+         "text": "beds",
+         "why": "变成了走到几张床边"
+        }
+       ],
+       "explanation": "go to bed 是“去睡觉”，bed 前不加冠词。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "国名中的 the",
+       "prompt": "My cousin has moved to ____ Netherlands for work.",
+       "answer": "the",
+       "wrong": [
+        {
+         "text": "/",
+         "why": "复数形式的国名不能省 the"
+        },
+        {
+         "text": "a",
+         "why": "国名前不用 a"
+        },
+        {
+         "text": "an",
+         "why": "国名前不用 an"
+        }
+       ],
+       "explanation": "复数形式的国名要加 the：the Netherlands、the United States。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "固定说法",
+       "prompt": "We usually travel by ____ because it is cheaper than the train.",
+       "answer": "coach",
+       "wrong": [
+        {
+         "text": "the coach",
+         "why": "by 后不加 the"
+        },
+        {
+         "text": "a coach",
+         "why": "by 后不加 a"
+        },
+        {
+         "text": "coaches",
+         "why": "by 后不用复数"
+        }
+       ],
+       "explanation": "by + 交通工具，不加冠词，也不用复数。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "特指",
+       "prompt": "____ who live above us have a very noisy dog.",
+       "answer": "The people",
+       "wrong": [
+        {
+         "text": "People",
+         "why": "变成了泛指所有人"
+        },
+        {
+         "text": "A people",
+         "why": "people 是复数，这里不能加 a"
+        },
+        {
+         "text": "Peoples",
+         "why": "peoples 指“民族”"
+        }
+       ],
+       "explanation": "who live above us 说明是哪些人，特指，用 the。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "泛指复数",
+       "prompt": "\"What kind of job do you want?\" \"I'd like to work with ____. I enjoy teaching them new things.\"",
+       "answer": "children",
+       "wrong": [
+        {
+         "text": "the children",
+         "why": "前面没有提到是哪些孩子"
+        },
+        {
+         "text": "child",
+         "why": "可数名词单数不能单独用"
+        },
+        {
+         "text": "childs",
+         "why": "child 的复数是 children"
+        }
+       ],
+       "explanation": "泛指孩子这一类人，用复数，不加冠词。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "特指",
+       "prompt": "I put out some bread and some cheese for our guests. An hour later the bread was still there, but ____ was all gone.",
+       "answer": "the cheese",
+       "wrong": [
+        {
+         "text": "cheese",
+         "why": "变成了泛指所有奶酪"
+        },
+        {
+         "text": "a cheese",
+         "why": "不是“某一种奶酪”，前面已经提到过"
+        },
+        {
+         "text": "cheeses",
+         "why": "和 was 对不上"
+        }
+       ],
+       "explanation": "前一句提到过这份奶酪，再说时是特指，用 the。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "泛指和特指",
+       "prompt": "I love ____, but we left the party early. ____ they were playing was far too loud.",
+       "answer": "music / The music",
+       "wrong": [
+        {
+         "text": "the music / Music",
+         "why": "两处正好用反了"
+        },
+        {
+         "text": "music / Music",
+         "why": "第二处是特指，要加 the"
+        },
+        {
+         "text": "the music / The music",
+         "why": "第一处是泛指，不加 the"
+        }
+       ],
+       "explanation": "第一处泛指音乐；第二处是聚会上放的，特指。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "school 和 the school",
+       "prompt": "My daughter is seven. She goes to ____ on foot. Yesterday I went to ____ to meet her new teacher.",
+       "answer": "school / the school",
+       "wrong": [
+        {
+         "text": "the school / school",
+         "why": "两处正好用反了"
+        },
+        {
+         "text": "school / school",
+         "why": "家长不是去上学，第二处要加 the"
+        },
+        {
+         "text": "the school / the school",
+         "why": "孩子去上学，第一处不加 the"
+        }
+       ],
+       "explanation": "孩子去上学用 go to school；家长去那所学校办事，用 the school。"
+      }
+     ]
+    },
+    {
+     "node": "emph-cleft",
+     "uses": [
+      "it is … that",
+      "it is + 人 + who",
+      "what 引导的强调",
+      "疑问形式",
+      "not until",
+      "it 指时间时不是强调句"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "强调人",
+       "prompt": "It was my neighbour ____ found my lost cat.",
+       "answer": "who",
+       "wrong": [
+        {
+         "text": "which",
+         "why": "which 不指人"
+        },
+        {
+         "text": "whose",
+         "why": "whose 表示“谁的”"
+        },
+        {
+         "text": "what",
+         "why": "what 不能这样用"
+        }
+       ],
+       "explanation": "强调人，用 who 或 that。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "what 引导",
+       "prompt": "____ surprised me most was how quiet the city was at night.",
+       "answer": "What",
+       "wrong": [
+        {
+         "text": "It",
+         "why": "这样句子里有两个动词，接不起来"
+        },
+        {
+         "text": "That",
+         "why": "that 不能在从句里作主语又表示“……的事”"
+        },
+        {
+         "text": "Which",
+         "why": "which 要有前面的名词或选择范围"
+        }
+       ],
+       "explanation": "what 表示“……的事”，引导整个主语。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "强调原因",
+       "prompt": "It was ____ the lift was broken that we took the stairs.",
+       "answer": "because",
+       "wrong": [
+        {
+         "text": "that",
+         "why": "缺少表示原因的词"
+        },
+        {
+         "text": "why",
+         "why": "why 不能引出原因本身"
+        },
+        {
+         "text": "what",
+         "why": "what 不能引出原因"
+        }
+       ],
+       "explanation": "强调原因：It was because … that …。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "疑问形式",
+       "prompt": "____ told you about the new job?",
+       "answer": "Who was it that",
+       "wrong": [
+        {
+         "text": "Who it was that",
+         "why": "疑问句没有倒装"
+        },
+        {
+         "text": "It was who that",
+         "why": "who 要放在句首"
+        },
+        {
+         "text": "Who that was it",
+         "why": "词序不对"
+        }
+       ],
+       "explanation": "疑问句把 was 提到 it 前：Who was it that …?"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "not until",
+       "prompt": "It was not until midnight ____ home.",
+       "answer": "that they got",
+       "wrong": [
+        {
+         "text": "did they get",
+         "why": "强调句里不倒装"
+        },
+        {
+         "text": "when did they get",
+         "why": "要用 that，也不倒装"
+        },
+        {
+         "text": "got they",
+         "why": "不能这样倒装"
+        }
+       ],
+       "explanation": "It was not until … that …，后面用陈述语序。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "what … do",
+       "prompt": "What he did next was ____ every window in the house.",
+       "answer": "open",
+       "wrong": [
+        {
+         "text": "opens",
+         "why": "was 后不能再接变位的动词"
+        },
+        {
+         "text": "opening",
+         "why": "这里说他做的动作，不用 -ing"
+        },
+        {
+         "text": "opened",
+         "why": "was 后不能再接变位的动词"
+        }
+       ],
+       "explanation": "What he did was (to) do …，用动词原形。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "强调事物",
+       "prompt": "\"Is Leo upset because of the money?\" \"No. It's your words ____ hurt him, not the money.\"",
+       "answer": "that",
+       "wrong": [
+        {
+         "text": "who",
+         "why": "words 不是人"
+        },
+        {
+         "text": "what",
+         "why": "what 前不能再有名词"
+        },
+        {
+         "text": "where",
+         "why": "where 指地点"
+        }
+       ],
+       "explanation": "强调事物：It is … that …。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "it 指时间",
+       "prompt": "The trip took longer than we had planned. It was nearly midnight ____ we reached the hotel, and the kitchen was closed.",
+       "answer": "when",
+       "wrong": [
+        {
+         "text": "that",
+         "why": "强调句要说 at midnight that …"
+        },
+        {
+         "text": "which",
+         "why": "which 不能这样接时间"
+        },
+        {
+         "text": "what",
+         "why": "what 前不能再有名词"
+        }
+       ],
+       "explanation": "it 指时间，midnight 前没有 at，不是强调句，用 when。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "强调的是谁",
+       "prompt": "Someone asks, \"Who paid for dinner?\" Which is the best answer?",
+       "answer": "It was Ana who paid for dinner.",
+       "wrong": [
+        {
+         "text": "Dinner is what Ana paid for.",
+         "why": "强调的是付了什么"
+        },
+        {
+         "text": "What Ana did was pay for dinner.",
+         "why": "强调的是做了什么"
+        },
+        {
+         "text": "It was on Friday that Ana paid for dinner.",
+         "why": "强调的是哪一天"
+        }
+       ],
+       "explanation": "问的是“谁”，强调的部分应该是 Ana。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "纠正哪一部分",
+       "prompt": "Ben says, \"You broke the blue cup!\" Mia did break a cup, but a white one. What should she say?",
+       "answer": "It was the white cup that I broke.",
+       "wrong": [
+        {
+         "text": "It wasn't me who broke a cup.",
+         "why": "否认了她打破杯子这件事"
+        },
+        {
+         "text": "It was me who broke the white cup.",
+         "why": "强调的是“谁”，Ben 没弄错这一点"
+        },
+        {
+         "text": "What I did was break the white cup.",
+         "why": "强调的是做了什么，没有纠正颜色"
+        }
+       ],
+       "explanation": "要纠正的是“哪个杯子”，所以强调 the white cup。"
+      }
+     ]
+    },
+    {
+     "node": "clause-noun",
+     "uses": [
+      "疑问词引导并用陈述语序",
+      "whether / if",
+      "what 和 that",
+      "介词后的 what",
+      "that 引导表语"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "疑问词",
+       "prompt": "I don't know ____ my keys are.",
+       "answer": "where",
+       "wrong": [
+        {
+         "text": "what",
+         "why": "what 问“是什么”"
+        },
+        {
+         "text": "that",
+         "why": "that 不表示地点"
+        },
+        {
+         "text": "which",
+         "why": "which 问“哪一个”"
+        }
+       ],
+       "explanation": "钥匙“在哪里”，用 where。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "if",
+       "prompt": "She asked me ____ I was tired.",
+       "answer": "if",
+       "wrong": [
+        {
+         "text": "that",
+         "why": "asked 后问“是不是”，不用 that"
+        },
+        {
+         "text": "what",
+         "why": "从句不缺主语或宾语"
+        },
+        {
+         "text": "which",
+         "why": "没有可选的范围"
+        }
+       ],
+       "explanation": "转述一般疑问句，用 if 或 whether。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "what 作主语",
+       "prompt": "____ you need is a good night's sleep.",
+       "answer": "What",
+       "wrong": [
+        {
+         "text": "That",
+         "why": "that 不能作 need 的宾语"
+        },
+        {
+         "text": "Which",
+         "why": "没有可选的范围"
+        },
+        {
+         "text": "Whether",
+         "why": "不是“是否”的意思"
+        }
+       ],
+       "explanation": "need 缺宾语，用 what（你需要的东西）。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "whether … or",
+       "prompt": "We haven't decided ____ to sell the car or keep it.",
+       "answer": "whether",
+       "wrong": [
+        {
+         "text": "if",
+         "why": "if 后不能接 to do"
+        },
+        {
+         "text": "that",
+         "why": "that 后不能接 to do"
+        },
+        {
+         "text": "what",
+         "why": "sell 已经有宾语 the car"
+        }
+       ],
+       "explanation": "后面接 to do，只能用 whether。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "陈述语序",
+       "prompt": "Could you tell me how much ____?",
+       "answer": "this jacket costs",
+       "wrong": [
+        {
+         "text": "does this jacket cost",
+         "why": "从句里用了疑问语序"
+        },
+        {
+         "text": "costs this jacket",
+         "why": "主语要在动词前"
+        },
+        {
+         "text": "this jacket does cost",
+         "why": "没有强调的意思，不加 does"
+        }
+       ],
+       "explanation": "从句用陈述语序：主语 + 动词。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "介词后的 what",
+       "prompt": "I'm a bit worried about ____ he will say at the meeting.",
+       "answer": "what",
+       "wrong": [
+        {
+         "text": "that",
+         "why": "that 不能放在 about 后"
+        },
+        {
+         "text": "which",
+         "why": "没有可选的范围"
+        },
+        {
+         "text": "if",
+         "why": "if 不能放在 about 后"
+        }
+       ],
+       "explanation": "say 缺宾语，用 what；about 后也不能接 that。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "that 作表语",
+       "prompt": "\"Why did Kim leave so early?\" \"The problem was ____ she had a train to catch.\"",
+       "answer": "that",
+       "wrong": [
+        {
+         "text": "what",
+         "why": "从句不缺主语或宾语"
+        },
+        {
+         "text": "which",
+         "why": "没有可选的范围"
+        },
+        {
+         "text": "whether",
+         "why": "这是确定的事，不是“是否”"
+        }
+       ],
+       "explanation": "从句完整，说明问题是什么，用 that。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "疑问词",
+       "prompt": "The café is closed this week, and there's no sign on the door. Does anyone know ____ it will open again?",
+       "answer": "when",
+       "wrong": [
+        {
+         "text": "what",
+         "why": "从句不缺主语或宾语"
+        },
+        {
+         "text": "whose",
+         "why": "whose 后要接名词"
+        },
+        {
+         "text": "which",
+         "why": "没有可选的范围"
+        }
+       ],
+       "explanation": "关着门、没有说明，想知道的是时间，用 when。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "whether 和 that",
+       "prompt": "Which sentence means \"Maybe he passed the test, maybe he didn't\"?",
+       "answer": "I don't know whether he passed the test.",
+       "wrong": [
+        {
+         "text": "I didn't know that he passed the test.",
+         "why": "他通过了，只是我以前不知道"
+        },
+        {
+         "text": "I don't know how he passed the test.",
+         "why": "他通过了，只是不知道怎么做到的"
+        },
+        {
+         "text": "I know what helped him to pass the test.",
+         "why": "他通过了，我还知道原因"
+        }
+       ],
+       "explanation": "whether 表示“是不是”，说话人不知道结果。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "what 和 that",
+       "prompt": "Which sentence means that her words were a surprise to us?",
+       "answer": "What she said surprised us.",
+       "wrong": [
+        {
+         "text": "That she spoke at all surprised us.",
+         "why": "惊讶的是她居然开口"
+        },
+        {
+         "text": "How she spoke surprised us.",
+         "why": "惊讶的是她说话的样子"
+        },
+        {
+         "text": "It surprised us that she was there.",
+         "why": "惊讶的是她在场"
+        }
+       ],
+       "explanation": "what she said 就是“她说的话”。"
+      }
+     ]
+    },
+    {
+     "node": "clause-adverb",
+     "uses": [
+      "时间先后",
+      "原因",
+      "时间从句用现在时表将来",
+      "从句和名词短语",
+      "目的",
+      "让步"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "先后",
+       "prompt": "I always brush my teeth ____ I go to bed.",
+       "answer": "before",
+       "wrong": [
+        {
+         "text": "during",
+         "why": "during 后接名词"
+        },
+        {
+         "text": "although",
+         "why": "没有转折的意思"
+        },
+        {
+         "text": "because of",
+         "why": "because of 后接名词"
+        }
+       ],
+       "explanation": "先刷牙后睡觉，用 before。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "原因",
+       "prompt": "We couldn't swim ____ the water was too cold.",
+       "answer": "because",
+       "wrong": [
+        {
+         "text": "because of",
+         "why": "because of 后接名词"
+        },
+        {
+         "text": "so",
+         "why": "so 后面要说结果"
+        },
+        {
+         "text": "although",
+         "why": "没有转折的意思"
+        }
+       ],
+       "explanation": "后面是句子，说原因，用 because。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "时间从句的时态",
+       "prompt": "Don't open the oven until the timer ____.",
+       "answer": "rings",
+       "wrong": [
+        {
+         "text": "will ring",
+         "why": "until 从句里不用 will"
+        },
+        {
+         "text": "rang",
+         "why": "说的是还没发生的事"
+        },
+        {
+         "text": "ringing",
+         "why": "缺少能作谓语的动词"
+        }
+       ],
+       "explanation": "until 从句里用一般现在时表示将来。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "名词短语",
+       "prompt": "____ the heavy rain, the match finished on time.",
+       "answer": "Despite",
+       "wrong": [
+        {
+         "text": "Although",
+         "why": "although 后接句子"
+        },
+        {
+         "text": "Because",
+         "why": "because 后接句子，意思也不对"
+        },
+        {
+         "text": "While",
+         "why": "while 后接句子"
+        }
+       ],
+       "explanation": "后面是名词短语 the heavy rain，用 despite。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "同时",
+       "prompt": "My brother was cooking ____ I was cleaning the living room.",
+       "answer": "while",
+       "wrong": [
+        {
+         "text": "during",
+         "why": "during 后接名词"
+        },
+        {
+         "text": "so that",
+         "why": "没有“为了”的意思"
+        },
+        {
+         "text": "until",
+         "why": "until 表示“直到……为止”，不表示同时"
+        }
+       ],
+       "explanation": "两件事同时进行，用 while。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "先后",
+       "prompt": "I'll phone you ____ I've finished my dinner.",
+       "answer": "after",
+       "wrong": [
+        {
+         "text": "during",
+         "why": "during 后接名词"
+        },
+        {
+         "text": "although",
+         "why": "没有转折的意思"
+        },
+        {
+         "text": "so that",
+         "why": "没有“为了”的意思"
+        }
+       ],
+       "explanation": "先吃完饭再打电话，用 after。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "目的",
+       "prompt": "The film starts at eight. Let's eat now ____ we don't have to hurry later.",
+       "answer": "so that",
+       "wrong": [
+        {
+         "text": "because",
+         "why": "不用赶是目的，不是原因"
+        },
+        {
+         "text": "although",
+         "why": "没有转折的意思"
+        },
+        {
+         "text": "until",
+         "why": "不是“一直到……”"
+        }
+       ],
+       "explanation": "现在吃是为了后面不赶，用 so that。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "时间从句的时态",
+       "prompt": "Lin is moving to Berlin in May. As soon as she ____ a flat there, she'll send us the address.",
+       "answer": "finds",
+       "wrong": [
+        {
+         "text": "will find",
+         "why": "从句里不用 will"
+        },
+        {
+         "text": "found",
+         "why": "她还没有搬"
+        },
+        {
+         "text": "is going to find",
+         "why": "从句里不用 be going to"
+        }
+       ],
+       "explanation": "说的是将来，但 as soon as 从句里用一般现在时。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "until",
+       "prompt": "Which sentence means he stopped waiting when the shop closed?",
+       "answer": "He waited until the shop closed.",
+       "wrong": [
+        {
+         "text": "He left before the shop closed.",
+         "why": "关门之前就走了"
+        },
+        {
+         "text": "He waited because the shop was closed.",
+         "why": "关门是等的原因"
+        },
+        {
+         "text": "He has waited since the shop closed.",
+         "why": "关门以后一直等到现在"
+        }
+       ],
+       "explanation": "until 表示“一直到……为止”。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "让步",
+       "prompt": "Which sentence shows that the rain did not stop them from going out?",
+       "answer": "They went out although it was raining.",
+       "wrong": [
+        {
+         "text": "They went out because it was raining.",
+         "why": "下雨成了出去的原因"
+        },
+        {
+         "text": "They went out before it started to rain.",
+         "why": "出去的时候还没下雨"
+        },
+        {
+         "text": "They didn't go out until the rain stopped.",
+         "why": "等雨停了才出去"
+        }
+       ],
+       "explanation": "although 表示“虽然下雨，还是出去了”。"
+      }
+     ]
+    },
+    {
+     "node": "clause-relative",
+     "uses": [
+      "who / that 作主语",
+      "which 作宾语和 where",
+      "省略关系词、不重复宾语",
+      "everything that",
+      "whose",
+      "介词在句尾"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "指人",
+       "prompt": "I know a boy ____ can speak four languages.",
+       "answer": "who",
+       "wrong": [
+        {
+         "text": "which",
+         "why": "which 不指人"
+        },
+        {
+         "text": "whose",
+         "why": "whose 后要接名词"
+        },
+        {
+         "text": "where",
+         "why": "where 指地点"
+        }
+       ],
+       "explanation": "指人，在从句里作主语，用 who。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "指物",
+       "prompt": "This is the bus ____ goes to the airport.",
+       "answer": "that",
+       "wrong": [
+        {
+         "text": "who",
+         "why": "who 指人"
+        },
+        {
+         "text": "where",
+         "why": "goes 前缺主语，where 不能作主语"
+        },
+        {
+         "text": "when",
+         "why": "when 指时间"
+        }
+       ],
+       "explanation": "指物，在从句里作主语，用 that 或 which。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "地点作宾语",
+       "prompt": "That's the museum ____ we visited last summer.",
+       "answer": "which",
+       "wrong": [
+        {
+         "text": "where",
+         "why": "visited 后面缺宾语，where 不能作宾语"
+        },
+        {
+         "text": "who",
+         "why": "museum 不是人"
+        },
+        {
+         "text": "when",
+         "why": "museum 不是时间"
+        }
+       ],
+       "explanation": "visited 缺宾语，用 which 或 that，不用 where。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "地点作状语",
+       "prompt": "The hotel ____ we stayed was near the beach.",
+       "answer": "where",
+       "wrong": [
+        {
+         "text": "which",
+         "why": "用 which 时要说 stayed in"
+        },
+        {
+         "text": "that",
+         "why": "用 that 时要说 stayed in"
+        },
+        {
+         "text": "who",
+         "why": "hotel 不是人"
+        }
+       ],
+       "explanation": "stayed 不缺宾语，表示“住在那里”，用 where。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "不重复宾语",
+       "prompt": "Is this the jacket ____?",
+       "answer": "you were looking for",
+       "wrong": [
+        {
+         "text": "you were looking for it",
+         "why": "jacket 已经是 for 的宾语，多了 it"
+        },
+        {
+         "text": "who you were looking for",
+         "why": "jacket 不是人"
+        },
+        {
+         "text": "where you were looking for",
+         "why": "for 缺宾语，where 不能作宾语"
+        }
+       ],
+       "explanation": "关系词可以省略；for 后不再加 it。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "everything that",
+       "prompt": "Everything ____ my grandmother cooks is delicious.",
+       "answer": "that",
+       "wrong": [
+        {
+         "text": "what",
+         "why": "what 前不能再有名词或代词"
+        },
+        {
+         "text": "who",
+         "why": "everything 不是人"
+        },
+        {
+         "text": "where",
+         "why": "cooks 缺宾语，where 不能作宾语"
+        }
+       ],
+       "explanation": "everything 后用 that，或者省略。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "whose",
+       "prompt": "\"Which girl won the prize?\" \"The one ____ photo was in the newspaper last week.\"",
+       "answer": "whose",
+       "wrong": [
+        {
+         "text": "who",
+         "why": "who 后不能直接接 photo"
+        },
+        {
+         "text": "that",
+         "why": "that 不表示“谁的”"
+        },
+        {
+         "text": "which",
+         "why": "which 不表示“谁的”"
+        }
+       ],
+       "explanation": "“她的照片”，用 whose + 名词。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "从句主语",
+       "prompt": "It was Monday, and most cafés were closed. We went to the only place ____ open.",
+       "answer": "that was",
+       "wrong": [
+        {
+         "text": "where was",
+         "why": "where 不能作 was 的主语"
+        },
+        {
+         "text": "that it was",
+         "why": "that 已经是主语，多了 it"
+        },
+        {
+         "text": "where it was",
+         "why": "place 在从句里是主语，不用 where"
+        }
+       ],
+       "explanation": "从句缺主语，用 that；后面不再加 it。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "whose",
+       "prompt": "Which sentence tells us that the man's sister is famous?",
+       "answer": "The man whose sister is famous lives here.",
+       "wrong": [
+        {
+         "text": "The man who is famous lives here with his sister.",
+         "why": "出名的是他自己"
+        },
+        {
+         "text": "The famous man who lives here has a sister.",
+         "why": "出名的是他自己"
+        },
+        {
+         "text": "The sister of a famous man lives here.",
+         "why": "出名的是这个男人"
+        }
+       ],
+       "explanation": "whose sister is famous：出名的是他的姐妹。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "介词在句尾",
+       "prompt": "Sam gave a girl a present. She is from Peru. Which sentence says this correctly?",
+       "answer": "The girl Sam gave a present to is from Peru.",
+       "wrong": [
+        {
+         "text": "The girl who gave Sam a present is from Peru.",
+         "why": "变成了女孩送 Sam 礼物"
+        },
+        {
+         "text": "The girl Sam gave a present to her is from Peru.",
+         "why": "to 后面多了 her"
+        },
+        {
+         "text": "The girl which Sam gave a present to is from Peru.",
+         "why": "girl 是人，不用 which"
+        }
+       ],
+       "explanation": "省略了 who；介词 to 留在句尾，后面不再加 her。"
+      }
+     ]
+    },
+    {
+     "node": "conditional-real",
+     "uses": [
+      "if 从句用现在时",
+      "主句用 will",
+      "一直成立的事用现在时",
+      "祈使句",
+      "if 和 when",
+      "if 表示“是否”时可以用 will"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "祈使句",
+       "prompt": "If you're hungry, ____ some of this soup.",
+       "answer": "try",
+       "wrong": [
+        {
+         "text": "trying",
+         "why": "祈使句不用 -ing"
+        },
+        {
+         "text": "tried",
+         "why": "祈使句不用过去式"
+        },
+        {
+         "text": "to try",
+         "why": "祈使句不加 to"
+        }
+       ],
+       "explanation": "主句可以是祈使句，用动词原形。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "否定",
+       "prompt": "If Anna ____ call tonight, I'll call her tomorrow.",
+       "answer": "doesn't",
+       "wrong": [
+        {
+         "text": "won't",
+         "why": "if 从句里不用 will"
+        },
+        {
+         "text": "didn't",
+         "why": "说的是今晚，不用过去时"
+        },
+        {
+         "text": "isn't",
+         "why": "call 前的助动词用 does"
+        }
+       ],
+       "explanation": "if 从句用一般现在时；否定用 doesn't。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "疑问句",
+       "prompt": "What will you do if you ____ the last train?",
+       "answer": "miss",
+       "wrong": [
+        {
+         "text": "will miss",
+         "why": "if 从句里不用 will"
+        },
+        {
+         "text": "missed",
+         "why": "主句是 will，从句用现在时"
+        },
+        {
+         "text": "had missed",
+         "why": "主句是 will，从句用现在时"
+        }
+       ],
+       "explanation": "if 从句用一般现在时表示将来。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "一直成立",
+       "prompt": "Plants die if they ____ enough water.",
+       "answer": "don't get",
+       "wrong": [
+        {
+         "text": "won't get",
+         "why": "if 从句里不用 will"
+        },
+        {
+         "text": "didn't get",
+         "why": "说的是一直成立的事"
+        },
+        {
+         "text": "hadn't got",
+         "why": "说的是一直成立的事"
+        }
+       ],
+       "explanation": "一直成立的事，两边都用一般现在时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "主句在前",
+       "prompt": "I'll lend you my camera if you ____ to be careful with it.",
+       "answer": "promise",
+       "wrong": [
+        {
+         "text": "will promise",
+         "why": "if 从句里不用 will"
+        },
+        {
+         "text": "promised",
+         "why": "主句是 will，从句用现在时"
+        },
+        {
+         "text": "promising",
+         "why": "缺少能作谓语的动词"
+        }
+       ],
+       "explanation": "主句在前时，if 从句同样用一般现在时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "if 表示“是否”",
+       "prompt": "I don't know if she ____ to the party next week.",
+       "answer": "will come",
+       "wrong": [
+        {
+         "text": "has come",
+         "why": "下周的事还没发生"
+        },
+        {
+         "text": "came",
+         "why": "下周的事不用过去时"
+        },
+        {
+         "text": "had come",
+         "why": "下周的事不用过去完成时"
+        }
+       ],
+       "explanation": "这里的 if 是“是否”，说下周的事可以用 will。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "if 从句",
+       "prompt": "\"My phone is nearly dead.\" \"If you ____ it now, it'll be ready by lunchtime.\"",
+       "answer": "charge",
+       "wrong": [
+        {
+         "text": "will charge",
+         "why": "if 从句里不用 will"
+        },
+        {
+         "text": "charged",
+         "why": "说的是现在能做的事"
+        },
+        {
+         "text": "had charged",
+         "why": "说的是现在能做的事"
+        }
+       ],
+       "explanation": "主句是 it'll be，从句用一般现在时。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "主句",
+       "prompt": "Our bus leaves at seven tomorrow. We ____ it if we don't get up early, and the next one is at noon.",
+       "answer": "will miss",
+       "wrong": [
+        {
+         "text": "miss",
+         "why": "明天这一次的结果要用 will"
+        },
+        {
+         "text": "missed",
+         "why": "明天的事不用过去时"
+        },
+        {
+         "text": "would have missed",
+         "why": "这不是过去没发生的事"
+        }
+       ],
+       "explanation": "说的是明天这一次，主句用 will。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "一直成立",
+       "prompt": "Which sentence is about something that is always true?",
+       "answer": "If you mix blue and yellow, you get green.",
+       "wrong": [
+        {
+         "text": "If you touch the wall, you'll get paint on you.",
+         "why": "说的是这一次"
+        },
+        {
+         "text": "If you like it, I'll paint it green.",
+         "why": "说的是这一次"
+        },
+        {
+         "text": "If it's dry tomorrow, I'll paint the door.",
+         "why": "说的是明天"
+        }
+       ],
+       "explanation": "两边都用一般现在时，说的是一直成立的事。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "if 和 when",
+       "prompt": "Which sentence shows that the speaker is sure Leo will come?",
+       "answer": "We'll eat when Leo comes.",
+       "wrong": [
+        {
+         "text": "We'll eat if Leo comes.",
+         "why": "if 表示他不一定来"
+        },
+        {
+         "text": "If Leo comes, we'll eat early.",
+         "why": "if 表示他不一定来"
+        },
+        {
+         "text": "Leo can eat with us if he comes.",
+         "why": "if 表示他不一定来"
+        }
+       ],
+       "explanation": "when 表示一定会来，只等那个时间；if 表示不一定来。"
+      }
+     ]
+    },
+    {
+     "node": "tense-perfect",
+     "uses": [
+      "说明具体过去时间用一般过去时",
+      "already、yet",
+      "第一次",
+      "影响到现在的结果",
+      "for 加已结束的时间",
+      "have been 和 have gone"
+     ],
+     "questions": [
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "具体过去时间",
+       "prompt": "I ____ this film last night.",
+       "answer": "watched",
+       "wrong": [
+        {
+         "text": "have watched",
+         "why": "有 last night，不用完成时"
+        },
+        {
+         "text": "watch",
+         "why": "说的是昨晚的事"
+        },
+        {
+         "text": "am watching",
+         "why": "说的是昨晚的事"
+        }
+       ],
+       "explanation": "last night 是具体的过去时间，用一般过去时。"
+      },
+      {
+       "kind": "gap",
+       "band": "low",
+       "use": "already",
+       "prompt": "She has ____ finished her lunch.",
+       "answer": "already",
+       "wrong": [
+        {
+         "text": "yet",
+         "why": "yet 用在否定句和疑问句里"
+        },
+        {
+         "text": "ago",
+         "why": "ago 和一般过去时连用"
+        },
+        {
+         "text": "since",
+         "why": "since 后要接起点"
+        }
+       ],
+       "explanation": "肯定句里说“已经”，用 already。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "第一次",
+       "prompt": "This is the first time I ____ a horse.",
+       "answer": "have ridden",
+       "wrong": [
+        {
+         "text": "ride",
+         "why": "这个说法后用完成时"
+        },
+        {
+         "text": "am riding",
+         "why": "这个说法后用完成时"
+        },
+        {
+         "text": "had ridden",
+         "why": "前面是 is，不用过去完成时"
+        }
+       ],
+       "explanation": "This is the first time 后用现在完成时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "影响到现在",
+       "prompt": "I ____ my keys, so I can't open the door.",
+       "answer": "have lost",
+       "wrong": [
+        {
+         "text": "lose",
+         "why": "说的不是习惯"
+        },
+        {
+         "text": "am losing",
+         "why": "不是正在丢"
+        },
+        {
+         "text": "was losing",
+         "why": "不是过去某个时刻正在丢"
+        }
+       ],
+       "explanation": "过去丢了，影响到现在，用现在完成时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "已结束的一段时间",
+       "prompt": "My grandfather ____ a soldier for two years when he was young.",
+       "answer": "was",
+       "wrong": [
+        {
+         "text": "has been",
+         "why": "完成时表示到现在还是"
+        },
+        {
+         "text": "is",
+         "why": "说的是年轻时的事"
+        },
+        {
+         "text": "have been",
+         "why": "单复数不对，也不该用完成时"
+        }
+       ],
+       "explanation": "when he was young 说明早已结束，用一般过去时。"
+      },
+      {
+       "kind": "gap",
+       "band": "level",
+       "use": "how long",
+       "prompt": "How long ____ each other?",
+       "answer": "have you known",
+       "wrong": [
+        {
+         "text": "do you know",
+         "why": "问到现在有多久，不用一般现在时"
+        },
+        {
+         "text": "are you knowing",
+         "why": "know 一般不用进行时"
+        },
+        {
+         "text": "did you known",
+         "why": "did 后要接动词原形"
+        }
+       ],
+       "explanation": "从过去到现在有多久，用现在完成时。"
+      },
+      {
+       "kind": "context",
+       "band": "level",
+       "use": "具体过去时间",
+       "prompt": "\"Have you ever been to Xi'an?\" \"Yes, I ____ there in 2021 with my parents.\"",
+       "answer": "went",
+       "wrong": [
+        {
+         "text": "have been",
+         "why": "有 in 2021，不用完成时"
+        },
+        {
+         "text": "have gone",
+         "why": "有 in 2021，也没有“还没回来”的意思"
+        },
+        {
+         "text": "go",
+         "why": "说的是 2021 年的事"
+        }
+       ],
+       "explanation": "回答里说了 in 2021，用一般过去时。"
+      },
+      {
+       "kind": "context",
+       "band": "high",
+       "use": "been 和 gone",
+       "prompt": "\"You're back! Your coffee is cold.\" \"Sorry, I ____ to the bakery. Look, fresh bread!\"",
+       "answer": "have been",
+       "wrong": [
+        {
+         "text": "have gone",
+         "why": "have gone to 表示还没回来"
+        },
+        {
+         "text": "go",
+         "why": "说的不是习惯"
+        },
+        {
+         "text": "am going",
+         "why": "已经回来了，不是正要去"
+        }
+       ],
+       "explanation": "去过又回来了，用 have been to。"
+      },
+      {
+       "kind": "meaning",
+       "band": "level",
+       "use": "到现在还是",
+       "prompt": "Which sentence means that Lily still lives in Dalian?",
+       "answer": "Lily has lived in Dalian for ten years.",
+       "wrong": [
+        {
+         "text": "Lily lived in Dalian for ten years.",
+         "why": "一般过去时：现在不住了"
+        },
+        {
+         "text": "Lily lived in Dalian ten years ago.",
+         "why": "说的是十年前"
+        },
+        {
+         "text": "Lily left Dalian ten years ago.",
+         "why": "她十年前就离开了"
+        }
+       ],
+       "explanation": "has lived … for 表示从过去一直到现在。"
+      },
+      {
+       "kind": "meaning",
+       "band": "high",
+       "use": "been 和 gone",
+       "prompt": "Which sentence means that Tom is in Japan now?",
+       "answer": "Tom has gone to Japan.",
+       "wrong": [
+        {
+         "text": "Tom has been to Japan.",
+         "why": "去过，已经回来了"
+        },
+        {
+         "text": "Tom has left Japan.",
+         "why": "已经离开日本了"
+        },
+        {
+         "text": "Tom has wanted to go to Japan for years.",
+         "why": "只是一直想去，还没去"
+        }
+       ],
+       "explanation": "has gone to 表示去了，还没回来。"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
