@@ -36,8 +36,12 @@ def schema(c):
  for name,decl in ATTEMPT_COLUMNS:
   if name not in have:c.execute('ALTER TABLE learning_events ADD COLUMN '+name+' '+decl)
  # the first start of this site with assisted following support: from then on an answer counts by the new rule
- if __import__('evidence_rules').ASSISTED_FROM_SUPPORT and __import__('next_service').phase1():
+ if on():
   c.execute("INSERT OR IGNORE INTO next_switches(name,at) VALUES('evidence',?)",(time.time(),))
+
+def on():
+ """Whether this site goes by the new rule (evidence_rules.ASSISTED_FROM_SUPPORT): the 内测版 only."""
+ return __import__('evidence_rules').ASSISTED_FROM_SUPPORT and __import__('next_service').phase1()
 
 def switched_at(c):
  """When this site went over to the new rule, None before that. What the old one said (旧标准下已验证, the old radar) is

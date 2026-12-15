@@ -574,7 +574,7 @@ class NextGraphTests(unittest.TestCase):
         with patch.object(nx, 'phase1', return_value=True):
             for q, f in zip(ids, froms):
                 r, _ = nx.node_answer(self.c, 1, dict({'question': q, 'choice': right[q], 'assisted': False}, **({'from': f} if f else {})))
-        self.assertEqual([row(q) for q in ids[:5]], [(1, 0), (0, 0), (1, 0), (1, 0), (0, 0)])  # assisted as before: the page's states do not move
+        self.assertEqual([row(q) for q in ids[:5]], [(1, 1), (0, 0), (1, 1), (1, 1), (0, 0)])  # help by where it was, whatever the page says
         self.assertEqual(r['status'], 'tried')
         with patch.object(nx, 'phase1', return_value=False):
             nx.node_answer(self.c, 1, {'question': ids[5], 'choice': right[ids[5]], 'assisted': False})
@@ -582,14 +582,14 @@ class NextGraphTests(unittest.TestCase):
         d = json.loads(self.c.execute("SELECT details FROM learning_events WHERE source LIKE ?", (f"next-node:{ids[2]}:%",)).fetchone()[0])
         self.assertEqual(d['from'], 'mix-pair')
 
-    def test_once_the_owner_decides_assisted_follows_the_level(self):
-        # G1.md §7 item 1, not yet decided (evidence_rules.ASSISTED_FROM_SUPPORT): then a point's page is not unaided
+    def test_assisted_follows_the_level_on_the_beta(self):
+        # G1.md §7 item 1, decided 2026-12-15 (evidence_rules.ASSISTED_FROM_SUPPORT): a point's page is not unaided
         q, a = self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic' ORDER BY id").fetchone()
         import evidence_rules as ER
         with patch.object(ER, 'ASSISTED_FROM_SUPPORT', True), patch.object(nx, 'phase1', return_value=True):
             r, _ = nx.node_answer(self.c, 1, {'question': q, 'choice': a, 'assisted': False})
         self.assertEqual(tuple(self.c.execute("SELECT support, assisted FROM learning_events WHERE user_id=1").fetchone()), (1, 1))
-        self.assertNotEqual(r['status'], 'tried')
+        self.assertEqual((r['status'], r['label']), ('tried', '做对过'))  # right, and no more than that
 
     def test_a_question_whose_answer_came_back_within_a_day_is_not_unaided(self):
         q, a = self.c.execute("SELECT id, answer FROM questions WHERE node='voice-basic' ORDER BY id").fetchone()

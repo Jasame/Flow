@@ -1,0 +1,200 @@
+"""能力页新版's switch (evidence_rules.ASSISTED_FROM_SUPPORT; G1-rules §6.1): on the 内测版 a grammar point's status, what
+counts as 已掌握, the skill to work on and when to test again all go by the new rule; on the 正式版 nothing moved."""
+import json, sys, unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ability_radar as ar, evidence_rules as ER, exam_sprint, grammar_bank as GB, growth_report, next_service as nx, skills_service as sk, ui_lang  # noqa: E402
+from test_ability_api import DAY, Db, NOW, P  # noqa: E402
+
+OTHER = 'tense-past'
+
+
+class OnTests(Db):
+    def point(self, node=P):
+        return next(v for t in self.get('graph')['topics'] for v in t['nodes'] if v['id'] == node)
+
+    def passed(self, *nodes):
+        """做题已验证 by the old rule, before the switch: two questions on one day, a third on a later one."""
+        self.beta.return_value = False
+        for node in nodes:
+            for n, at in ((0, NOW - 9 * DAY), (1, NOW - 9 * DAY), (2, NOW - 5 * DAY)):
+                self.answer(n, at=at, node=node)
+        self.beta.return_value = True; self.clock.return_value = NOW
+
+    def goals(self, *skills):
+        self.assertEqual(ar.set_goals(self.c, self.uid, {'goals': {k: 'B2' for k in skills}})[1], 200)
+
+    def lit(self):
+        return sum(m['have'] for m in growth_report._milestones(self.c, self.uid) if m['key'].startswith('grammar-'))
+
+    def learned(self, node=P):
+        for n in range(3):
+            self.answer(n, at=NOW + n, node=node)
+        self.answer(3, at=NOW + DAY, node=node)
+
+    def test_the_lessons_page_no_longer_proves_a_point(self):
+        for day in range(3):
+            self.clock.return_value = NOW + day * DAY
+            for x in self.get('node', id=P)['practice'][:2]:
+                key = self.c.execute('SELECT answer FROM questions WHERE id=?', (x['id'],)).fetchone()[0]
+                out = nx.node_answer(self.c, self.uid, {'question': x['id'], 'choice': key, 'assisted': False})[0]
+        self.assertEqual({r[0] for r in self.c.execute('SELECT assisted FROM learning_events')}, {1})
+        self.assertEqual((out['status'], out['label'], out['state']['key']), ('tried', '做对过', 'tried'))
+
+    def test_learned_is_on_ones_own_and_again_on_a_later_day(self):
+        self.answer(0)
+        self.assertEqual((self.point()['status'], self.point()['label']), ('tried', '做对过'))
+        for n in (1, 2):
+            self.answer(n, at=NOW + n)
+        self.assertEqual((self.point()['status'], self.point()['label']), ('tried', '独立答对'))
+        out = self.answer(3, at=NOW + DAY)
+        self.assertEqual((out['status'], out['label']), ('solid', '隔天换题也对'))
+        g = self.get('graph')
+        self.assertEqual((g['summary']['solid'], g['points']['mastered'], g['summary']['used']), (1, 1, 0))
+        self.assertEqual(self.lit(), 1)
+        self.assertEqual((self.get('node', id=P)['label'], self.get('mix', node=P)['nodes'][0]['label']), ('隔天换题也对', '隔天换题也对'))
+
+    def test_one_miss_steps_back_and_is_no_longer_learned(self):
+        self.learned()
+        out = self.answer(4, False, at=NOW + DAY + 9)
+        self.assertEqual((out['status'], out['label'], out['state']['highest'] is not None), ('tried', '独立答对', True))
+
+    def test_switched_back_the_beta_counts_as_before(self):
+        self.passed(OTHER); self.learned()
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', False):
+            for n in range(5, 8):
+                self.answer(n, False, at=NOW + 2 * DAY + n)
+            g = self.get('graph')
+            p = next(v for t in g['topics'] for v in t['nodes'] if v['id'] == P)
+            self.assertEqual((p['status'], p['label'], g['labels']['solid'], ar.retest_days()), ('watch', '需要留意', '做题已验证', 28))
+            old = nx.proved_states(self.c, self.uid, True)[0][OTHER]  # its state is there for the page that asks, and no more
+            self.assertEqual((old['status'], old['label'], old['state']['key']), ('solid', '做题已验证', 'tried'))
+
+    def test_two_misses_are_said_beside_the_name_and_take_it_out_of_the_count(self):
+        self.learned()
+        for n in (4, 5):
+            out = self.answer(n, False, at=NOW + DAY + n)
+        self.assertEqual((out['status'], out['label']), ('watch', out['label'].split(' · ')[0] + ' · 需要巩固'))
+        self.assertEqual(self.get('graph')['summary']['solid'], 0)
+        self.assertIn(P, GB.mix_nodes(self.c, self.uid))
+        ui_lang.use('en'); self.addCleanup(ui_lang.use, 'zh')
+        self.assertTrue(self.point()['label'].endswith(' · Needs work'))
+
+    def test_written_with_the_point_in_it_is_only_met(self):
+        pack = next(p['id'] for _, p in nx._public_packs(self.c) if P in nx.pack_grammar(p))
+        for step in ('read', 'output'):
+            self.c.execute('INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,?,?)', (self.uid, pack, step, NOW)); self.c.commit()
+        self.assertEqual((self.point()['status'], self.point()['label']), ('met', '读到过'))
+        self.beta.return_value = False
+        self.assertEqual((self.point()['status'], self.point()['label']), ('used', '用出来过'))
+
+    def test_what_the_old_rule_passed_goes_into_the_review_last_and_once(self):
+        self.passed(P, OTHER)
+        self.assertEqual((self.point()['status'], self.point()['state']['recheck']), ('tried', True))
+        self.answer(0, False, node='conditional-real')  # a miss today: back tomorrow
+        self.clock.return_value = NOW + 2 * DAY
+        self.assertEqual(sorted(GB.mix_nodes(self.c, self.uid)), sorted([P, OTHER, 'conditional-real']))  # each once, due or not
+        with patch.object(GB, 'due', return_value=['conditional-real']):
+            nodes = GB.mix_nodes(self.c, self.uid)
+            self.assertEqual((nodes[0], sorted(nodes[1:])), ('conditional-real', sorted([P, OTHER])))  # the ones to confirm come last
+        day = sk.daily_path(self.c, self.uid, self.get('home'))
+        self.assertIn('"grammar"', json.dumps(day))
+        self.beta.return_value = False
+        self.assertNotIn(P, [n for n in GB.mix_nodes(self.c, self.uid) if n not in GB.due(self.c, self.uid)])
+
+    def test_the_stable_site_stays_as_it_was(self):
+        self.beta.return_value = False
+        for n, at in ((0, NOW), (1, NOW + 1), (2, NOW + 2 * DAY)):
+            qid, key = self.questions()[n]
+            self.clock.return_value = at
+            out = nx.node_answer(self.c, self.uid, {'question': qid, 'choice': key, 'assisted': False, 'support': 0})[0]
+        self.assertEqual((out['status'], out['label']), ('solid', '做题已验证'))
+        self.assertEqual({r[0] for r in self.c.execute('SELECT assisted FROM learning_events')}, {0})
+        g = self.get('graph')
+        self.assertEqual((g['summary']['solid'], g['labels']['solid'], ar.retest_days()), (1, '做题已验证', 28))
+        self.assertEqual(next(m['title'] for m in growth_report._milestones(self.c, self.uid) if m['key'] == 'grammar-B1'), 'B1 语法点全部验证')
+
+    def test_tested_again_after_45_days_wherever_it_is_said(self):
+        self.goals('reading')
+        self.record('reading', {'A2': (4, 4), 'B1': (8, 8), 'B2': (4, 8)}, at=NOW - 40 * DAY)
+        said = lambda: (ar.retest_due(self.c, self.uid), 'reading' in ar.due_today(self.c, self.uid), next(d['due'] for d in self.get('radar')['dims'] if d['id'] == 'reading'),
+                        self.dim('reading')['due'] if nx.phase1() else None)
+        self.assertEqual(said(), (0, False, False, False))
+        self.clock.return_value = NOW + 6 * DAY
+        self.assertEqual(said(), (1, True, True, True))
+        self.clock.return_value = NOW; self.beta.return_value = False
+        self.assertEqual(said()[:3], (1, True, True))
+
+    def test_the_skill_to_work_on_is_the_one_the_ranges_put_furthest(self):
+        self.goals(*ar.LABEL)
+        self.record('reading', {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8)})
+        self.assertNotEqual(ar.furthest(self.c, self.uid), None)  # at its goal, nothing else tested: practice still chooses
+        self.record('listening', {'A2': (7, 8), 'B1': (1, 8), 'B2': (0, 8)})
+        self.assertEqual((ar.furthest(self.c, self.uid), ar.weakest(self.c, self.uid), ar.todays_focus(self.c, self.uid)), ('listening',) * 3)
+        self.record('grammar', {'A2': (1, 8), 'B1': (0, 8), 'B2': (0, 8)})
+        self.assertEqual((ar.furthest(self.c, self.uid), ar.weakest(self.c, self.uid)), ('grammar', 'listening'))  # of the four today's step can practise
+
+    def test_one_due_for_a_test_is_no_reason_to_practise_it(self):
+        self.goals(*ar.LABEL)
+        self.record('reading', {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8)}, at=NOW - 50 * DAY)
+        self.record('listening', {'A2': (8, 8), 'B1': (8, 8), 'B2': (6, 8)})
+        dims = ar.ranges(self.c, self.uid)
+        self.assertEqual(ar.focus_of({k: dims[k] for k in ('listening', 'reading')}, ar.goals(self.c, self.uid)[0]), {'dim': 'reading', 'why': 'due'})
+        self.assertEqual(ar.weakest(self.c, self.uid), 'listening')  # both at their goal: the lower of the two
+
+    def test_two_judgements_of_one_skill_count_together(self):
+        self.goals(*ar.LABEL)
+        for skill in ('listening', 'reading'):
+            self.record(skill, {'A2': (8, 8), 'B1': (8, 8), 'B2': (4, 8)})
+        ar.record(self.c, self.uid, 'writing', 38, {'level': 'A2'}, now=NOW - DAY); ar.record(self.c, self.uid, 'writing', 38, {'level': 'A2'}, now=NOW)
+        ar.record(self.c, self.uid, 'speaking', 20, {'level': 'A2'}, now=NOW - DAY); ar.record(self.c, self.uid, 'speaking', 20, {'level': 'B2'}, now=NOW)
+        self.assertEqual(ar.weakest(self.c, self.uid), 'writing')  # A2 twice; speaking may be B2 already, whatever its last number
+        self.beta.return_value = False
+        self.assertEqual(ar.weakest(self.c, self.uid), 'speaking')
+
+    def test_the_week_says_test_first_then_names_the_skill(self):
+        self.assertIn('词汇还没有可用的测评，先到「能力」里测一次', self.week_focus())
+        self.goals(*ar.LABEL)
+        real = ar.ranges
+
+        def all_known(c, uid, now=None, tests=None, lately=None):
+            out = real(c, uid, now, tests, lately)
+            for k in out:
+                out[k] = {**out[k], 'state': 'ok', 'range': ['B1', 'B1'] if k != 'writing' else ['A2', 'A2'], 'lo': 40, 'hi': 44, 'due': False, 'basis': 'test'}
+            return out
+        with patch.object(ar, 'ranges', all_known):
+            self.assertEqual(self.week_focus(), '写作离目标最远，接下来几天写一段短文让 AI 批改。')
+            with patch.object(ar, 'focus_of', return_value={'dim': 'vocab', 'why': 'due'}):
+                self.assertEqual(self.week_focus(), '词汇该再测了，先到「能力」里测一次。')
+            with patch.object(ar, 'focus_of', return_value=None):
+                self.assertIsNone(self.week_focus())
+        self.beta.return_value = False
+        self.assertNotIn('测评', self.week_focus() or '')
+
+    def week_focus(self):
+        self.c.execute("INSERT OR IGNORE INTO next_progress(user_id,pack,step,created) VALUES(?,?,'read',?)", (self.uid, 'p-week', NOW - 60)); self.c.commit()
+        return sk.report(self.c, self.uid)['focus']
+
+    def test_the_routes_levels_are_the_radars(self):
+        self.goals(*ar.LABEL)
+        self.record('reading', {'A2': (8, 8), 'B1': (8, 8), 'B2': (4, 8)})  # in B2 by its range, its questions half right
+        stage = {'radar': {'reading': 'B2'}}
+        step = lambda: ar._milestone(self.c, self.uid, 'radar', None, stage, {}, NOW)['n']
+        self.assertEqual((self.dim('reading')['goal_status'], step()), ('maybe', 0))
+        self.clock.return_value = NOW + 60 * DAY
+        self.record('reading', {'A2': (8, 8), 'B1': (8, 8), 'B2': (8, 8)}, at=NOW + 60 * DAY)
+        self.assertEqual((self.dim('reading')['goal_status'], ar._milestone(self.c, self.uid, 'radar', None, stage, {}, NOW + 60 * DAY)['n']), ('reached', 1))
+
+    def test_exam_points_follow_the_new_status(self):
+        self.passed(P)
+        order = exam_sprint.grammar_nodes(self.c, self.uid, 'cet4')
+        self.assertIn(P, order)
+        self.beta.return_value = False
+        self.assertEqual(exam_sprint.grammar_nodes(self.c, self.uid, 'cet4')[-1] == P or P in GB.due(self.c, self.uid), True)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -506,7 +506,7 @@ def _interleave(items, rnd):
 def mix_nodes(c, uid, now=None):
     """The points today's mixed review is made of: those that keep coming back in what the learner writes and says
     (progress_service.recurring, 周报's 还要接着练: 明天的语法复习先练它; only when the records may pick, 按我的学习记录推荐),
-    then flagged ones, then those whose re-check has come."""
+    then flagged ones, then those whose re-check has come, then those passed by the old rule only (再确认: G1-rules §6.2)."""
     import next_service as nx
     if not uid:
         return []
@@ -514,7 +514,8 @@ def mix_nodes(c, uid, now=None):
     first = [x['node'] for x in __import__('progress_service').recurring(c, uid, now) if x['node'] in states] \
         if nx.follows_records(nx.profile(c, uid)) else []
     watch = [n for n, s in states.items() if s['status'] == 'watch' and n not in first]
-    return first + watch + [n for n in due(c, uid, now) if n not in watch and n not in first]
+    out = first + watch + [n for n in due(c, uid, now) if n not in watch and n not in first]
+    return out + [n for n, s in states.items() if s.get('state', {}).get('recheck') and n not in out]
 
 
 def _others(node, meta, rnd):
@@ -590,7 +591,7 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
     items = _interleave(items, rnd)[:max(1, min(8, most or 8))]
     __import__('event_service').issue(c, uid, {'pair': 'mix-pair', 'exam': 'exam'}.get(kind, 'mix'), [keys(q['id']) for q in items])
     return {'kind': kind, 'items': items, 'note': note, 'left': left,
-            'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'label': nx.STATUS_LABEL[states[n]['status']]} for n in nodes]}, 200
+            'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'label': states[n]['label']} for n in nodes]}, 200
 
 
 # ---------------------------------------------------------------- spaced re-checks
@@ -657,11 +658,11 @@ def point_states(c, uid, now=None, graph=None):
     """({point: state}, summary) by G1-rules §6.2 and §6.4: evidence_rules.state with proof in it (what the next level
     takes), and how many points stand where: by adds up to total; old_mastered is what 做题已验证 counted by the old rule,
     from the answers before the switch (event_service.switched_at; None for a learner with nothing under it).
-    graph: next_service.graph_states(c, uid), when the caller has it. An answer counts as given on one's own only with the
+    graph: next_service's states without this, when the caller has them. An answer counts as given on one's own only with the
     contract's columns (first, seen_answer), so the ones from before them, and all of the 正式版's, reach 做对过 at most."""
     import next_service as nx, event_service as ev, evidence_rules as ER
     now = now or time.time()
-    graph = graph or nx.graph_states(c, uid)
+    graph = graph or nx.proved_states(c, uid, False)[0]
     asked, of = {}, {}  # question -> its point and how many options; point -> its published questions
     for q in c.execute('SELECT id, node, options, status FROM questions WHERE node IS NOT NULL'):
         asked[str(q['id'])] = (q['node'], len(json.loads(q['options'])))

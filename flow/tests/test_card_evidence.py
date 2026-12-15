@@ -53,7 +53,7 @@ class CardEvidenceTests(unittest.TestCase):
         self.assertEqual((r['evaluator'], r['format'], r['channel'], r['family'], r['item'], r['kind']),
                          ('self', 'recognize', 'tap', 'cf:commute:recognize', f'card:{cid}', 'card'))
         self.assertEqual((r['correct'], r['support'], r['first'], r['seen_answer'], r['ms']), (1, 0, 1, 0, 2100))
-        self.assertIsNone(r['assisted'])  # the old meaning until the owner decides (evidence_rules.ASSISTED_FROM_SUPPORT)
+        self.assertEqual(r['assisted'], 0)  # no help on the card (evidence_rules.ASSISTED_FROM_SUPPORT, on since 2026-12-15)
         led = self.ledger('cf:commute:recognize')
         self.assertEqual((led['first_attempt'], led['first_revealed']), (r['created'], r['created']))
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM item_exposures WHERE event='revealed' AND item=?", (f'card:{cid}',)).fetchone()[0], 1)

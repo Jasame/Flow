@@ -225,10 +225,13 @@
     '没有收藏生词；这篇里有你在背的 {n} 个：': 'No new words saved. Words you are learning here ({1}):',
     '这篇没有收藏生词': 'No new words saved from this text', '这篇没有标出语法点': 'No grammar points marked in this text',
     '这篇的 {n} 个语法点都做题验证过了 ✓': 'Grammar here: all {1} proven in exercises ✓',
+    '这篇的 {n} 个语法点都已掌握 ✓': 'Grammar here: all {1} learned ✓',
     '「{x}」写错了 {n} 次，做 {n} 题巩固': '“{1}”: wrong {2} {2|time|times}. Do {3} questions to firm it up',
     '「{x}」写错了 {n} 次（': '“{1}”: wrong {2} {2|time|times} (', '），做 {n} 题巩固': '). Do {1} questions to firm it up',
     '「{x}」需要留意，做 {n} 题巩固': '“{1}” needs work. Do {2} questions to firm it up',
+    '「{x}」需要巩固，做 {n} 题': '“{1}” needs work. Do {2} questions',
     '这篇用到了「{x}」，做 {n} 题验证一下': 'This text uses “{1}”. Do {2} questions to check it',
+    '这篇用到了「{x}」，做 {n} 题练一练': 'This text uses “{1}”. Do {2} questions on it',
 
     // 30-lookup.js: looking up a word, AI 讲解, saving
     '这个词在你的复习里，查了说明还不熟，已提前安排复习': "This word is in your review. Looking it up means it isn't solid yet, so it comes back sooner",

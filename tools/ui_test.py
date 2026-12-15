@@ -3393,7 +3393,8 @@ def recite_check(browser):
 def mix_point_check(browser):
     """The mixed round from a grammar point (40-graph.js, 43-mix.js; the 内测版 only), one phone: off, the point's page has
     no way to it; on, the button opens six questions on four points, the page never names the point before an answer, and
-    the end lists the four; 巩固 and 再确认 ask for their own points and say so when there are none."""
+    the end lists the four; 巩固 and 再确认 ask for their own points and say so when there are none. And the states' names:
+    the new ones on the 内测版 only, on the map and on the point's page."""
     dev, title, asked = 'mix-point', '完成时与时间线索', []
     ctx = browser.new_context(**LS_SIZES['phone'][1], locale='zh-CN', service_workers='block', bypass_csp=True)
     ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][LS_SIZES['phone'][0]]['token'], 'url': BASE}])
@@ -3403,7 +3404,17 @@ def mix_point_check(browser):
     link = '#view a[href="#/mix/node/tense-perfect"]'
     pg.goto(BASE + '/#/graph/tense-perfect', wait_until='networkidle'); pg.wait_for_selector('#practice', timeout=10000)
     off = (pg.query_selector(link) is None, '随机抽' in pg.evaluate("document.querySelector('#again').textContent"))
+
+    def names():
+        pg.goto(BASE + '/#/graph'); pg.wait_for_selector('[data-gv=all]', timeout=10000); pg.click('[data-gv=all]'); pg.wait_for_selector('.gsum', timeout=5000)
+        said = pg.evaluate("[...document.querySelectorAll('.gsum > *')].map(e => e.textContent.replace(/[\\d\\s]/g, ''))")
+        pg.goto(BASE + '/#/graph/tense-perfect'); pg.wait_for_selector('#practice', timeout=10000)
+        return said
+    stable = names()
     ctx.add_cookies([PHASE1_COOKIE]); pg.reload(wait_until='networkidle'); pg.wait_for_selector(link, timeout=10000)
+    beta = names(); pg.wait_for_selector(link, timeout=10000)
+    check(dev, "a point's states: the new names on the 内测版, the old ones as they were",
+          (stable, beta) == (['已验证', '做对过', '用出来过', '读到过', '要留意'], ['已掌握', '独立答对', '做对过', '读到过', '需要巩固']), (stable, beta))
     check(dev, '混着练一轮: on a point\'s page on the 内测版 only, where 再来一组 is not said to be random',
           off == (True, True) and '随机抽' not in pg.evaluate("document.querySelector('#again').textContent"), off)
     pg.click(link); pg.wait_for_selector('#mixQ .ans', timeout=8000)

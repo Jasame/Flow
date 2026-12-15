@@ -43,7 +43,7 @@ class RadarTests(unittest.TestCase):
     def test_first_phase_one_weakest_skill_on_the_radar_in_the_plan_and_in_the_report(self):
         import skills_service as sk
         nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'abroad', 'target': 'C1', 'themes': [], 'minutes': 20})
-        for skill, idx in (('vocab', 20), ('listening', 70), ('reading', 45), ('speaking', 60), ('writing', 65)):
+        for skill, idx in (('vocab', 20), ('listening', 70), ('reading', 45), ('speaking', 60), ('writing', 65), ('grammar', 80)):
             AR.record(self.c, 1, skill, idx)
         for channel, goal, plan, name in (('', 'B2', None, None), ('beta', 'C1', 'reading', '词汇')):
             with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
@@ -53,7 +53,7 @@ class RadarTests(unittest.TestCase):
                 self.assertEqual(AR.weakest(self.c, 1), plan, channel)  # the output step: of the four it can practise
                 focus = sk.report(self.c, 1)['focus'] or ''
                 if name:
-                    self.assertTrue(focus.startswith(name + '是现在最弱的一项'), focus)
+                    self.assertTrue(focus.startswith(name + '离目标最远，接下来几天'), focus)
                 else:
                     self.assertNotIn('词汇', focus)
                 AR.set_goals(self.c, 1, {'goals': {'reading': 'B1'}})  # what the learner sets themself stands

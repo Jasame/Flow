@@ -61,11 +61,12 @@ class SupportCases(unittest.TestCase):
         self.assertIsNone(lv({'support': True}))  # not a level
         self.assertIsNone(lv({'support': 7}))
 
-    def test_assisted_keeps_its_meaning_until_the_owner_decides(self):
-        self.assertFalse(ER.ASSISTED_FROM_SUPPORT)  # G1.md §7 item 1 is the owner's call
-        self.assertEqual([ER.assisted(x, 1) for x in (None, 0, 1)], [None, 0, 1])
-        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', True):
-            self.assertEqual([ER.assisted(0, s) for s in (None, 0, 1, 3)], [0, 0, 1, 1])  # help not known: the old value stays (ASS-06)
+    def test_assisted_follows_the_help_since_the_owner_decided(self):
+        self.assertTrue(ER.ASSISTED_FROM_SUPPORT)  # G1.md §7 item 1, 2026-12-15; the 正式版 has no support to go by
+        self.assertEqual([ER.assisted(0, s) for s in (None, 0, 1, 3)], [0, 0, 1, 1])  # help not known: the old value stays (ASS-06)
+        self.assertEqual([ER.assisted(x, None) for x in (None, 0, 1)], [None, 0, 1])
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', False):  # switched back: its old meaning again
+            self.assertEqual([ER.assisted(x, 1) for x in (None, 0, 1)], [None, 0, 1])
 
 
 class Db(unittest.TestCase):
@@ -193,13 +194,15 @@ class GrammarWrites(Db):
             qs = [x['id'] for x in nx.node(self.c, self.uid, self.nid)[0]['practice']]
         self.assertEqual(self.given(), [(f'gq:{q}', 'node-page') for q in qs])
         e = self.answer(qs[0], NOW + 60)
-        self.assertEqual((e['support'], e['first'], e['seen_answer'], e['family'], e['format'], e['assisted']), (1, 1, 0, f'gf:{qs[0]}', 'choice', 0))
+        self.assertEqual((e['support'], e['first'], e['seen_answer'], e['family'], e['format'], e['assisted']), (1, 1, 0, f'gf:{qs[0]}', 'choice', 1))
         self.assertEqual(self.given('revealed'), [(f'gq:{qs[0]}', 'node-page')])
         led = dict(self.c.execute('SELECT * FROM item_ledger WHERE family=?', (f'gf:{qs[0]}',)).fetchone())
         self.assertEqual((led['first_issued'], led['first_attempt'], led['first_revealed'], led['max_support']), (NOW, NOW + 60, NOW + 60, 1))
         e = self.answer(qs[0], NOW + 3 * DAY)  # days later: not its first answer, and its answer was shown before
         self.assertEqual((e['first'], e['seen_answer']), (0, 1))
-        self.assertEqual(e['assisted'], 0)  # unchanged until the switch
+        self.assertEqual(e['assisted'], 1)  # the lesson is on that page, whatever the page says
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', False):
+            self.assertEqual(self.answer(qs[1], NOW + 60)['assisted'], 0)  # without the switch: as the page says
         self.assertEqual(self.c.execute('SELECT first_attempt FROM item_ledger WHERE family=?', (f'gf:{qs[0]}',)).fetchone()[0], NOW + 60)
 
     def test_a_question_answered_before_the_ledger_is_not_new(self):
@@ -239,7 +242,8 @@ class GrammarWrites(Db):
         ids = [r[0] for r in self.c.execute("SELECT id FROM questions WHERE node=? AND status='published' ORDER BY id", (self.nid,))]
         show = lambda qs, at: ev.expose(self.c, self.uid, 'revealed', 'exam', [GB.keys(q) for q in qs], at)
         show(ids[:2], NOW - 3600); show(ids[2:3], NOW - DAY - 60)
-        self.assertEqual(self.answer(ids[0], **{'from': 'mix'})['assisted'], 0)  # as the page says, until the switch
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', False):
+            self.assertEqual(self.answer(ids[0], **{'from': 'mix'})['assisted'], 0)  # without the switch: as the page says
         with switched():
             self.assertEqual([self.answer(q, **{'from': 'mix'})['assisted'] for q in ids[1:4]], [1, 0, 0])  # an hour ago, over a day ago, never
             self.assertEqual(self.answer(ids[4])['assisted'], 1)  # the point's page has the lesson on it
@@ -265,8 +269,11 @@ class GrammarWrites(Db):
             self.assertEqual((self.answer(q)['assisted'], ev.switched_at(self.c)), (0, None))
 
     def test_the_first_start_after_the_switch_is_kept(self):
-        ev.schema(self.c)
-        self.assertIsNone(ev.switched_at(self.c))  # not switched yet
+        self.c.execute('DELETE FROM next_switches'); self.c.commit()  # the database's first start was on the 内测版 already
+        with patch.object(ER, 'ASSISTED_FROM_SUPPORT', False):
+            ev.schema(self.c)
+        self.beta.return_value = False; ev.schema(self.c)  # the 正式版 has the code and no switch
+        self.assertIsNone(ev.switched_at(self.c))
         for t in (NOW, NOW + DAY):  # every later start leaves it
             with patch.object(nx, 'phase1', return_value=True), patch.object(ER, 'ASSISTED_FROM_SUPPORT', True), patch('time.time', return_value=t):
                 ev.schema(self.c)

@@ -732,15 +732,23 @@ def report(c, uid, now=None):
     # 第一期: the same 最弱一项 as the radar page (ability_radar.furthest, six skills against the goals); before it, the
     # weakest of four by practice alone
     weak = __import__('ability_radar').furthest(c, uid, now) if nx.phase1() else ab['weakest']
-    focus = None
+    focus, on = None, __import__('event_service').on()
     backlog = __import__('vocab_service').counts(c, uid, now)['due']
     if backlog > 100:  # a pile of words due comes first: it only grows while other things are practised
         focus = f'先把单词积压清掉：现在有 {backlog} 个单词到了复习时间。接下来几天，每天先复习一轮，再学新的内容。'
-    elif weak and nx.follows_records(nx.profile(c, uid)):  # 按我的学习记录推荐 off: no advice picked from the records
-        name = SKILLS[weak]
+    elif nx.follows_records(nx.profile(c, uid)) and (weak or on):  # 按我的学习记录推荐 off: no advice picked from the records
         what = {'speaking': '每天复述一篇或和 AI 对话一轮', 'writing': '写一段短文让 AI 批改', 'listening': '每天听写三句', 'reading': '先读懂再做理解题',
                 'vocab': '每天先把到期的单词复习完', 'grammar': '每天做一轮语法混合复习'}
-        focus = f"{name}是现在最弱的一项，接下来几天{what.get(weak, '多练这一项')}。"
+        if on:  # as the radar ranks them (ability_radar.focus_of); all well: nothing to say
+            ar = __import__('ability_radar')
+            first = ar.focus_of(ar.ranges(c, uid, now), ar.goals(c, uid)[0])
+            name = SKILLS[first['dim']] if first else None
+            if first and first['why'] in ('not_yet', 'maybe'):
+                focus = f"{name}离目标最远，接下来几天{what[first['dim']]}。"
+            elif first:
+                focus = f"{name}该再测了，先到「能力」里测一次。" if first['why'] == 'due' else f"{name}还没有可用的测评，先到「能力」里测一次，之后的安排才有依据。"
+        else:
+            focus = f"{SKILLS[weak]}是现在最弱的一项，接下来几天{what.get(weak, '多练这一项')}。"
     elif not days:
         focus = '这 7 天还没学：每天 10 分钟，先从今天这篇开始。'
     return {'from': nx._day(week), 'to': nx._day(now), 'days': len(days), 'minutes': minutes, 'materials': materials, 'outputs': outputs,

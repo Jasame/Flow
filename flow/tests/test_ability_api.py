@@ -416,7 +416,8 @@ class RoundTests(Db):
 
     def test_many_points_make_a_round_of_eight(self):
         meta = list(nx.nodes_meta(self.c))[:6]
-        with patch.object(GB, 'point_states', return_value=({n: {'watch': True, 'recheck': False} for n in meta}, {})):
+        states, total = GB.point_states(self.c, self.uid)
+        with patch.object(GB, 'point_states', return_value=({n: {**s, 'watch': n in meta} for n, s in states.items()}, total)):
             r = self.get('mix', set='firm')
         self.assertEqual((len(r['items']), len({x['node'] for x in r['items']}), r['left']), (8, 4, 2))
 
