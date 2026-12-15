@@ -107,7 +107,7 @@ document.documentElement.classList.add('js');
       const k = btn.dataset.k, e = DICT[k]; if (!e) return;
       $$('.wd.sel', sent).forEach(x => x.classList.remove('sel')); btn.classList.add('sel');
       $('#lcWord').textContent = e.w;
-      $('#lcPh').textContent = e.p + (e.l ? ` · 原形 ${e.l}` : '');
+      $('#lcPh').innerHTML = `<small>英</small>${esc(e.p + (e.l ? ` · 原形 ${e.l}` : ''))}`;  // British, as on a word card (phHTML): the sound below is American
       $('#lcMean').innerHTML = e.m.split('；').map(s => { const m = s.match(/^([a-z]+\.)\s*(.*)$/); return `<div>${m ? `<i>${esc(m[1])}</i>${esc(m[2])}` : esc(s)}</div>`; }).join('');
       const tags = e.t.map(t => TAG[t]).filter(Boolean);
       $('#lcTags').innerHTML = tags.length ? tags.map(t => `<span>${t}</span>`).join('') : '';

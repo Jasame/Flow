@@ -1788,7 +1788,7 @@
   const DECAY = -0.1542, FACTOR = Math.pow(0.9, 1 / DECAY) - 1;
   const recallAt = (s, t) => Math.pow(1 + FACTOR * Math.max(0, t) / s, DECAY);
   async function setVoice(v) {
-    S.voice = v; save('flow-next-voice', v);
+    S.voice = v; save('flow-next-voice', v); markVoice();
     if (S.user) { try { await api('/api/next/voice', { voice: v }); } catch (e) { /* keep local choice */ } }
   }
   function voiceChips(available) {
