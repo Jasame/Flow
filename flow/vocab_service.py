@@ -2198,9 +2198,11 @@ def ai_examples(c, uid, data):
                              lambda: request_model(example_messages(words)), convert)  # by the words' level, not the learner's
     if status != 200:
         return result, status
-    save_examples(c, result['result'])
+    # only the words: an English page's result also says 'lang': 'en' (ai_lang.mark), which is no word (B2 2026-12-15: a TypeError after the charge)
+    written = {w: e for w, e in result['result'].items() if w in words}
+    save_examples(c, written)
     made = {w: [{'pack': None, 'i': None, 'text': e['sentence'], 'form': w, 'title': 'AI 例句', 'zh': e['translation'], 'audio': 0, 'ai': True}]
-            for w, e in result['result'].items()}
+            for w, e in written.items()}
     return {'examples': made, 'remaining': result.get('remaining')}, 200
 
 

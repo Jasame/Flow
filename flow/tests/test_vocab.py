@@ -818,6 +818,20 @@ class ReadingLinkedTests(unittest.TestCase):
             self.assertEqual(s, 200); self.assertEqual(again['examples'], first['examples'])
             self.assertEqual((m.call_count, every_table(self.c)), (1, before))
 
+    def test_examples_on_an_english_page_are_saved_and_sent_again_costs_nothing(self):
+        # B2 2026-12-15: ai_lang.mark adds 'lang': 'en' to the result; it was taken for a word (TypeError after the charge)
+        word = next(w for _, w in vs.book_words()['gre'] if not vs.examples(w) and not vs.extra_examples(self.c, w))
+        reply = json.dumps({'examples': [{'word': word, 'sentence': f'She used the word {word} in her essay.', 'translation': '好。'}]})
+        data = {'words': [word], 'request_id': 'next-ex-en-0001'}
+        with patch('chat_service.request_model', return_value=(reply, 'stop')) as m, patch('ai_lang.en', return_value=True):
+            first, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual((s, list(first['examples'])), (200, [word]))
+            self.assertTrue(vs.extra_examples(self.c, word))
+            before = every_table(self.c)
+            again, s = vs.ai_examples(self.c, 1, dict(data))
+            self.assertEqual(s, 200); self.assertEqual(again['examples'], first['examples'])
+            self.assertEqual((m.call_count, every_table(self.c)), (1, before))
+
     def test_the_same_undo_sent_again_is_done_and_changes_nothing(self):
         # Q1 2026-12-15: the first undo worked, the second said 「这一张已经不能撤销了」 and the page kept the card as rated
         cid = nx.save_card(self.c, 1, {'text': 'serendipity'})[0]['card']['id']
