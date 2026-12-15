@@ -444,7 +444,8 @@
       installed ? '' : grow('meInstall', '添加到桌面', '', '', 'me-install', 'layers'),
       app ? grow('meApp', app[0], app[1], '', 'me-app-settings', 'spark') : '',
       // 按我的学习记录推荐: the switch on its row and the grey line under it (the user's pick, 2026-11-26; 81-privacy.js)
-      u && S.home && S.home.profile ? personalizeRow() + `<p class="tiny muted me-pfoot">${PERSONALIZE_FOOT}</p>` : ''];
+      u && S.home && S.home.profile ? personalizeRow() + `<p class="tiny muted me-pfoot">${PERSONALIZE_FOOT}</p>` : '',
+      u && S.home && typeof S.home.compare === 'boolean' ? compareRow() + `<p class="tiny muted me-pfoot">${COMPARE_FOOT}</p>` : ''];
     const groups = [
       // 内测版 (flow.jasa.hk) only: what the line under the top bar said, kept here (the line can be closed): the
       // version and what changed in it (/api/deploy-status, /api/next/updates), 去正式版 (not in Flow's apps: it would
@@ -503,6 +504,7 @@
     document.getElementById('meRemind').onclick = () => (u ? (phase1On() ? remindAllSheet : remindMailSheet) : remindSheet)(p.minutes || 10);
     if (u) fillMailRow();  // 11-progress.js
     const mai = document.getElementById('meAi'); if (mai) { mai.onclick = () => aiUsageSheet(); fillAiRow(); }
+    compareWire();
     personalizeWire();  // the switch and 「了解更多」 (81-privacy.js)
     const mi = document.getElementById('meInstall'); if (mi) mi.onclick = installSheet;
     const mw = document.getElementById('meWithdraw'); if (mw) mw.onclick = withdrawInApp;  // 81-privacy.js

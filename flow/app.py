@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   learning.schema(c)
   account.schema(c)
   __import__('auth_service').schema(c)
+  __import__('experiments').schema(c)
   lab.schema(c)
   daily.schema(c)
   adaptive.schema(c)
