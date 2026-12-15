@@ -2,7 +2,7 @@
 a word card's answer in learning_events (self for the learner's own rating, rule for a checked spelling), its family
 cf:<norm>:<mode>, the round given (issued), the answer shown (revealed), first / seen_answer from item_ledger, the help on
 its front, 撤销 taking it back — on the 内测版 only, and nothing a learner sees changes."""
-import sys, tempfile, time, unittest
+import sqlite3, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -122,6 +122,34 @@ class CardEvidenceTests(unittest.TestCase):
         self.assertTrue({'cf:commute:recognize', 'cf:make the bus:recall'} <= fams, fams)
         self.assertIsNotNone(self.ledger('cf:commute:recognize')['first_issued'])
 
+    def test_a_locked_database_does_not_hold_the_review_page_up(self):
+        # Q1, 2026-12-15: the round given is written while the page is read; with another request writing, the page
+        # waited the 15 seconds of app.db() and then failed. A real lock, not a patched error.
+        words, other_part = self.card('commute'), self.card('make the bus')
+        self.c.execute("UPDATE next_cards SET source='mistake' WHERE id=?", (other_part,)); self.c.commit()
+        waits = lambda: self.c.execute('PRAGMA busy_timeout').fetchone()[0]
+        issued = lambda: self.c.execute("SELECT COUNT(*) FROM item_exposures WHERE event='issued'").fetchone()[0]
+        usual, writer = waits(), sqlite3.connect(app.DB, isolation_level=None)
+        self.addCleanup(writer.close)
+        writer.execute('BEGIN IMMEDIATE')
+        for more, part, cid in ((False, 'words', words), (True, 'words', words), (False, 'other', other_part)):
+            began = time.monotonic()
+            self.assertIn(cid, [it['id'] for it in vs.queue(self.c, 1, more=more, part=part)['items']])
+            self.assertLess(time.monotonic() - began, 3)
+            self.assertFalse(self.c.in_transaction)
+        self.assertEqual((issued(), self.ledger('cf:commute:recognize')), (0, None))  # left out whole, not in part
+        self.assertEqual(waits(), usual)  # an answer waits for its turn as long as before
+        writer.execute('ROLLBACK')
+        vs.queue(self.c, 1)
+        self.assertEqual(issued(), 1)
+
+    def test_only_a_busy_database_is_passed_over(self):
+        self.card('commute')
+        with patch.object(ce, '_expose', side_effect=sqlite3.OperationalError('no such table: item_exposures')):
+            with self.assertRaises(sqlite3.OperationalError):
+                vs.queue(self.c, 1)
+        self.assertEqual(self.c.execute('PRAGMA busy_timeout').fetchone()[0], 15000)
+
     def test_what_a_learner_sees_does_not_change(self):
         cid = self.card('commute', state='review', stability=25.0, difficulty=5.0, last=time.time() - 25 * DAY)
         self.rate(cid, 'good', mode='spell', operation_id='s-1')  # a rule-checked, right answer
@@ -167,6 +195,8 @@ class NotOnTheMainSite(CardEvidenceTests):
     test_a_replayed_answer_is_one_row_and_undo_takes_it_back = None
     test_a_late_offline_answer_says_so = None
     test_the_round_given_is_issued = None
+    test_a_locked_database_does_not_hold_the_review_page_up = None
+    test_only_a_busy_database_is_passed_over = None
     test_what_a_learner_sees_does_not_change = None
     test_a_teacher_view_of_wrong_points_never_lists_a_card = None
     test_the_console_counts_a_review_once = None
