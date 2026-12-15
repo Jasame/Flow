@@ -66,7 +66,7 @@
     async function turn(body, on) {
       busy(true);
       try {
-        const req = { scenario: sid, history: hist, request_id: (lastRid = rid('sp')), ...body };
+        const req = { scenario: sid, history: hist, request_id: (lastRid = sameRid('sp', [sid, hist, body])), ...body };
         const response = on && !body.end ? await requestStream('/api/next/dialog', req, on) : await api('/api/next/dialog', req);
         if (on && response.replayed) on('replay', response.replay_audio || []);
         return response.result;

@@ -171,7 +171,7 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_c
  identifier(rid);fp=fingerprint(__import__('ai_lang').spec(spec));now=time.time();c.execute('BEGIN IMMEDIATE')  # an English page's request is another request (ai_lang)
  old=c.execute('SELECT * FROM lab_jobs WHERE user_id=? AND request_id=?',(uid,rid)).fetchone()
  if old:
-  if old['fingerprint']!=fp or old['kind']!=kind:c.rollback();return {'error':'请求标识已用于其他内容'},409
+  if old['fingerprint']!=fp or old['kind']!=kind:c.rollback();return {'error':'请求标识已用于其他内容','code':'request_reused'},409
   # A retry of a finished request returns the stored result; callers skip their side effects for it (replayed).
   if old['status']=='complete':c.rollback();return {'result':json.loads(old['result']),'request_id':rid,'remaining':ai_jobs.balance(remaining,c,uid),**({'replayed':True} if mark_replay else {})},200
   if old['status']=='pending' and old['updated']>now-TTL:c.rollback();return {'error':'正在处理，请稍候再刷新记录'},409

@@ -127,6 +127,9 @@ class Journey(unittest.TestCase):
         self.open('import')
         p.fill('#impF textarea', ' '.join(['The train was late again this morning, so I read for a while.'] * 6))
         button = p.locator('#impF button[type="submit"]')
+        # Stop the fake clock before the request starts: installed, it also ticks by itself in real time, and a tick still
+        # under way when run_for returns puts the old time back, so the 29 s are lost (1-2 in 40 on main, 2026-12-15).
+        p.clock.pause_at(p.evaluate('Date.now()') + 10000)
         button.click()
         for _ in range(100):
             if self.pending:

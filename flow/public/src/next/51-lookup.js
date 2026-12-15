@@ -195,7 +195,7 @@
     const tok = lookupView.tok;
     async function ask(failed) {
       try {
-        const r = await api('/api/next/lookup/ai', { q: o.q });
+        const r = await api('/api/next/lookup/ai', { q: o.q, request_id: sameRid('lk', [o.q]) });
         if (lookupView.tok !== tok || !document.body.contains(box)) return;  // another look-up since
         if (r.held) { box.innerHTML = '<p class="small muted">这个词的 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
         lookupAi(box, o, r.ai);
