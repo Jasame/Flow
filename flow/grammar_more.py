@@ -553,13 +553,14 @@ def install(c):
     """Add the topics, subskills, verification questions and graph nodes once."""
     if c.execute("SELECT 1 FROM migrations WHERE version='grammar-2.0'").fetchone():
         return
+    from grammar_bank import has_question
     for t in TOPICS_MORE:
         c.execute('INSERT OR IGNORE INTO topics VALUES(?,?,?,?,?,?,?)', (*t[:6], json.dumps(t[6], ensure_ascii=False)))
     tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     for n in NODES_MORE:
         c.execute('INSERT OR IGNORE INTO subskills VALUES(?,?,?,?,?,?)', (n['id'], n['topic'], n['title'], n['prereq'], n['lesson'], n['example']))
         for prompt, options, answer, explanation in n['questions']:
-            if c.execute('SELECT 1 FROM questions WHERE node=? AND prompt=?', (n['id'], prompt)).fetchone():
+            if has_question(c, n['id'], prompt):
                 continue
             c.execute("INSERT INTO questions(topic,prompt,options,answer,explanation,node,status,difficulty) VALUES(?,?,?,?,?,?,'published',?)",
                       (n['topic'], prompt, json.dumps(options, ensure_ascii=False), answer, explanation, n['id'], 'easy' if n['level'] == 'A2' else 'hard' if n['level'] in ('B2', 'C1') else 'medium'))

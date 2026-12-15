@@ -407,6 +407,13 @@ FIXES = [
 ]
 
 
+def has_question(c, node, prompt):
+    """Whether the point has this question, also under the sentence FIXES gave it: an installer that runs again must not
+    bring the old sentence back beside the new one."""
+    new = next((n for p, q, _, n, _ in FIXES if (p, q) == (node, prompt) and n), prompt)
+    return bool(c.execute('SELECT 1 FROM questions WHERE node=? AND prompt IN (?,?)', (node, prompt, new)).fetchone())
+
+
 def fix_questions(c):
     """FIXES, once (migration grammar-fix-1). A question keeps its number and the place of its answer, so old answers and
     a page open right now still match."""
@@ -417,7 +424,7 @@ def fix_questions(c):
         if r:
             options = [swap.get(o, o) for o in json.loads(r['options'])]
             c.execute('UPDATE questions SET prompt=?, options=?, explanation=? WHERE id=?',
-                      (new or prompt, json.dumps(options, ensure_ascii=False), r['explanation'] + more, r['id']))
+                      (new or prompt, json.dumps(options, ensure_ascii=False), r['explanation'].removesuffix(more) + more, r['id']))
     c.execute("INSERT INTO migrations VALUES('grammar-fix-1')")
 
 
@@ -440,7 +447,7 @@ def install(c):
             continue
         level = nx.node_level(node)
         for prompt, options, answer, explanation in items:
-            if c.execute('SELECT 1 FROM questions WHERE node=? AND prompt=?', (node, prompt)).fetchone():
+            if has_question(c, node, prompt):
                 continue
             opts, ans = _shuffled(prompt, options, answer)
             c.execute("INSERT INTO questions(topic,prompt,options,answer,explanation,node,status,difficulty) VALUES(?,?,?,?,?,?,'published',?)",

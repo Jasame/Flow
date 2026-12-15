@@ -55,6 +55,16 @@ class Fixes(unittest.TestCase):
         GB.fix_questions(self.c)
         self.assertEqual(self.rows(), one)
 
+    def test_installers_that_run_again_change_nothing(self):
+        """Without its list of finished migrations a database gets every installer again (test_migration)."""
+        GB.fix_questions(self.c)
+        self.c.commit()
+        one = self.rows()
+        self.c.execute("DELETE FROM migrations WHERE version LIKE 'grammar-%'")
+        self.c.commit()
+        app.init()
+        self.assertEqual(self.rows(), one)
+
 
 if __name__ == '__main__':
     unittest.main()
