@@ -13,6 +13,9 @@ OUT = Path(__file__).resolve().parents[1] / 'flow' / 'corpus_data' / 'word-anim.
 NAME = re.compile(r'[a-z][a-z-]{0,39}')
 ACTIVE = re.compile(r'<script|<foreignObject|<image|<animate|<set\b|\bon[a-z]+\s*=|href|url\(|@import', re.I)
 STILL = '@media (prefers-reduced-motion: reduce){*{animation:none !important}}'
+# taken back after review although a manifest says pass (B7 judged them not to tell the word: word-anim/batch-1/结论.md:14;
+# B2 12-15, handoff-1215/B2-pictures.md 下架清单). The card shows the word's picture instead. To bring one back, drop it here.
+WITHDRAWN = {'hover', 'nod'}
 
 
 def main(batches):
@@ -24,7 +27,7 @@ def main(batches):
 
 def add(batch, words):
     for r in csv.DictReader((batch / 'manifest.tsv').open(encoding='utf-8'), delimiter='\t'):
-        if r['status'] != 'pass':
+        if r['status'] != 'pass' or r['word'] in WITHDRAWN:
             continue
         w, svg = r['word'], (batch / r['file']).read_text(encoding='utf-8').strip()
         if not NAME.fullmatch(w) or not svg.startswith('<svg') or ACTIVE.search(svg) or svg.count('</style>') != 1:

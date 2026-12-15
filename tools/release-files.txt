@@ -439,6 +439,7 @@ flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py
 flow/tests/test_lab_job_ids.py
 flow/tests/test_lab_jobs_privacy.py
+flow/tests/test_late_answers.py
 flow/tests/test_learner.py
 flow/tests/test_learner_round.py
 flow/tests/test_learning.py
@@ -519,6 +520,7 @@ flow/tests/test_word_images.py
 flow/tests/test_word_lookup.py
 flow/tests/test_word_meets.py
 flow/tests/test_word_more.py
+flow/tests/test_word_tags.py
 flow/tests/test_wordbook_registry.py
 flow/tests/test_wordbooks.py
 flow/tests/test_wordbooks_open.py
