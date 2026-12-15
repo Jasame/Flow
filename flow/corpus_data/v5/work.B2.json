@@ -168,7 +168,7 @@
         "answer": 2,
         "evidence": "if I've been stuck for two hours, I ask someone"
       },
-      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A manager explaining a database problem", "Two friends discussing their first jobs", "A colleague asking for help with a project", "A candidate answering an unusual interview question about a lesson he learned"], "answer": 3, "evidence": "What's something you used to believe about work that turned out to be wrong?"},
+      {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A manager explaining to a new employee how the customer database really works", "A candidate describing the reasons why he left his first job in customer service", "A candidate being told politely that he did not work hard enough in his last job", "A candidate answering an unusual interview question about a lesson he learned"], "answer": 3, "rev": 2, "evidence": "What's something you used to believe about work that turned out to be wrong?"},
       {"type": "vocab", "prompt": "What does \"refreshing\" mean in \"that's refreshing\"?", "options": ["surprisingly cold and unfriendly", "rather confusing and hard to follow", "pleasantly different and welcome", "quite normal and expected"], "answer": 2, "rev": 2, "evidence": "so that's refreshing"}
     ],
     "dictation_index": 8,
@@ -424,7 +424,7 @@
         "answer": 1,
         "evidence": "a sort of fake commute that tells my brain the day is over"
       },
-      {"type": "inference", "prompt": "Why does the writer say offices \"give us edges for free\"?", "options": ["Offices are on the edge of town", "Offices have sharp furniture", "Office life separates work from home without any effort", "Offices pay for the journey home"], "answer": 2, "evidence": "Offices give us edges for free"},
+      {"type": "inference", "prompt": "Why does the writer say offices \"give us edges for free\"?", "options": ["Office workers are given free travel to and from work", "Office buildings are designed to feel like homes", "Office life separates work from home without any effort", "Office life makes people stricter with each other"], "answer": 2, "rev": 2, "evidence": "Offices give us edges for free"},
       {"type": "detail", "prompt": "What does the writer do at six o'clock?", "options": ["Shuts the laptop and puts it in a drawer", "Cooks dinner at the kitchen table", "Starts answering messages", "Calls a colleague"], "answer": 0, "evidence": "At six, I shut the laptop and put it in a drawer, out of sight."}
     ],
     "dictation_index": 10,

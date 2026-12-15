@@ -303,7 +303,7 @@
         "evidence": "Trouble arose not when people disagreed about fairness, but when two different versions of fairness met at the same counter."
       },
       {"type": "inference", "prompt": "What did the crowd parting for the elderly man show the writer?", "options": ["The bakery had a special counter for older people", "The loose cluster followed its own unspoken rules", "The customers were all in a hurry", "Nobody cared who was served next"], "answer": 1, "evidence": "The system that guided those customers was every bit as strict as a painted line; it was simply invisible to me."},
-      {"type": "vocab", "prompt": "What does \"juggling\" mean in \"a woman juggling a toddler\"?", "options": ["telling a child off", "feeding a child", "managing a child while also dealing with other things", "performing tricks for a crowd"], "answer": 2, "evidence": "a woman juggling a toddler"}
+      {"type": "vocab", "prompt": "What does \"juggling\" mean in \"a woman juggling a toddler\"?", "options": ["trying to make a tired child laugh by pulling faces", "holding a child up so that the cakes could be seen", "managing a child while also dealing with other things", "looking for a child who had wandered off"], "answer": 2, "rev": 2, "evidence": "a woman juggling a toddler"}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -437,7 +437,7 @@
         "evidence": "more like a radio, where you don't get to pick what comes on next"
       },
       {"type": "vocab", "prompt": "What does \"cheesy\" mean in \"a cheesy pop song\"?", "options": ["so old that few radio stations still play it", "too sentimental or obvious in a slightly embarrassing way", "fast and noisy, with words that are hard to make out", "popular for one summer and then quickly forgotten"], "answer": 1, "rev": 2, "evidence": "a cheesy pop song she claimed to hate"},
-      {"type": "detail", "prompt": "What happened after the man dedicated a lullaby to his daughter?", "options": ["His daughter switched the radio off", "His daughter rang the studio and requested the same song for him", "The station played a different song by mistake", "He forgot the words halfway through"], "answer": 1, "evidence": "Neither he nor I was expecting her to ring the studio a minute later and request the same song for him."}
+      {"type": "detail", "prompt": "What happened after the man dedicated a lullaby to his daughter?", "options": ["He began to dissolve into giggles before the end of the lullaby", "His daughter rang the studio and requested the same song for him", "The show was stopped because he had become too upset to speak", "His daughter came in from the next room and asked him to stop singing"], "answer": 1, "rev": 2, "evidence": "Neither he nor I was expecting her to ring the studio a minute later and request the same song for him."}
     ],
     "dictation_index": 13,
     "vocabulary": [

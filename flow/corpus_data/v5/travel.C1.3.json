@@ -36,7 +36,7 @@
     "evidence": "information is what readers can actually use"
    },
    {"type": "vocab", "prompt": "What does \"candid\" mean in \"candid about what went wrong\"?", "options": ["angry", "secretive", "polite but vague", "honest and direct"], "answer": 3, "evidence": "candid about what went wrong"},
-   {"type": "detail", "prompt": "According to the writer, why does a one-star rant do harm?", "options": ["It tells future travellers little and can hurt a small business that cannot reply", "It is always deleted by the website", "It is usually written by staff", "It makes prices go up"], "answer": 0, "evidence": "a one-star rant tells future travellers almost nothing"}
+   {"type": "detail", "prompt": "According to the writer, why does a one-star rant do harm?", "options": ["It tells future travellers little and can hurt a small business that cannot reply", "It is an accusation that readers can actually use to punish a small restaurant", "It stays on the website for years, even after the problems it describes have been solved", "It encourages owners to offer free meals to anyone who threatens to complain"], "answer": 0, "rev": 2, "evidence": "a one-star rant tells future travellers almost nothing"}
   ],
   "dictation_index": 9,
   "vocabulary": [
@@ -160,15 +160,15 @@
     "type": "detail",
     "prompt": "Why does Ingrid's group usually leave the ice by lunch?",
     "options": [
-     "The suspension bridge is closed in the afternoon",
+     "The long walk across the bare rock leaves the guides no time for rescue training",
      "Meltwater and falling rock become more of a risk as the day warms up",
-     "Visitors are too tired after the long walk in",
-     "New guides are only allowed to work in the morning"
+     "Clouds often come down in the afternoon and make the path hard to follow",
+     "The suspension bridge over the gorge is closed to groups after midday"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "The probability of rockfall rises in the heat too, so we start early and are usually off the ice by lunch."
    },
-   {"type": "inference", "prompt": "Why does Ingrid try \"not to dress my impressions up as data\"?", "options": ["She has no time to collect measurements", "She does not want to claim a scientific authority she lacks", "She dislikes scientists", "She does not believe the ice is melting"], "answer": 1, "evidence": "I'm a guide, not a scientist"},
+   {"type": "inference", "prompt": "Why does Ingrid try \"not to dress my impressions up as data\"?", "options": ["She does not believe that scientists have measured the ice well", "She does not want to claim a scientific authority she lacks", "She does not want to frighten visitors with alarming numbers", "She does not trust her memory of how the path used to be"], "answer": 1, "rev": 2, "evidence": "I'm a guide, not a scientist"},
    {"type": "vocab", "prompt": "What does \"accumulate\" mean in \"allowed to accumulate over a crevasse\"?", "options": ["melt away", "be cleared away", "gradually build up", "freeze solid"], "answer": 2, "evidence": "Where fresh snow has been allowed to accumulate over a crevasse"}
   ],
   "dictation_index": 15,
@@ -414,12 +414,12 @@
     "type": "detail",
     "prompt": "According to the writer, what is the main advantage of being an older beginner?",
     "options": [
-     "Older students can afford better materials",
+     "Having one job for twenty years makes a student good at drawing buildings",
      "Caring less about looking foolish makes it easier to ask questions and learn",
-     "Teachers tend to give older students gentler feedback",
-     "Older students already know how to draw buildings well"
+     "Having more patience makes it possible to spend longer on each finished drawing",
+     "Being older than the teacher makes her criticism a lot easier to ignore"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "The advantage is that I no longer mind looking foolish for long."
    },
    {
@@ -434,7 +434,7 @@
     "answer": 1,
     "evidence": "It stung, mostly because it was true."
    },
-   {"type": "main", "prompt": "What is the article mainly about?", "options": ["Why young art students draw hands so well", "How being a beginner again on a drawing course proved humbling but rewarding", "The best cafés in a hill town", "How to become a professional artist"], "answer": 1, "evidence": "it was a relief to be a beginner again, and to be forgiven for it"},
+   {"type": "main", "prompt": "What is the article mainly about?", "options": ["How a teacher's harsh criticism made an older student give up drawing", "How being a beginner again on a drawing course proved humbling but rewarding", "Why older people should choose activity holidays rather than beach holidays", "How art students in their twenties learn faster than older beginners do"], "answer": 1, "rev": 2, "evidence": "it was a relief to be a beginner again, and to be forgiven for it"},
    {"type": "vocab", "prompt": "What does \"brisk\" mean in \"a brisk woman called Elena\"?", "options": ["shy and unwilling to speak up", "quick and efficient in manner", "cold and unfriendly to beginners", "elderly and slightly forgetful"], "answer": 1, "rev": 2, "evidence": "a brisk woman called Elena"}
   ],
   "dictation_index": 3,

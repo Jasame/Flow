@@ -35,7 +35,7 @@
     "answer": 1,
     "evidence": "In many places it is not allowed, and loose rock can fall without warning."
    },
-   {"type": "inference", "prompt": "What does the biologist mean by \"the real treasures are usually dull and grey\"?", "options": ["Shiny fossils are usually fake", "The beach is always grey", "Grey stones are worth a lot of money", "Valuable fossils often look ordinary, so you have to look closely"], "answer": 3, "evidence": "most visitors search for something big and shiny"},
+   {"type": "inference", "prompt": "What does the biologist mean by \"the real treasures are usually dull and grey\"?", "options": ["The best fossils lose their colour when they are taken from the sea", "The most interesting fossils are hidden among stones inside the cliff", "The fossils that visitors like most are worth very little money", "Valuable fossils often look ordinary, so you have to look closely"], "answer": 3, "rev": 2, "evidence": "most visitors search for something big and shiny"},
    {"type": "vocab", "prompt": "What does \"absorbing\" mean in \"the cheapest and most absorbing activities\"?", "options": ["so simple that even small children can join in", "so popular that you need to arrive early in the day", "so tiring that you need to rest the next day", "so interesting that it holds all your attention"], "answer": 3, "rev": 2, "evidence": "one of the cheapest and most absorbing activities you can choose"}
   ],
   "dictation_index": 3,
@@ -168,7 +168,7 @@
     "answer": 1,
     "evidence": "all it said was that they apologised for the inconvenience"
    },
-   {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["Booking a hotel near the port", "A family deciding how to reach the port after their trains are cancelled", "Complaining at the information desk", "Repairing a broken phone screen"], "answer": 1, "evidence": "every train to the coast says cancelled"},
+   {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A family arguing about whose fault it is that they have missed their ferry", "A family deciding how to reach the port after their trains are cancelled", "A family complaining to railway staff about the noise and the lack of seats", "A family deciding whether to cancel their holiday because of a broken phone"], "answer": 1, "rev": 2, "evidence": "every train to the coast says cancelled"},
    {"type": "vocab", "prompt": "What does \"devise\" mean in \"we need to devise a plan quickly\"?", "options": ["think up", "cancel", "forget", "pay for"], "answer": 0, "evidence": "we need to devise a plan quickly"}
   ],
   "dictation_index": 10,
@@ -301,7 +301,7 @@
     "answer": 1,
     "evidence": "the sheep wander where they like, the hedges are left wild and nothing is ever rushed"
    },
-   {"type": "inference", "prompt": "What does Mei mean by \"assuming I come home at all\"?", "options": ["She is worried about the weather", "She has lost her ticket home", "She is planning to buy the farm", "She is joking that she loves the farm so much she may not want to leave"], "answer": 3, "evidence": "assuming I come home at all!"},
+   {"type": "inference", "prompt": "What does Mei mean by \"assuming I come home at all\"?", "options": ["She is hinting that Ruth and Alan have offered her a job on the farm", "She is warning Grace that she may have to stay longer than she planned", "She is worried that the farm work has left her too tired to travel home safely", "She is joking that she loves the farm so much she may not want to leave"], "answer": 3, "rev": 2, "evidence": "assuming I come home at all!"},
    {"type": "detail", "prompt": "What does Mei help with every morning?", "options": ["Milking the sheep", "Walking the neighbours' dogs", "Collecting the eggs", "Baking the bread"], "answer": 2, "evidence": "Every morning I help collect the eggs"}
   ],
   "dictation_index": 6,
@@ -415,11 +415,11 @@
     "prompt": "What does the stonemason mean when he says 'we're just helping it last'?",
     "options": [
      "Restoration is about protecting the old building, not replacing it with something new",
-     "The work is going too slowly and will not be finished on time",
-     "The narrator should come back when the scaffolding has gone",
-     "The dome is too badly damaged to be saved"
+     "Restoration can slow the damage for a while, but the dome will still fall down one day",
+     "The team is working slowly because it wants the job to go on for as long as possible",
+     "Visitors expect the dome to look as pale as it does in the old illustration"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "but we're just helping it last"
    },
    {
@@ -435,7 +435,7 @@
     "evidence": "the stone was full of tiny fossil shells, each one smaller than a fingernail"
    },
    {"type": "main", "prompt": "What is the story mainly about?", "options": ["A trip to a market hall that is cut short because the building has been badly damaged in a storm", "A search for old family photographs that ends with an unexpected meeting in a mountain village", "A visit to a grandfather's home town that turns into a close look at a building under repair", "A stonemason's account of how he learned his trade and came to restore his home town's dome"], "answer": 2, "rev": 2, "evidence": "he offered to take me up to the platform they used for inspections"},
-   {"type": "vocab", "prompt": "What does \"crushed\" mean in \"I must have looked crushed\"?", "options": ["excited", "very disappointed", "injured", "very tired"], "answer": 1, "evidence": "I must have looked crushed"}
+   {"type": "vocab", "prompt": "What does \"crushed\" mean in \"I must have looked crushed\"?", "options": ["badly dressed", "very disappointed", "tired from the trip", "lost in thought"], "answer": 1, "rev": 2, "evidence": "I must have looked crushed"}
   ],
   "dictation_index": 4,
   "vocabulary": [

@@ -35,8 +35,8 @@
         "answer": 0,
         "evidence": "parchment gives off a soft bluish glow, while the leftover ink absorbs the light instead of glowing"
       },
-      {"type": "inference", "prompt": "Why does the writer call this work \"a quiet tribute to both scribes\"?", "options": ["Both scribes later became famous", "Both scribes wrote prayer books", "Both scribes used ultraviolet light", "Both the original writer and the one who reused the page helped the text survive"], "answer": 3, "evidence": "the one whose words were sacrificed, and the one whose thrift preserved them, however unintentionally"},
-      {"type": "vocab", "prompt": "What does \"thrift\" mean in \"the one whose thrift preserved them\"?", "options": ["skill at drawing", "careful use of resources to avoid waste", "speed of writing", "religious belief"], "answer": 1, "evidence": "the one whose thrift preserved them"}
+      {"type": "inference", "prompt": "Why does the writer call this work \"a quiet tribute to both scribes\"?", "options": ["Both the writer of the lost text and the one who copied it are named in modern studies", "Both scribes are admired today for the beauty of the books that they decorated by hand", "Both scribes hoped that later readers would be able to see what was hidden on the page", "Both the original writer and the one who reused the page helped the text survive"], "answer": 3, "rev": 2, "evidence": "the one whose words were sacrificed, and the one whose thrift preserved them, however unintentionally"},
+      {"type": "vocab", "prompt": "What does \"thrift\" mean in \"the one whose thrift preserved them\"?", "options": ["skill at making ink that lasted", "careful use of resources to avoid waste", "deep respect for an earlier writer", "wish to keep a secret from other readers"], "answer": 1, "rev": 2, "evidence": "the one whose thrift preserved them"}
     ],
     "dictation_index": 0,
     "vocabulary": [

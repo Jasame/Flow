@@ -301,7 +301,7 @@
         "answer": 3,
         "evidence": "that water lowers the melting point of the rock above"
       },
-      {"type": "inference", "prompt": "What does the reviewer suggest by saying the kitchen metaphor \"is stretched until it creaks\"?", "options": ["The comparison is used so often that it starts to feel forced", "The book needs more pictures", "The metaphor is too difficult for beginners", "The author's kitchen is badly built"], "answer": 0, "evidence": "the kitchen metaphor, charming at first, is stretched until it creaks"},
+      {"type": "inference", "prompt": "What does the reviewer suggest by saying the kitchen metaphor \"is stretched until it creaks\"?", "options": ["The comparison is used so often that it starts to feel forced", "The comparison is so technical that general readers may give up", "The comparison makes volcanoes sound safer than they really are", "The comparison comes too late in the book to be helpful"], "answer": 0, "rev": 2, "evidence": "the kitchen metaphor, charming at first, is stretched until it creaks"},
       {"type": "vocab", "prompt": "What does \"disarming\" mean in \"It is a disarming start\"?", "options": ["charming in a way that makes you relax", "technical in a way that puts readers off", "alarming in a way that grabs your attention", "slow in a way that tests your patience"], "answer": 0, "rev": 2, "evidence": "It is a disarming start"}
     ],
     "dictation_index": 13,

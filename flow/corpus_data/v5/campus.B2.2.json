@@ -36,7 +36,7 @@
         "evidence": "Because they depend on discussion and practical work, an empty seat affects everyone else in the room."
       },
       {"type": "inference", "prompt": "What does the writer imply about a student who sits in a lecture scrolling through messages?", "options": ["The student should be punished", "Being present does not mean the student is learning", "The student must be working night shifts", "The student already understands the lecture"], "answer": 1, "evidence": "forcing everyone into a lecture hall does not guarantee that anyone is learning"},
-      {"type": "vocab", "prompt": "What does \"nudge\" mean in \"a gentle nudge to students who are struggling quietly\"?", "options": ["a written warning", "a long lecture", "a small push or encouragement", "a strict punishment"], "answer": 2, "evidence": "give a gentle nudge to students who are struggling quietly"}
+      {"type": "vocab", "prompt": "What does \"nudge\" mean in \"a gentle nudge to students who are struggling quietly\"?", "options": ["a formal warning with a deadline", "a private meeting with a tutor", "a small push or encouragement", "a useful record of progress"], "answer": 2, "rev": 2, "evidence": "give a gentle nudge to students who are struggling quietly"}
     ],
     "dictation_index": 10,
     "vocabulary": [

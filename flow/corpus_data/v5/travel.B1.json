@@ -35,7 +35,7 @@
         "answer": 0,
         "evidence": "a quieter room might open up tomorrow, unless someone extends their stay"
       },
-      {"type": "inference", "prompt": "Why does Farah say \"You're a star\"?", "options": ["Diego is famous", "She wants a quieter room", "She is grateful that Diego has solved her problems", "She loves music festivals"], "answer": 2, "evidence": "I'll cancel it for you, so you won't pay twice"},
+      {"type": "inference", "prompt": "Why does Farah say \"You're a star\"?", "options": ["She is surprised that Diego remembers her from last month", "She is joking because Diego looks like a famous musician", "She is grateful that Diego has solved her problems", "She is hoping that Diego will give her a free night"], "answer": 2, "rev": 2, "evidence": "I'll cancel it for you, so you won't pay twice"},
       {"type": "detail", "prompt": "Why is the hostel almost full?", "options": ["Because some rooms are being repaired", "Because of a public holiday", "Because of a conference", "Because of the music festival"], "answer": 3, "evidence": "We're almost full because of the music festival"}
     ],
     "dictation_index": 14,

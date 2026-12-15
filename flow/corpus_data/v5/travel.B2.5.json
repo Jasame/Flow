@@ -32,12 +32,12 @@
     "type": "inference",
     "prompt": "What does the writer suggest by saying curiosity is \"rewarded rather than punished\"?",
     "options": [
-     "Curious people get free food",
-     "Vendors dislike questions",
+     "Vendors give extra food to curious people",
+     "Visitors can watch each dish being made",
      "Trying many small dishes is cheap and low-risk",
-     "Large meals are better value"
+     "Restaurants charge more for unusual dishes"
     ],
-    "answer": 2,
+    "answer": 2, "rev": 2,
     "evidence": "You can try five or six small dishes instead of committing to one large meal"
    },
    {
@@ -45,11 +45,11 @@
     "prompt": "What does \"in full swing\" mean in \"a night market is in full swing\"?",
     "options": [
      "at its busiest and most active",
-     "about to close",
-     "just starting to set up",
-     "moving to a new place"
+     "almost ready to open to buyers",
+     "hidden from the main road",
+     "too noisy for some residents"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "a night market is in full swing"
    },
    {

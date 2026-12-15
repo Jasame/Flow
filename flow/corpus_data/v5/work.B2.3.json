@@ -301,8 +301,8 @@
     "answer": 0,
     "evidence": "phoned the organizer of a walking group that had been aboard that evening"
    },
-   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A captain who punishes his crew", "A composer who lives on a ferry", "A new crew member who bends a rule to return an important lost folder", "A wedding dress left on a ferry"], "answer": 2, "evidence": "Even so, she photographed the first page"},
-   {"type": "vocab", "prompt": "What does \"bizarre\" mean in \"Some of it was frankly bizarre\"?", "options": ["dirty", "valuable", "useful", "very strange"], "answer": 3, "evidence": "Some of it was frankly bizarre"}
+   {"type": "main", "prompt": "What is the story mainly about?", "options": ["A new crew member who loses her job for opening a passenger's private folder", "A composer who finds the courage to finish a piece of music at sea", "A new crew member who bends a rule to return an important lost folder", "A captain who teaches his new crew why the rules have to be followed"], "answer": 2, "rev": 2, "evidence": "Even so, she photographed the first page"},
+   {"type": "vocab", "prompt": "What does \"bizarre\" mean in \"Some of it was frankly bizarre\"?", "options": ["quite valuable", "badly torn", "worth selling", "very strange"], "answer": 3, "rev": 2, "evidence": "Some of it was frankly bizarre"}
   ],
   "dictation_index": 13,
   "vocabulary": [
@@ -434,7 +434,7 @@
     "answer": 3,
     "evidence": "the mandatory language course came out of my own pocket"
    },
-   {"type": "inference", "prompt": "Why does Grace mention eating lunch at your desk?", "options": ["To show how small cultural differences can catch you out", "To recommend a local restaurant", "To explain the bureaucracy", "To complain about a colleague"], "answer": 0, "evidence": "Small things like that add up"},
+   {"type": "inference", "prompt": "Why does Grace mention eating lunch at your desk?", "options": ["To show how small cultural differences can catch you out", "To explain why she became lonely in her second week abroad", "To warn Tom that his new colleagues will watch what he eats", "To give Tom an example of the strict rules in the contract"], "answer": 0, "rev": 2, "evidence": "Small things like that add up"},
    {"type": "vocab", "prompt": "What does \"ruthless\" mean in \"a good excuse to be ruthless\"?", "options": ["firm and willing to get rid of things without hesitation", "careful to wrap each thing before a long journey", "lazy and leave most of the packing to someone else", "generous and happy to give presents to your friends"], "answer": 0, "rev": 2, "evidence": "Moving is also a good excuse to be ruthless."}
   ],
   "dictation_index": 8,

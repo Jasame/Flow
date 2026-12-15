@@ -169,7 +169,7 @@
         "evidence": "Spaced revision feels slower and more frustrating, which is why many people abandon it."
       },
       {"type": "inference", "prompt": "What does the writer mean by \"It just leaves very little behind for the test after that\"?", "options": ["Teachers set harder tests later", "Cramming makes you fail the next test", "What you cram is soon forgotten", "Students stop studying after an exam"], "answer": 2, "evidence": "it can get you through tomorrow's test"},
-      {"type": "vocab", "prompt": "What does \"misleading\" mean in \"The confidence... is often misleading\"?", "options": ["exciting", "hard to notice", "giving a false impression", "very helpful"], "answer": 2, "evidence": "is often misleading"}
+      {"type": "vocab", "prompt": "What does \"misleading\" mean in \"The confidence... is often misleading\"?", "options": ["hard to put into words", "a sign of real progress", "giving a false impression", "lost soon after midnight"], "answer": 2, "rev": 2, "evidence": "is often misleading"}
     ],
     "dictation_index": 3,
     "vocabulary": [

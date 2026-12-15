@@ -170,7 +170,7 @@
         "evidence": "because it shows the guests who the person really is"
       },
       {"type": "inference", "prompt": "Why should a joke that \"needs explaining\" be left out of a toast?", "options": ["It may fall flat or embarrass someone", "It makes the toast too short", "Guests dislike any humour", "It is against the rules of a dinner"], "answer": 0, "evidence": "if a joke needs explaining or could embarrass someone, leave it out"},
-      {"type": "vocab", "prompt": "What does \"longingly\" mean in \"glancing longingly at their food\"?", "options": ["without interest", "with a strong wish for something", "angrily", "quickly"], "answer": 1, "evidence": "people begin glancing longingly at their food"}
+      {"type": "vocab", "prompt": "What does \"longingly\" mean in \"glancing longingly at their food\"?", "options": ["with a feeling of slight disgust", "with a strong wish for something", "in a quick and nervous way", "with surprise at how much there is"], "answer": 1, "rev": 2, "evidence": "people begin glancing longingly at their food"}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -432,7 +432,7 @@
         "answer": 2,
         "evidence": "Musicians could tell the audience at the start whether they would like silence"
       },
-      {"type": "inference", "prompt": "Why does the writer still remember \"that sigh\" so clearly?", "options": ["It came from one of the performers", "It was part of the music", "It made the writer feel foolish at a first concert", "The writer had sighed too"], "answer": 2, "evidence": "someone nearby lets out a small, disapproving sigh"},
+      {"type": "inference", "prompt": "Why does the writer still remember \"that sigh\" so clearly?", "options": ["It came from a performer who had been disturbed", "It spoiled the quietest part of a piece", "It made the writer feel foolish at a first concert", "It was louder than the applause for the whole concert"], "answer": 2, "rev": 2, "evidence": "someone nearby lets out a small, disapproving sigh"},
       {"type": "vocab", "prompt": "What does \"break the spell\" mean in \"a sudden burst of applause can break the spell\"?", "options": ["end a contract", "fix a problem", "start the music again", "spoil a special atmosphere"], "answer": 3, "evidence": "can break the spell for everyone else"}
     ],
     "dictation_index": 3,

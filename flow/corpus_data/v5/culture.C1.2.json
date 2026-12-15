@@ -36,7 +36,7 @@
         "evidence": "Expertise can be shared, through training, loans and joint research, without insisting on ownership."
       },
       {"type": "inference", "prompt": "Why does the writer say the value of seeing cultures side by side \"shrinks considerably\"?", "options": ["Because some of those cultures never agreed to be displayed", "Because objects are often damaged when they travel", "Because smaller museums have better collections", "Because visitors have lost interest in museums"], "answer": 0, "evidence": "some of those cultures were never asked whether they wished to be displayed at all"},
-      {"type": "vocab", "prompt": "What does \"decisive\" mean in \"they are not decisive\"?", "options": ["strong enough to settle the question", "rude or unkind", "recently discovered", "easy to understand"], "answer": 0, "evidence": "These concerns are real, but they are not decisive."}
+      {"type": "vocab", "prompt": "What does \"decisive\" mean in \"they are not decisive\"?", "options": ["strong enough to settle the question", "shared by people outside the museum", "the result of a careful study", "expressed clearly enough to be answered"], "answer": 0, "rev": 2, "evidence": "These concerns are real, but they are not decisive."}
     ],
     "dictation_index": 9,
     "vocabulary": [

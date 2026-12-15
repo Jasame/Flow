@@ -175,12 +175,12 @@
     "type": "main",
     "prompt": "What is the story mainly about?",
     "options": [
-     "The writer's fear of flying",
+     "A traveller who learns a local language from an elderly passenger",
      "A slow, uncomfortable bus journey that became a memorable experience",
-     "An argument about a crate of chickens",
-     "How to save money on travel"
+     "A cheap bus company whose drivers care little about passengers",
+     "A long delay caused by a passenger with a crate of chickens"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "I would have remembered nothing about the journey at all"
    },
    {
@@ -188,11 +188,11 @@
     "prompt": "Why does the writer suspect they \"had said something entirely different\"?",
     "options": [
      "The woman's laughter suggested the words had come out wrong",
-     "The writer spoke the language perfectly",
-     "The woman looked angry",
-     "The driver corrected the writer"
+     "The woman answered in a language that the writer did not know",
+     "The other passengers turned round and stared at the writer",
+     "The woman stopped smiling and offered the blanket to someone else"
     ],
-    "answer": 0,
+    "answer": 0, "rev": 2,
     "evidence": "she laughed so warmly that I suspected I had said something entirely different"
    },
    {

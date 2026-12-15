@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "the meeting ends when the decision is made, even if that happens twenty minutes early"
       },
-      {"type": "vocab", "prompt": "What does \"abolishing\" mean in \"abolishing meetings altogether\"?", "options": ["recording", "moving online", "shortening", "getting rid of completely"], "answer": 3, "evidence": "abolishing meetings altogether"},
+      {"type": "vocab", "prompt": "What does \"abolishing\" mean in \"abolishing meetings altogether\"?", "options": ["keeping a written record of", "finding a more exciting name for", "asking outsiders to organise", "getting rid of completely"], "answer": 3, "rev": 2, "evidence": "abolishing meetings altogether"},
       {"type": "detail", "prompt": "According to the writer, which kind of meeting rarely passes the test?", "options": ["One for sharing updates", "One for resolving a disagreement", "One for building trust in a new team", "One for making a difficult decision"], "answer": 0, "evidence": "Sharing updates rarely passes that test"}
     ],
     "dictation_index": 8,

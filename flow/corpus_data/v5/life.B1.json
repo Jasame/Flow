@@ -152,7 +152,7 @@
         "answer": 1,
         "evidence": "Unless you tell me otherwise, it'll arrive between eight and twelve."
       },
-      {"type": "main", "prompt": "What is the phone call mainly about?", "options": ["Changing Amara's address", "Complaining about a neighbour", "Buying a new washing machine", "Sorting out a washing machine delivery that went wrong"], "answer": 3, "evidence": "it was supposed to arrive yesterday"},
+      {"type": "main", "prompt": "What is the phone call mainly about?", "options": ["Getting the money back for a damaged washing machine", "Changing the date of a washing machine order", "Complaining about a driver who was rude to the neighbours", "Sorting out a washing machine delivery that went wrong"], "answer": 3, "rev": 2, "evidence": "it was supposed to arrive yesterday"},
       {"type": "vocab", "prompt": "What does \"mix-up\" mean in \"a mix-up with the address\"?", "options": ["a change of plan", "a new address", "a delay caused by traffic", "a mistake caused by confusion"], "answer": 3, "evidence": "there was a mix-up with the address"}
     ],
     "dictation_index": 12,

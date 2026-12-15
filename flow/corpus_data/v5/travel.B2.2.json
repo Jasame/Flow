@@ -36,7 +36,7 @@
         "evidence": "Sites could keep a share of tickets for same-day visitors, or offer late slots for people who decide at the last minute."
       },
       {"type": "inference", "prompt": "What does the writer imply by \"the people who suffer most are often the ones who live nearby\"?", "options": ["Locals cannot find jobs in tourism", "Locals visit the sights too often", "Local residents bear the cost of the crowds", "Locals are the ones selling the tickets"], "answer": 2, "evidence": "the people who suffer most are often the ones who live nearby"},
-      {"type": "vocab", "prompt": "What does \"wear\" mean in \"every extra footstep adds a little wear\"?", "options": ["clothing", "noise", "dirt from outside", "damage caused by use over time"], "answer": 3, "evidence": "every extra footstep adds a little wear"}
+      {"type": "vocab", "prompt": "What does \"wear\" mean in \"every extra footstep adds a little wear\"?", "options": ["noise that disturbs visitors", "dirt carried in from the street", "cost for the owners to pay", "damage caused by use over time"], "answer": 3, "rev": 2, "evidence": "every extra footstep adds a little wear"}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -169,7 +169,7 @@
         "evidence": "If someone asks a question I can't answer, I say so and promise to find out."
       },
       {"type": "inference", "prompt": "Why does Rosa tell a story when she sees eyes drifting towards phones?", "options": ["The tour is about to end", "She wants people to take photos", "She has forgotten the dates", "Stories win back people's attention"], "answer": 3, "evidence": "As soon as I see eyes drifting towards phones, I stop and tell a story."},
-      {"type": "vocab", "prompt": "What does \"keeps me on my toes\" mean?", "options": ["makes me bored", "makes me tired", "makes me walk further", "keeps me alert and ready for anything"], "answer": 3, "evidence": "that keeps me on my toes"}
+      {"type": "vocab", "prompt": "What does \"keeps me on my toes\" mean?", "options": ["makes my feet hurt by the end of the evening", "helps me remember so many names and dates", "means I have to walk faster than I'd like", "keeps me alert and ready for anything"], "answer": 3, "rev": 2, "evidence": "that keeps me on my toes"}
     ],
     "dictation_index": 7,
     "vocabulary": [
@@ -414,12 +414,12 @@
         "type": "main",
         "prompt": "What is the main point of the passage?",
         "options": [
-          "Audio guides are better than human tour guides",
+          "A well-designed museum gives visitors enough labels to read on their own",
           "A well-written audio guide helps visitors look, listen and remember",
-          "Museums should remove labels from their walls",
-          "Audio guides work only for paintings and letters"
+          "An audio guide recorded by an actor is more useful than a human guide",
+          "An audio guide works best when visitors listen to it before they arrive"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "A good audio guide can change that, and the reasons are surprisingly simple."
       },
       {

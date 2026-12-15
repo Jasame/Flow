@@ -427,14 +427,14 @@
         "prompt": "According to the writer, what is the most useful part of science?",
         "options": [
           "Asking how we know something and what evidence would change our view",
-          "Memorising important facts and formulas",
-          "Balancing chemical equations correctly",
-          "Visiting museums as often as possible"
+          "Memorising facts that experts rely on in the jobs they do",
+          "Being able to explain a difficult idea in plain words",
+          "Understanding the equipment and machines that people use at home"
         ],
-        "answer": 0,
+        "answer": 0, "rev": 2,
         "evidence": "asking how we know something, and what evidence would change our view"
       },
-      {"type": "inference", "prompt": "Why does the writer mention \"a dramatic video about a miracle gadget\"?", "options": ["To explain how gadgets work", "To recommend a new product", "To complain about online videos", "To show how scientific thinking protects people from false claims"], "answer": 3, "evidence": "you are far harder to fool with a confident advertisement"},
+      {"type": "inference", "prompt": "Why does the writer mention \"a dramatic video about a miracle gadget\"?", "options": ["To show that people learn more from videos than at school", "To suggest that websites should remove misleading science videos", "To give an example of popular science that adults enjoy", "To show how scientific thinking protects people from false claims"], "answer": 3, "rev": 2, "evidence": "you are far harder to fool with a confident advertisement"},
       {"type": "vocab", "prompt": "What does \"resent\" mean in \"make them resent the subject even more\"?", "options": ["look up to and respect", "feel nervous and shy about", "feel bitter and annoyed about", "feel confused and lost about"], "answer": 2, "rev": 2, "evidence": "make them resent the subject even more"}
     ],
     "dictation_index": 2,

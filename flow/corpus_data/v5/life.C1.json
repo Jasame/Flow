@@ -168,7 +168,7 @@
         "answer": 2,
         "evidence": "It was not the obviously sentimental things that defeated her"
       },
-      {"type": "inference", "prompt": "Why did throwing away the ordinary objects feel \"close to editing her own memory\"?", "options": ["She was planning to sell them", "Her parents had asked her to keep them", "The objects were linked to moments and people in her past", "The objects were valuable antiques"], "answer": 2, "evidence": "the things we keep are rarely about the things themselves"},
+      {"type": "inference", "prompt": "Why did throwing away the ordinary objects feel \"close to editing her own memory\"?", "options": ["The objects belonged to her parents rather than to her", "The objects were too useful to be thrown away quickly", "The objects were linked to moments and people in her past", "The objects reminded her of advice in the tidying guides"], "answer": 2, "rev": 2, "evidence": "the things we keep are rarely about the things themselves"},
       {"type": "vocab", "prompt": "What does \"defied explanation\" mean in \"everything that defied explanation\"?", "options": ["had been broken", "belonged to someone else", "was easy to describe", "could not be explained"], "answer": 3, "evidence": "everything that defied explanation"}
     ],
     "dictation_index": 8,

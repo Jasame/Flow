@@ -36,7 +36,7 @@
         "evidence": "checking in so often that their colleague might as well be a pair of extra hands"
       },
       {"type": "inference", "prompt": "Why does the writer say the sacrificed afternoon \"has been repaid many times over\"?", "options": ["The colleague can now do the task alone, saving the leader time", "The colleague worked an extra afternoon in return", "The leader was paid for overtime", "The task was cancelled in the end"], "answer": 0, "evidence": "someone who will be able to do it again without you"},
-      {"type": "detail", "prompt": "According to the writer, what must be clear for genuine delegation?", "options": ["What a good outcome looks like, how much freedom the person has, and when you will check in", "The deadline, the budget and the size of the team", "Who will be blamed, who is paid and who decides", "The method, the tools and the place of work"], "answer": 0, "evidence": "what a good outcome looks like, how much freedom the other person has, and when you will check in"}
+      {"type": "detail", "prompt": "According to the writer, what must be clear for genuine delegation?", "options": ["What a good outcome looks like, how much freedom the person has, and when you will check in", "Which decisions you keep, how often you step in, and when the work is handed over to you", "What the task will cost, how many people are needed, and who will answer questions from clients", "What went wrong last time, who was responsible, and how the same mistake can be avoided"], "answer": 0, "rev": 2, "evidence": "what a good outcome looks like, how much freedom the other person has, and when you will check in"}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -103,7 +103,7 @@
         "evidence": "Learning to interrupt politely is a genuinely useful skill, whatever your temperament."
       },
       {"type": "inference", "prompt": "What does the writer suggest by saying the quiet colleague \"has already spotted it\"?", "options": ["Teams should ignore late objections", "Quiet colleagues should become managers", "Quiet people cause most of a team's problems", "Quiet people often notice flaws that others miss"], "answer": 3, "evidence": "they are the person who has already spotted it"},
-      {"type": "vocab", "prompt": "What does \"tolerated\" mean in \"wanted, not merely tolerated\"?", "options": ["allowed without really being welcomed", "praised loudly", "written down", "paid for"], "answer": 0, "evidence": "contributions are wanted, not merely tolerated"}
+      {"type": "vocab", "prompt": "What does \"tolerated\" mean in \"wanted, not merely tolerated\"?", "options": ["allowed without really being welcomed", "read out in front of the whole department", "praised by the person who runs the meeting", "requested by email the day before the meeting"], "answer": 0, "rev": 2, "evidence": "contributions are wanted, not merely tolerated"}
     ],
     "dictation_index": 11,
     "vocabulary": [

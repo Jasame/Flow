@@ -170,7 +170,7 @@
         "evidence": "because their value lies in being there"
       },
       {"type": "inference", "prompt": "What does the writer mean by measuring work \"by what it achieves\"?", "options": ["Offices should stay open five days a week", "Everyone should simply work faster", "Workers should be paid by the hour", "Results matter more than the number of hours worked"], "answer": 3, "evidence": "it is designed around results rather than around the calendar"},
-      {"type": "vocab", "prompt": "What does \"crammed\" mean in \"the same workload is crammed into longer days\"?", "options": ["squeezed into too little space or time", "shared equally", "paid for", "removed"], "answer": 0, "evidence": "the same workload is crammed into longer days"}
+      {"type": "vocab", "prompt": "What does \"crammed\" mean in \"the same workload is crammed into longer days\"?", "options": ["squeezed into too little space or time", "spread out so that people rest more", "divided fairly between the workers", "cut down to the most important tasks"], "answer": 0, "rev": 2, "evidence": "the same workload is crammed into longer days"}
     ],
     "dictation_index": 2,
     "vocabulary": [
@@ -236,7 +236,7 @@
         "answer": 0,
         "evidence": "it can be forwarded, reread and quoted back to you long after you have calmed down"
       },
-      {"type": "inference", "prompt": "Why does the office manager keep her unsent drafts in a folder?", "options": ["To show them to her own manager", "To remind herself how much damage sending them could have done", "So that she can send them later", "To use them in training sessions"], "answer": 1, "evidence": "If I had sent the worst of them, I wouldn't be working with half of these people today"},
+      {"type": "inference", "prompt": "Why does the office manager keep her unsent drafts in a folder?", "options": ["To have proof of what her colleagues did if there is ever a complaint", "To remind herself how much damage sending them could have done", "To find polite phrases that she can use again in later messages", "To teach new employees how an angry message should be rewritten"], "answer": 1, "rev": 2, "evidence": "If I had sent the worst of them, I wouldn't be working with half of these people today"},
       {"type": "vocab", "prompt": "What does \"bottle up\" mean in \"not to bottle up your feelings\"?", "options": ["shout at people", "write feelings down", "keep feelings hidden inside", "share feelings with friends"], "answer": 2, "evidence": "The aim is not to bottle up your feelings"}
     ],
     "dictation_index": 8,

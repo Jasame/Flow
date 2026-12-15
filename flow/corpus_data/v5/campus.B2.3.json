@@ -35,7 +35,7 @@
     "answer": 2,
     "evidence": "had turned an ordinary demonstration into a smash hit"
    },
-   {"type": "inference", "prompt": "Why did the head teacher most likely ask for a much smaller balloon?", "options": ["The hall was too small for a big one", "She thought big balloons were boring", "She wanted to save the society money", "She was worried the demonstration might be dangerous"], "answer": 3, "evidence": "who had seen the word 'explosion' in the email the society used to advertise the show"},
+   {"type": "inference", "prompt": "Why did the head teacher most likely ask for a much smaller balloon?", "options": ["She thought a big balloon would block the view", "She had heard the cylinder's valve was broken", "She wanted the show to finish before lunch", "She was worried the demonstration might be dangerous"], "answer": 3, "rev": 2, "evidence": "who had seen the word 'explosion' in the email the society used to advertise the show"},
    {"type": "detail", "prompt": "What did the girl in the front row suggest?", "options": ["That they had used the wrong gas", "That they should try again after lunch", "That the balloon was shy", "That the candle was too small"], "answer": 2, "evidence": "suggested, quite seriously, that the balloon was shy"}
   ],
   "dictation_index": 8,
@@ -168,8 +168,8 @@
     "answer": 2,
     "evidence": "I thought it was closed after the suspension of the rooftop sessions last year"
    },
-   {"type": "inference", "prompt": "What does Hana mean by \"come for the sweets, stay for the comet\"?", "options": ["People should leave once the sweets are gone", "A comet can be seen every week", "Small treats will attract people, and the observatory will keep them interested", "The society only offers sweets"], "answer": 2, "evidence": "So the pitch is simple: come for the sweets, stay for the comet."},
-   {"type": "vocab", "prompt": "What does \"accumulated\" mean in \"we've accumulated a few hundred followers\"?", "options": ["blocked", "gradually collected", "lost", "paid"], "answer": 1, "evidence": "we've accumulated a few hundred followers who never hear from us"}
+   {"type": "inference", "prompt": "What does Hana mean by \"come for the sweets, stay for the comet\"?", "options": ["Visitors will pick up free sweets first and then climb the stairs to see a real comet", "Sweets will draw a bigger crowd than a photo of the telescope could", "Small treats will attract people, and the observatory will keep them interested", "The society should stop giving out sweets and talk about its most famous night instead"], "answer": 2, "rev": 2, "evidence": "So the pitch is simple: come for the sweets, stay for the comet."},
+   {"type": "vocab", "prompt": "What does \"accumulated\" mean in \"we've accumulated a few hundred followers\"?", "options": ["recently invited", "gradually collected", "briefly lost track of", "personally thanked"], "answer": 1, "rev": 2, "evidence": "we've accumulated a few hundred followers who never hear from us"}
   ],
   "dictation_index": 1,
   "vocabulary": [
@@ -434,7 +434,7 @@
     "answer": 3,
     "evidence": "because a highlighted page is surprisingly hard to retrieve anything from a week later"
    },
-   {"type": "inference", "prompt": "What does the example of the hydrogen buses show about a strong critique?", "options": ["It agrees with the author on every point", "It uses stronger adjectives than a weak one", "It points to exactly where the reasoning goes beyond the evidence", "It is mainly about transport"], "answer": 2, "evidence": "a strong one would point to the exact step where the reasoning goes further than the evidence allows"},
+   {"type": "inference", "prompt": "What does the example of the hydrogen buses show about a strong critique?", "options": ["It shows that the author has been far too optimistic about buses", "It brings in fresh evidence on how city buses are really powered", "It points to exactly where the reasoning goes beyond the evidence", "It explains the author's main claim in simpler and clearer language for readers"], "answer": 2, "rev": 2, "evidence": "a strong one would point to the exact step where the reasoning goes further than the evidence allows"},
    {"type": "vocab", "prompt": "What does \"evoke\" mean in \"words that merely evoke a feeling\"?", "options": ["hide or try to make smaller", "describe in exact detail, step by step", "argue against with evidence", "bring to mind or call up"], "answer": 3, "rev": 2, "evidence": "Avoid words that merely evoke a feeling"}
   ],
   "dictation_index": 8,

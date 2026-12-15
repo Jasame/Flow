@@ -20,12 +20,12 @@
     "type": "main",
     "prompt": "What is the article mainly about?",
     "options": [
-     "How to find a cheap hotel",
+     "How hotels in popular cities set their prices",
      "Why some cities charge visitors a small tax",
-     "Why tourists should stay at home",
-     "How hotels clean their rooms"
+     "Where travellers can avoid paying extra charges",
+     "Why residents pay more tax than tourists"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "It is often called a tourist tax, and it is usually a small amount for each night of your stay."
    },
    {

@@ -302,7 +302,7 @@
         "evidence": "could talk to people rather than at them"
       },
       {"type": "inference", "prompt": "Why did Ivo probably begin with a question about door knockers rather than a date?", "options": ["To test the group's knowledge of history", "Because the whole tour was about doors", "Because he did not know any dates", "To get the group involved and relaxed"], "answer": 3, "evidence": "the group had started to relax and joke together"},
-      {"type": "vocab", "prompt": "What does \"get your bearings\" mean in \"an excellent way to get your bearings\"?", "options": ["meet other travellers", "rest after a long walk", "buy souvenirs to take home", "understand where you are and how a place is laid out"], "answer": 3, "evidence": "an excellent way to get your bearings before exploring on your own"}
+      {"type": "vocab", "prompt": "What does \"get your bearings\" mean in \"an excellent way to get your bearings\"?", "options": ["meet other travellers who are staying in the same area", "rest your feet before a long day of sightseeing", "learn the history of the city's oldest buildings", "understand where you are and how a place is laid out"], "answer": 3, "rev": 2, "evidence": "an excellent way to get your bearings before exploring on your own"}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -434,7 +434,7 @@
         "answer": 1,
         "evidence": "I promise myself three lines before bed, nothing more"
       },
-      {"type": "inference", "prompt": "What does Ines mean by \"your day starts to blur into everybody else's\"?", "options": ["Looking at a screen fills your mind with other people's experiences", "Everyone visits the same famous places", "Her eyesight gets worse after writing", "Her phone camera stops working properly"], "answer": 0, "evidence": "Once the screen is on, your day starts to blur into everybody else's."},
+      {"type": "inference", "prompt": "What does Ines mean by \"your day starts to blur into everybody else's\"?", "options": ["Looking at a screen fills your mind with other people's experiences", "Looking at a screen makes it harder to write neatly late at night", "Reading old entries on a phone makes the different trips seem the same", "Travellers who share their photos online end up visiting the same places"], "answer": 0, "rev": 2, "evidence": "Once the screen is on, your day starts to blur into everybody else's."},
       {"type": "vocab", "prompt": "What does \"lowering the bar\" mean in \"By lowering the bar almost to the floor\"?", "options": ["making the target very easy to reach", "writing fewer pages each year", "giving up the habit completely", "staying in cheaper hotels"], "answer": 0, "evidence": "By lowering the bar almost to the floor."}
     ],
     "dictation_index": 2,

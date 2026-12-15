@@ -35,7 +35,7 @@
         "answer": 2,
         "evidence": "Because speech changes from one moment to the next, the chip cannot keep up"
       },
-      {"type": "inference", "prompt": "Why do most models also use soft, well-sealed cushions?", "options": ["Cushions make the headphones cheaper", "Cushions add extra bass", "They make the headphones look better", "The electronics cannot deal well with high-pitched sounds"], "answer": 3, "evidence": "soft, well-sealed cushions block the high-pitched sounds"},
+      {"type": "inference", "prompt": "Why do most models also use soft, well-sealed cushions?", "options": ["The cushions protect the tiny microphones from the wind", "The electronics use too much power on their own during a long journey", "The cushions make voices clearer in a noisy train", "The electronics cannot deal well with high-pitched sounds"], "answer": 3, "rev": 2, "evidence": "soft, well-sealed cushions block the high-pitched sounds"},
       {"type": "vocab", "prompt": "What does \"drains away\" mean in \"the low roar of the engine simply drains away\"?", "options": ["gradually disappears", "gets louder", "changes direction", "leaks into the ear"], "answer": 0, "evidence": "the low roar of the engine simply drains away"}
     ],
     "dictation_index": 3,
@@ -102,7 +102,7 @@
         "evidence": "it takes away the very process that makes those hours stick"
       },
       {"type": "inference", "prompt": "What does Lind mean when she says students have \"got it backwards\"?", "options": ["Sleep is not wasted time but part of learning", "Students should sleep during the day", "Exams should be held at night", "Students revise topics in the wrong order"], "answer": 0, "evidence": "Sleep is when a lot of learning actually gets locked in."},
-      {"type": "vocab", "prompt": "What does \"fragile\" mean in \"new memories are fragile\"?", "options": ["easily damaged or lost", "very strong", "secret", "colourful"], "answer": 0, "evidence": "new memories are fragile"}
+      {"type": "vocab", "prompt": "What does \"fragile\" mean in \"new memories are fragile\"?", "options": ["easily damaged or lost", "hard to describe", "clearer than old ones", "mixed with dreams at night"], "answer": 0, "rev": 2, "evidence": "new memories are fragile"}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -213,12 +213,12 @@
         "type": "main",
         "prompt": "What is the main point of the passage?",
         "options": [
-          "Cats use their tails to steer while they are falling",
+          "Cats land safely because their flexible legs take the force of even a long fall",
           "Cats turn over by twisting the two halves of their body against each other",
-          "Cats are never hurt when they fall from a height",
-          "Cats push against the air to start spinning"
+          "Cats turn over by pushing against the air with their front legs and then their back",
+          "Cats learn to land on their feet by practising short jumps while they are young"
         ],
-        "answer": 1,
+        "answer": 1, "rev": 2,
         "evidence": "Because each half twists against the other, the cat as a whole never gains any spin"
       },
       {

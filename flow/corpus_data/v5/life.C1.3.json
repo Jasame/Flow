@@ -169,7 +169,7 @@
     "answer": 1,
     "evidence": "My upstairs neighbor is a fine illustration."
    },
-   {"type": "vocab", "prompt": "What does \"photogenic\" mean in \"That kind of consistency is less photogenic\"?", "options": ["old-fashioned", "attractive or impressive in pictures", "easy to remember", "expensive"], "answer": 1, "evidence": "That kind of consistency is less photogenic than a grand gesture"},
+   {"type": "vocab", "prompt": "What does \"photogenic\" mean in \"That kind of consistency is less photogenic\"?", "options": ["likely to be copied by other people", "attractive or impressive in pictures", "useful to people who live alone", "difficult to keep going for many years"], "answer": 1, "rev": 2, "evidence": "That kind of consistency is less photogenic than a grand gesture"},
    {"type": "detail", "prompt": "What irritated the writer about the newsletter's editorial?", "options": ["Its call for kindness itself", "The word \"random\"", "Its mention of philosophers", "Its unusual length"], "answer": 1, "evidence": "what bothered me was the word 'random' itself"}
   ],
   "dictation_index": 3,
@@ -427,7 +427,7 @@
     "answer": 1,
     "evidence": "declaring that philosophical questions are banned before ten in the morning"
    },
-   {"type": "main", "prompt": "What is the main purpose of Ella's email?", "options": ["To describe a ferry crossing in detail", "To ask Sam for help with a philosophy course", "To tell Sam about their father's new passion and invite Sam to visit", "To complain about their mother's rules"], "answer": 2, "evidence": "Anyway, please come and visit soon."},
+   {"type": "main", "prompt": "What is the main purpose of Ella's email?", "options": ["To ask Sam to talk their father out of his philosophy course", "To explain to Sam why Sunday lunch at home has been cancelled from now on", "To tell Sam about their father's new passion and invite Sam to visit", "To let Sam know that their father has found retirement very hard"], "answer": 2, "rev": 2, "evidence": "Anyway, please come and visit soon."},
    {"type": "vocab", "prompt": "What does \"animated\" mean in \"I hadn't seen him so animated\"?", "options": ["strict and hard to please", "puzzled and unsure of himself", "relaxed and ready to sleep", "lively and full of energy"], "answer": 3, "rev": 2, "evidence": "I hadn't seen him so animated"}
   ],
   "dictation_index": 2,

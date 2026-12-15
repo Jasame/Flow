@@ -35,7 +35,7 @@
         "answer": 1,
         "evidence": "it is often a blur of queues, station platforms and the backs of other tourists' heads"
       },
-      {"type": "inference", "prompt": "What does the writer mean by treating a trip \"more like a conversation to be continued\"?", "options": ["Trips should always be repeated every year", "Travellers should talk more on trains", "Travel should build a connection with a place over time", "Every trip should be planned in detail"], "answer": 2, "evidence": "more like a conversation to be continued"},
+      {"type": "inference", "prompt": "What does the writer mean by treating a trip \"more like a conversation to be continued\"?", "options": ["Travel should be shared with a friend who enjoys a good chat", "Travel should include long talks with other tourists on trains", "Travel should build a connection with a place over time", "Travel should continue for as long as your money will last"], "answer": 2, "rev": 2, "evidence": "more like a conversation to be continued"},
       {"type": "detail", "prompt": "What reason does the writer give for why many of us rush when we travel?", "options": ["A fear of missing out", "Bad weather", "Cheap train tickets", "Short opening hours"], "answer": 0, "evidence": "out of a fear of missing out"}
     ],
     "dictation_index": 2,
@@ -434,7 +434,7 @@
         "answer": 1,
         "evidence": "if you stay a while, chat and perhaps buy something, people relax again"
       },
-      {"type": "inference", "prompt": "What does Mariana mean by not making a person \"feel like an exhibit\"?", "options": ["Museums should not display photographs", "People should not be treated as objects to be looked at", "Exhibitions are too expensive to visit", "Portraits belong only in galleries"], "answer": 1, "evidence": "no photograph is worth making a person feel like an exhibit"},
+      {"type": "inference", "prompt": "What does Mariana mean by not making a person \"feel like an exhibit\"?", "options": ["People should be paid if their portraits are shown", "People should not be treated as objects to be looked at", "People should be told where the photos will appear", "People should not be asked to hold a pose for too long"], "answer": 1, "rev": 2, "evidence": "no photograph is worth making a person feel like an exhibit"},
       {"type": "vocab", "prompt": "What does \"wary\" mean in \"I'm wary of anyone in a vulnerable moment\"?", "options": ["critical and impatient", "proud and very protective", "cautious and careful", "jealous and a little annoyed"], "answer": 2, "rev": 2, "evidence": "I'm wary of anyone in a vulnerable moment"}
     ],
     "dictation_index": 6,

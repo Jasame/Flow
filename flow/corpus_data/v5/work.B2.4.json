@@ -198,12 +198,12 @@
     "type": "vocab",
     "prompt": "What does \"exhausted\" mean in \"leave my voice exhausted\"?",
     "options": [
-     "louder than usual",
+     "deeper and more pleasant to listen to",
      "very tired and unable to work well",
-     "completely silent for ever",
-     "excited and full of energy"
+     "too loud for the studio's microphone",
+     "different from the original actor's"
     ],
-    "answer": 1,
+    "answer": 1, "rev": 2,
     "evidence": "can leave my voice exhausted"
    },
    {
