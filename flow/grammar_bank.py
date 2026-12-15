@@ -458,6 +458,25 @@ def install(c):
 
 # ---------------------------------------------------------------- drawing questions
 
+def keys(qid):
+    """A question's (item, family) in the evidence contract (G1-events.md §2). Each is a family of its own for now."""
+    return f'gq:{qid}', f'gf:{qid}'
+
+
+def answered(c, uid, qid, surface, level, now):
+    """The new learning_events columns for an answer to a question, its answer shown with the reply. A question answered
+    before the ledger began was answered, and its answer shown, then."""
+    import event_service as ev
+    item, family = keys(qid)
+    before = bool(uid and c.execute("SELECT 1 FROM learning_events WHERE user_id=? AND item=? AND evaluator='rule' AND created<? "
+                                    "AND (source LIKE 'next-node:%' OR source LIKE 'next-exam:%' OR source LIKE 'next-place:%')", (uid, str(qid), now)).fetchone())
+    first, seen = ev.firsts(c, uid, family, level, now, before)
+    ev.expose(c, uid, 'revealed', surface, [(item, family)], now)
+    if first is None:  # the 正式版: nothing new is kept
+        return {}
+    return {'support': level, 'first': first, 'family': family, 'format': 'choice', 'seen_answer': seen}
+
+
 def draw(c, node, k=4, seed=None):
     """k published questions on a point in random order, each with its options shuffled. The client sends back the
     original option index (map[j]), so the stored answer never leaves the server."""
@@ -558,7 +577,9 @@ def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=No
         for q in draw(c, n, per, rnd.random()):
             items.append({**q, 'node': n, 'node_title': meta[n]['title']})
     states = nx.graph_states(c, uid)
-    return {'kind': kind, 'items': _interleave(items, rnd)[:max(1, min(8, most or 8))], 'note': note, 'left': left,
+    items = _interleave(items, rnd)[:max(1, min(8, most or 8))]
+    __import__('event_service').issue(c, uid, {'pair': 'mix-pair', 'exam': 'exam'}.get(kind, 'mix'), [keys(q['id']) for q in items])
+    return {'kind': kind, 'items': items, 'note': note, 'left': left,
             'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'label': nx.STATUS_LABEL[states[n]['status']]} for n in nodes]}, 200
 
 
@@ -663,7 +684,7 @@ def placement_score(c, uid, data, now=None):
     """Grade the starting check. Signed in, answers at or below the placed level are evidence (a miss there is a real gap
     and marks the point to fix); misses above it are not, since those points are simply not learnt yet."""
     import next_service as nx
-    import event_service as ev
+    import event_service as ev, evidence_rules as ER
     now = now or time.time()
     answers = data.get('answers')
     if not isinstance(answers, list) or not 1 <= len(answers) <= len(BANDS) * PER_BAND:
@@ -700,11 +721,16 @@ def placement_score(c, uid, data, now=None):
     if uid:
         day = _today(now)
         for i, g in enumerate(known):
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', True, 0, 'rule', {'via': 'placement'}, now)
+            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', True, 0, 'rule', {'via': 'placement'}, now,
+                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
             schedule(c, uid, g['node'], True, now, first=1 + i % 7)  # spread the first re-checks over a week
         for g in gaps:
-            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', False, 0, 'rule', {'via': 'placement'}, now)
+            ev.record(c, uid, g['node'], f"next-place:{g['id']}:{day}", 'choice', str(g['id']), 'placement', False, 0, 'rule', {'via': 'placement'}, now,
+                      **answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now))
             schedule(c, uid, g['node'], False, now)
+        for g in graded:  # a miss above the level is no evidence about its point, but the reply shows its answer too
+            if not g['correct'] and g not in gaps:
+                answered(c, uid, g['id'], 'placement', ER.support_level('placement'), now)
         c.commit()
         ar = __import__('ability_radar')  # the starting check is the radar's grammar assessment
         ar.record(c, uid, 'grammar', ar.ladder_index({b: scores[b] / counts[b] for b in scores}), {'scores': scores})

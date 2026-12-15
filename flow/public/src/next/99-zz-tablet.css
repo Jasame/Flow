@@ -52,13 +52,16 @@
    the block with the answer and 下一题 sits at the column's foot, where the right thumb is. */
 @media (min-width:960px) and (pointer:coarse){
   .study-side.chk-side{padding:18px 16px 16px;gap:0}
-  .study-side.chk-side>.chk1{flex:1;display:flex;flex-direction:column;min-height:0}
+  .study-side.chk-side>.chk1{flex:1 0 auto;display:flex;flex-direction:column}
   .study-side.chk-side .chk1 .q{flex:1;display:flex;flex-direction:column;gap:8px}
   .study-side.chk-side .chk1 .q .prompt{font-size:calc(19px*var(--tz))}
   .study-side.chk-side .chk1 .ans,.study-side.chk-side .chk1 .ans.right,.study-side.chk-side .chk1 .ans.wrong{background:var(--sunk)}
   .study-side.chk-side .chk1 .ans .k{background:var(--paper)}
   .study-side.chk-side .chk1 .ans.right .k{background:var(--fill)}
-  .study-side.chk-side .chk-res{position:static;margin-top:auto;box-shadow:none;background:var(--sunk)}
+  /* at the column's foot also when the column is longer than the screen: the list of questions scrolls under it, so 下一题
+     is always there to tap. The white edge hides the list in the column's padding. */
+  .study-side.chk-side .chk1 .chk-res{position:sticky;bottom:0;margin-top:auto;box-shadow:0 0 0 8px var(--paper),0 8px 0 8px var(--paper);background:var(--sunk)}
+  .study-side.chk-side .chk-h{flex-wrap:wrap;row-gap:2px}  /* English: the line beside it goes under it, not the answer into three lines */
   .study-side.chk-side .chk-end #score{margin-top:auto}
   .chk-nav{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-top:10px;padding-top:10px}
   .chk-nav .chk-it{min-width:0;min-height:44px;padding:4px 10px;border-radius:12px}
