@@ -153,9 +153,12 @@
       if (!atEnd && (n > tailN || (n === tailN && len > tailLen)) && w.under > 1) news = true;
       tail = w.m; tailLen = len; tailN = n;
       if (!atEnd) { mark(); return; }  // reading back
+      // Nobody's hand is on the page and it is at the end: measured from here. The page's own move starts here (a keyboard
+      // that went late may have moved the page with no scroll told of); and a line that fits with no scrolling is the
+      // learner's last line from now on, not the one before it (Q1).
+      seen();
       if (w.under <= 1) return;  // clear of the bar already
       const by = Math.min(w.under, w.over);  // a line longer than the room: its first words at the top
-      seen();  // the page's own move starts from here: a keyboard that went late may have moved the page with no scroll told of
       if (fresh && by < -1) own = Date.now() + 700;  // the step back it is about to make
       if (by > 1 || (fresh && by < -1)) scrollBy({ top: by, behavior: REDUCED || Date.now() < jump ? 'auto' : 'smooth' });
     };

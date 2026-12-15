@@ -4359,9 +4359,28 @@ def speak_bar_check(browser):
             if at:
                 pg.touchscreen.tap(*at)
             pg.wait_for_timeout(1200); y2 = pg.evaluate('scrollY')
-            check(dev, '口语情景, reading back and the speaker by 「可以说」 in the bar touched: the page stays where it is',
-                  moved and bool(at) and abs(y2 - y1) <= 1 and not errors, {'scrolled back': moved, 'the key': at, 'before': y1, 'after': y2, 'errors': errors[:1]})
+            zh = pg.evaluate("() => { const b = document.querySelector('#dlgIn .ex-zh-row button'), r = b && b.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; }")
+            if zh:
+                pg.touchscreen.tap(*zh)
+            pg.wait_for_timeout(1800); y3 = pg.evaluate('scrollY')
+            check(dev, '口语情景, reading back and the speaker by 「可以说」 in the bar touched, then the bar\'s 「看中文」: the page stays where it is',
+                  moved and bool(at) and bool(zh) and abs(y2 - y1) <= 1 and abs(y3 - y1) <= 1 and not errors, {'scrolled back': moved, 'the keys': [at, zh], 'before': y1, 'after the speaker': y2, 'after 看中文': y3, 'errors': errors[:1]})
         ctx.close()
+    # The same with room under the bar (the page scrolled to its very foot, more of the page under the talk): the line sent
+    # and a short answer just fit, the page does not move for them; then the corrections come, which do not fit, and 「看中文」
+    # goes from over the screen. The line looked at must be the one just sent, not the one before it (Q1).
+    ctx, pg, seen, errors = talk(1180, 820, True, lines=3, long_at=3, en=True, motion='no-preference'); pg.evaluate(STREAM)
+    pg.evaluate("() => { const d = document.createElement('div'); d.style.height = '131px'; document.getElementById('dlgIn').insertAdjacentElement('afterend', d); scrollTo(0, 1e6); }"); pg.wait_for_timeout(1800)
+    y0 = pg.evaluate('scrollY'); pg.evaluate('window.__sse = null'); pg.fill('#dlgText', 'A latte.'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000)
+    pg.evaluate('s => window.__sse.push(s)', ev('sentence', {'i': 0, 'text': 'Sure.'})); pg.wait_for_timeout(1500); y1 = pg.evaluate('scrollY')
+    row = pg.evaluate("() => { const r = document.querySelector('#chat .ex-zh-row'); return r && Math.round(r.getBoundingClientRect().bottom); }")
+    pg.evaluate("() => { window.__taken = 0; const c = document.getElementById('chat'); new MutationObserver(() => { if (c.dataset.back) window.__taken++; }).observe(c, { attributes: true, attributeFilter: ['data-back'] }); }")
+    pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('result', {'result': {'heard': 'A latte.', 'reply': 'Sure.', 'pace': 'same', 'hint': '', 'say': '',
+                'corrections': [{'original': 'A latte.', 'better': 'A latte, please.', 'why': 'Softer and more polite when you order.'}, {'original': 'latte', 'better': 'large latte', 'why': 'Say the size too.'}]}, 'remaining': 9, 'request_id': pg.evaluate('window.__sse.asked').get('request_id')}))
+    pg.wait_for_timeout(1500); y2 = pg.evaluate('scrollY'); taken = pg.evaluate('window.__taken'); x = pg.evaluate(READ)
+    check(dev, '口语情景 in English, the line sent and a short answer fit with no scrolling, then corrections come and 「看中文」 goes from over the screen: not the learner reading back, the answer is above the bar',
+          y1 == y0 and row is not None and row < 0 and not taken and x['bottom'] <= x['bar'] + 1 and not errors, {'at the foot': y0, 'the answer come': y1, 'whole': y2, 'last': x['bottom'], 'bar': x['bar'], '看中文 was at': row, 'taken for reading back': taken, 'errors': errors[:1]})
+    ctx.close()
     check(dev, '口语情景 in English, nobody touching the page: every answer written out, with a correction, is above the bar once it is whole (「看中文」 taken from an earlier line is not the learner reading back)',
           not off and less > 0 and n == 12 and not errors, {'under the bar or taken for reading back': off, 'of': n, 'times the page\'s number got smaller by itself': less, 'errors': errors[:1]})
     # a phone: the box is in the page, not stuck, and the end of the talk is on the screen as before
