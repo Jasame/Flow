@@ -507,9 +507,9 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 
 结果页显示本机作答结果。同一轮里多次回答同一道题，按最先同步成功的答案计分。
 
-**看过帮助的题**：做理解题之前，如果在这篇的「听」或「读」里查过词、点过句尾 ✦ 看 AI 讲解、打开过中文导读，或者开着中文辅助看到了句子的中文，答题时会一起记下「看过帮助」。对错照常算，只是不计入「做题正确率」。语法题也一样：一天之内在题目页或练习里看过这道题的答案，再在那里做对也不计入，也不算进「已验证」。考试和语法起点小测目前不查这一点：在那里看到过答案的题，或者在那里做对的题，都按没看过算。哪篇用过帮助，这台设备记一天，退出登录就删掉。
+**看过帮助的题**：做理解题之前，如果在这篇的「听」或「读」里查过词、点过句尾 ✦ 看 AI 讲解、打开过中文导读，或者开着中文辅助看到了句子的中文，答题时会一起记下「看过帮助」。对错照常算，只是不计入「做题正确率」。语法题也一样：一天之内，在题目页或练习里看过答案的题，再在题目页或练习里做对，记作「看过」，不计入「做题正确率」，也不算进「已验证」。在考试或语法起点小测里看到的答案不算在内；考试和起点小测本身也不查，看过再做对，仍算自己做对。哪篇用过帮助，这台设备记一天，退出登录就删掉。
 
-**Help before answering** — If you looked up a word, opened an AI explanation (✦), opened the Chinese guide, or read sentences with Chinese help on in this article’s Listen or Read, your Check answers are saved as answered with help. They still count as right or wrong, but not as done on your own. Grammar questions work the same way: a question whose answer you saw on its question page or in practice in the last day doesn’t count as done on your own when you answer it there. Exams and the grammar placement quiz don’t check this yet: a question whose answer you saw there, or that you get right there, counts as if you had not seen the answer. This device remembers which articles you had help with for a day; signing out clears it.
+**Help before answering** — If you looked up a word, opened an AI explanation (✦), opened the Chinese guide, or read sentences with Chinese help on in this article’s Listen or Read, your Check answers are saved as answered with help. They still count as right or wrong, but not as done on your own. Grammar questions work the same way: if you saw a question’s answer on its question page or in practice within the last day and then get it right on the question page or in practice, it is saved as seen and doesn’t count as done on your own. Answers you saw in an exam or the grammar placement quiz don’t count here, and the exam and the placement quiz don’t check either: if you saw the answer first and get it right there, it still counts as done on your own. This device remembers which articles you had help with for a day; signing out clears it.
 
 This page shows your local result. For each question in this round, the first answer to sync counts.
 
@@ -2313,7 +2313,7 @@ App 访问网站时，会在浏览器标识（User-Agent）的末尾写上「Flo
 - 2026-12-15：旧版私教的对话、回顾、任务、学习目标资料和测评结果已从专门的表里删除；当时的少量文字可能还留在「每次用 AI 的结果」（180 天后自动删除）和学习记录里（账号在就保留，注销账号时删除）。
 - 2026-12-15：（内测版）每周目标达成后记下是哪一周（只记周一的日期），随身听和背诵的记录到期清掉以后，「已达成几周」不会变少。
 - 2026-12-15：写明正式版也记的做题结果：语法题和阅读理解题作答时记下哪道题、选了哪一项（起点小测只记对错）、对错、看没看提示、看过哪几种帮助和时间；账号在就保留，「删除全部记录」不删，注销账号时删除。
-- 2026-12-15：改准两句：语法题「一天之内看过答案就不算独立做对」只在题目页和练习里查，考试和语法起点小测目前不查；做题结果在有测评时也用来算能力雷达里的语法分。
+- 2026-12-15：改准两句：语法题「一天之内看过答案就不算独立做对」只认题目页和练习里看到的答案、也只在题目页和练习里查；考试和语法起点小测里看到的答案不算，它们本身也不查；做题结果在有测评时也用来算能力雷达里的语法分。
 - 2026-12-15：情景对话的「边写边显示、边写边读」正式版也有（从 12-10 的 r44 起），去掉原来的「内测版」标。
 
 # 键盘和手势：用得更快 {#keys}
