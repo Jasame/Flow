@@ -3163,3 +3163,10 @@
   - #990 口语：流式回答可点词，平板回看不再被拉回底部（听和说、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49714847405
+
+### b389 · 2026-12-16 12:28
+- main `6550d17`，构建 `debfa18`
+- 新合并的 PR（自 b388 起）：
+  - #989 今日计划：窄屏完整显示语法复习标题和时间（今日和计划、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49718300741
