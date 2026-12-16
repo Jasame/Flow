@@ -3156,3 +3156,10 @@
   - #987 错题复习：同一语法点的多张错题卡错开选题（操作指南）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49711590525
+
+### b388 · 2026-12-16 12:03
+- main `3b16f6e`，构建 `84fe5c7`
+- 新合并的 PR（自 b387 起）：
+  - #990 口语：流式回答可点词，平板回看不再被拉回底部（听和说、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49714847405
