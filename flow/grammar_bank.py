@@ -582,23 +582,26 @@ TURN = 3  # 换一道: at least so many questions take turns, or the answer is l
 
 def variant(c, node, exclude, k, uid=None, last=None):
     """Another question on the same point for a grammar mistake in review: the k-th of the others in turn, so the rule is
-    what is practised, not the memory of one item. uid: on the 内测版 the ones the learner has had before, made up to TURN
+    what is practised, not the memory of one item. The turns begin after the one missed: several mistakes on one point,
+    reviewed as often, then never ask the same question in one round. uid: on the 内测版 the ones the learner has had before, made up to TURN
     with new ones while half of the point's stay new: the point is named above it, so the answer is never one's own. The new
     ones are taken in a fixed order, so the question stays the same when the page is loaded again, answered or not.
     last: when the card was last reviewed; the question answered then is not asked twice running, though others joined since."""
     rows = c.execute("SELECT id, prompt, options FROM questions WHERE node=? AND status='published' AND id!=? ORDER BY id", (node, exclude)).fetchall()
     if not rows:
         return None
-    if uid and __import__('next_service').phase1():
+    on = uid and __import__('next_service').phase1()
+    if on:
         had, contrast = seen(c, uid), _contrast(c)
         new = sorted((r for r in rows if str(r['id']) not in had), key=lambda r: r['id'] in contrast)  # the contrast ones last
         old = len(rows) - len(new)
         add = {r['id'] for r in new[:max(min(TURN - old, len(new) - (len(rows) + 2) // 2), 0 if old else 1)]}
         rows = [r for r in rows if str(r['id']) in had or r['id'] in add]
-        before = last and c.execute('SELECT item FROM learning_events WHERE user_id=? AND node=? AND created<=? ORDER BY created DESC, id DESC LIMIT 1',
-                                    (uid, node, last)).fetchone()
-        if before and before[0] == str(rows[k % len(rows)]['id']):
-            k += 1
+    k += sum(r['id'] < exclude for r in rows)
+    before = on and last and c.execute('SELECT item FROM learning_events WHERE user_id=? AND node=? AND created<=? ORDER BY created DESC, id DESC LIMIT 1',
+                                       (uid, node, last)).fetchone()
+    if before and before[0] == str(rows[k % len(rows)]['id']):
+        k += 1
     r = rows[k % len(rows)]
     opts = json.loads(r['options'])
     order = list(range(len(opts)))
