@@ -580,25 +580,48 @@ def draw(c, node, k=4, seed=None, uid=None, keep=False):
 TURN = 3  # 换一道: at least so many questions take turns, or the answer is learnt by heart (G1-rules §6.2 题不够用)
 
 
+def _last_review_item(c, uid, node, exclude, last):
+    """Only attribute an answer to a card when its rating and the reveal are unambiguous.
+    The point's last learning event can belong to another card: same-day answers are coalesced."""
+    ratings = c.execute("SELECT r.created, k.norm FROM next_reviews r JOIN next_cards k ON k.id=r.card "
+                        "WHERE r.user_id=? AND k.user_id=? AND k.node=? AND k.norm LIKE 'gq:%' AND r.created<=? "
+                        "ORDER BY r.created DESC LIMIT 2", (uid, uid, node, last)).fetchall()
+    if not ratings:
+        # Legacy callers supply a cutoff without any card rating history.
+        event = c.execute("SELECT item FROM learning_events WHERE user_id=? AND node=? AND created<=? "
+                          "ORDER BY created DESC, id DESC LIMIT 1", (uid, node, last)).fetchone()
+        return int(event[0]) if event and str(event[0]).isdigit() else None
+    if ratings[0]['created'] != last or ratings[0]['norm'] != f'gq:{exclude}':
+        return None
+    lower = ratings[1]['created'] if len(ratings) > 1 else 0
+    if lower == last:
+        return None
+    reveals = c.execute("SELECT q.id FROM questions q JOIN item_exposures e ON e.item='gq:' || q.id "
+                        "WHERE q.node=? AND e.user_id=? AND e.surface='review-retry' AND e.event='revealed' "
+                        "AND e.created>? AND e.created<=? LIMIT 2", (node, uid, lower, last)).fetchall()
+    return reveals[0][0] if len(reveals) == 1 else None
+
+
 def variant(c, node, exclude, k, uid=None, last=None):
     """Another question on the same point for a grammar mistake in review: the k-th of the others in turn, so the rule is
-    what is practised, not the memory of one item. uid: on the 内测版 the ones the learner has had before, made up to TURN
+    what is practised, not the memory of one item. The turns begin after the one missed: several mistakes on one point,
+    reviewed as often, then never ask the same question in one round. uid: on the 内测版 the ones the learner has had before, made up to TURN
     with new ones while half of the point's stay new: the point is named above it, so the answer is never one's own. The new
     ones are taken in a fixed order, so the question stays the same when the page is loaded again, answered or not.
     last: when the card was last reviewed; the question answered then is not asked twice running, though others joined since."""
     rows = c.execute("SELECT id, prompt, options FROM questions WHERE node=? AND status='published' AND id!=? ORDER BY id", (node, exclude)).fetchall()
     if not rows:
         return None
-    if uid and __import__('next_service').phase1():
+    on = uid and __import__('next_service').phase1()
+    if on:
         had, contrast = seen(c, uid), _contrast(c)
         new = sorted((r for r in rows if str(r['id']) not in had), key=lambda r: r['id'] in contrast)  # the contrast ones last
         old = len(rows) - len(new)
         add = {r['id'] for r in new[:max(min(TURN - old, len(new) - (len(rows) + 2) // 2), 0 if old else 1)]}
         rows = [r for r in rows if str(r['id']) in had or r['id'] in add]
-        before = last and c.execute('SELECT item FROM learning_events WHERE user_id=? AND node=? AND created<=? ORDER BY created DESC, id DESC LIMIT 1',
-                                    (uid, node, last)).fetchone()
-        if before and before[0] == str(rows[k % len(rows)]['id']):
-            k += 1
+    k += sum(r['id'] < exclude for r in rows)
+    if on and last and _last_review_item(c, uid, node, exclude, last) == rows[k % len(rows)]['id']:
+        k += 1
     r = rows[k % len(rows)]
     opts = json.loads(r['options'])
     order = list(range(len(opts)))

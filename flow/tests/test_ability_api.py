@@ -1,6 +1,6 @@
 """能力页新版's data (G1-rules §6.4): GET /api/next/radar?v=2, and the new state of a grammar point in the graph, on its
 page and after an answer. The 内测版 only, and only for a page that asks; the rules themselves are in test_ability_rules."""
-import itertools, json, os, sys, tempfile, time, unittest
+import datetime, itertools, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -433,6 +433,91 @@ class RoundTests(Db):
             self.clock.return_value += 3 * DAY
         self.assertEqual([a for a, b in zip(asked, asked[1:]) if a == b], [])
         self.assertTrue(len(set(asked)) >= 3 and ids[7] in asked and ids[0] not in asked, asked)
+
+    def test_review_turns_across_midnight(self):
+        self._review_turns('16T23:30', '17T00:30', '17T07:30')
+
+    def test_review_turns_same_day(self):
+        self._review_turns('17T08:05', '17T08:30', '17T09:30')
+
+    def test_review_turns_simultaneous_ratings(self):
+        self._review_turns('17T08:05', '17T08:30', '17T09:30', spacing=0)
+
+    def _review_turns(self, start, first, second, spacing=10):
+        import vocab_service as vs
+        node = 'det-article'
+        at = lambda t: datetime.datetime.fromisoformat('2026-12-' + t + ':00+08:00').timestamp()
+        answers = dict(self.questions(node))
+        for i in range(3):
+            self.answer(i - 3, False, at(start) + i * spacing, node=node, **{'from': None})
+
+        def batch(t):
+            self.clock.return_value = at(t)
+            return {x['id']: x['variant']['id'] for x in vs.queue(self.c, self.uid, part='other')['items']}
+
+        before = batch(first)
+        self.assertEqual(len(set(before.values())), 3)
+        for i, (card, q) in enumerate(before.items()):
+            when = at(first) + i * spacing
+            self.clock.return_value = when
+            self.assertEqual(nx.node_answer(self.c, self.uid, {'question': q, 'choice': (answers[q] + 1) % 4,
+                                                              'from': 'review', 'assisted': False})[1], 200)
+            self.clock.return_value = when + 2
+            self.assertEqual(vs.rate(self.c, self.uid, {'id': card, 'rating': 'again', 'at': when + 1})[1], 200)
+        after = batch(second)
+        self.assertEqual(set(after), set(before))
+        self.assertEqual(len(set(after.values())), 3, after)
+        self.assertTrue(all(after[k] != before[k] for k in before))
+
+    def test_mistake_turns_wrap_without_changing_progress(self):
+        import vocab_service as vs
+        ids = self.ids()
+        for n in (0, 1, 3, len(ids) - 1):
+            self.answer(n, False, **{'from': None})
+        self.had(ids)  # no unseen questions left
+        self.clock.return_value += 2 * DAY
+
+        def progress():
+            return [tuple(row) for row in self.c.execute('SELECT id, reps, last, due, known FROM next_cards ORDER BY id')]
+
+        before = progress()
+        self.assertEqual(len(before), 4)
+        for beta in (True, False):
+            self.beta.return_value = beta
+            cards = vs.queue(self.c, self.uid, part='other')['items']
+            self.assertCountEqual([card['variant']['id'] for card in cards], [ids[1], ids[2], ids[4], ids[0]])
+            for missed in ids:
+                turns = [GB.variant(self.c, P, missed, k, self.uid)['id'] for k in range(2 * (len(ids) - 1))]
+                expected = ids[ids.index(missed) + 1:] + ids[:ids.index(missed)]
+                self.assertEqual(turns, expected * 2)
+            self.assertEqual(progress(), before)
+            self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_reviews').fetchone()[0], 0)
+
+    def test_mistake_without_an_alternative_never_reuses_itself(self):
+        only = self.ids()[0]
+        self.c.execute("UPDATE questions SET status='draft' WHERE node=? AND id!=?", (P, only))
+        for beta in (True, False):
+            self.beta.return_value = beta
+            self.assertIsNone(GB.variant(self.c, P, only, 5, self.uid))
+
+    def test_mistakes_on_one_point_never_ask_the_same_in_one_round(self):
+        """G1: two mistakes on a point, reviewed as often, were given the same other question in half of the rounds."""
+        import vocab_service as vs
+        for beta, missed in ((True, (1, 4)), (True, (7, 0, 3)), (False, (4, 1)), (False, (2, 3, 9))):
+            with self.subTest(beta=beta, missed=missed):
+                for t in ('next_undo', 'next_reviews', 'next_cards', 'learning_events', 'item_ledger', 'item_exposures'):
+                    self.c.execute(f'DELETE FROM {t}')
+                self.c.commit(); self.beta.return_value = beta; self.clock.return_value = NOW
+                for n in missed:
+                    self.answer(n, False, **{'from': None})
+                for _ in range(6):
+                    self.clock.return_value += 3 * DAY
+                    cards = [x for x in vs.queue(self.c, self.uid, part='other')['items'] if x.get('variant')]
+                    asked = [x['variant']['id'] for x in cards]
+                    self.assertEqual((len(cards), len(set(asked))), (len(missed), len(missed)), asked)
+                    for x, q in zip(cards, asked):
+                        nx.node_answer(self.c, self.uid, {'question': q, 'choice': (dict(self.questions())[q] + 1) % 4, 'from': 'review', 'assisted': False})
+                        vs.rate(self.c, self.uid, {'id': x['id'], 'rating': 'again'})
 
     def test_the_one_asked_last_is_not_asked_twice_running(self):
         ids = self.ids(); self.had(ids[1:4])
