@@ -3170,3 +3170,10 @@
   - #989 今日计划：窄屏完整显示语法复习标题和时间（今日和计划、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49718300741
+
+### b390 · 2026-12-16 12:51
+- main `3d8e5a0`，构建 `7737ac1`
+- 新合并的 PR（自 b389 起）：
+  - #988 词汇量测试：误选假词过多时提示重测，保留原计划和新卡（单词、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49721535559
