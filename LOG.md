@@ -3149,3 +3149,10 @@
   - #976 语法题库：33 个语法点各补 10 道题（内容、操作指南）
 - 自检：DEPLOYED，装了 9 个文件（1 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49637666451
+
+### b387 · 2026-12-16 11:39
+- main `6b819f3`，构建 `857a6f2`
+- 新合并的 PR（自 b386 起）：
+  - #987 错题复习：同一语法点的多张错题卡错开选题（操作指南）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49711590525
