@@ -88,6 +88,27 @@ class LateReviewTests(unittest.TestCase):
         self.assertIn(datetime.datetime.fromtimestamp(at, nx.TZ).date(), days)
         self.assertNotIn(datetime.datetime.fromtimestamp(self.now, nx.TZ).date(), days)  # not today: nothing else was done
 
+    def test_a_phone_whose_clock_is_wrong_is_booked_by_how_long_it_waited(self):
+        # at and sent are both by the phone's clock; only the time between them is used (next_service._answered_at)
+        for word, clock, waited in (('serendipity', -DAY, 1), ('commute', DAY, 1),          # a day slow, a day fast: online
+                                    ('deadline', -DAY, 3 * DAY), ('decision', DAY, 3 * DAY),  # ... and offline for three days
+                                    ('gather', -30 * DAY, 1)):                                # a month slow: not late either
+            with self.subTest(word=word, clock=clock / DAY, waited=waited):
+                cid = self.card(word)
+                self.send(cid, 'op-' + word, at=int(self.now + clock - waited), sent=self.now + clock)
+                self.assertEqual((self.row(cid)['last'], self.booked(cid)), (self.now - waited, self.now - waited))
+        cid = self.card('borrow')  # waited longer than the window: on arrival, whatever the clock says
+        self.send(cid, 'op-borrow', at=int(self.now - 2 * DAY - 8 * DAY), sent=self.now - 2 * DAY)
+        self.assertEqual(self.row(cid)['last'], self.now)
+
+    def test_the_same_answer_sent_again_is_one_whenever_it_is_sent(self):
+        cid = self.card('serendipity')
+        self.send(cid, 'same', at=int(self.now - DAY), sent=self.now - DAY + 2)
+        before = self.row(cid)
+        self.now += 60  # the reply was lost: the page sends it again and says when
+        self.assertTrue(self.send(cid, 'same', at=int(self.now - 60 - DAY), sent=self.now - DAY)['replayed'])
+        self.assertEqual(self.row(cid), before)
+
     def test_an_answer_older_than_the_cards_last_review_is_booked_on_arrival(self):
         cid = self.card('serendipity')
         self.send(cid, 'newer', at=int(self.now - 3600))

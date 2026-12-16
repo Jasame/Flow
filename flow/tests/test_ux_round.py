@@ -154,7 +154,7 @@ class PageTests(unittest.TestCase):
         self.assertIn('await api(path, body)', helper)
         self.assertIn('if (OUTBOX.push({ path, body }, owner))', helper)
         self.assertLess(rate.index('if (!saved || owner !== snapOwner()) return'), rate.index('tally[r]++'))
-        self.assertIn("operation_id: u.body.operation_id", rate)
+        self.assertIn("api('/api/next/review/undo', { ...u.body })", rate)  # its operation_id in it: run below
 
     def test_offline_undo_when_a_second_tab_already_sent_or_is_sending_the_rating(self):
         import shutil, subprocess
@@ -192,6 +192,10 @@ class PageTests(unittest.TestCase):
             assert.match(notices[0], /联网后同步/);
             writable = false; reset(); await takeBack();
             assert.equal(calls.length, 2); assert.equal(doneN, 1); assert.ok(undo);
+            // a rating that was sent: the undo carries that same answer, its operation_id and all, and nothing is queued
+            offline = false; writable = true; reset(); undo.offline = false; await takeBack();
+            assert.deepEqual(calls, [['post', path, body]]);
+            assert.ok(body.operation_id && !('cancel_pending' in calls[0][2])); assert.equal(doneN, 0);
           })().catch(e => { console.error(e); process.exitCode = 1; });
         """
         subprocess.run(['node', '-e', js], check=True)

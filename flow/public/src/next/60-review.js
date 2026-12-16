@@ -891,7 +891,7 @@
             pending = true;
           }
           OUTBOX.unpush({ path: '/api/next/review', body: u.body }, u.owner);
-        } else res = await api('/api/next/review/undo', { id: u.c.id, operation_id: u.body.operation_id });
+        } else res = await api('/api/next/review/undo', { ...u.body });  // the whole answer: the server can tell it is the same one
         if (u.owner !== snapOwner()) return;
         if (u.body.mode) countAnswer(u.body.mode, u.r, -1);
         tally[u.r]--; doneN--; if (!u.had) doneIds.delete(u.c.id);
