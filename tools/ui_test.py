@@ -6493,6 +6493,9 @@ PLAN_JS = r"""() => {
 # title: put in the first step for this look, then taken back, so a short and a long one are seen whatever today's article is
 PLAN_ROWS_JS = """title => { const bad = [], seen = [], lines = {};
   const first = document.querySelector('#view .today-plan .tv-plan .tv-step .t'), was = first && first.textContent;
+  const sample = typeof title === 'object' && title, row = first && first.closest('.tv-step');
+  const original = row && row.getAttribute('href'), time = row && row.querySelector('.m'), before = time && time.textContent;
+  if (sample && row) { row.setAttribute('href', sample.href); time.textContent = sample.time; title = sample.title; }
   if (title) { if (first) first.textContent = title; else bad.push('no step to put a title in'); }
   const fill = el => { const c = getComputedStyle(el).backgroundColor; return c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent'; };
   const one = (r, state) => { const rr = r.getBoundingClientRect(), t = r.querySelector('.t'), m = r.querySelector('.m');
@@ -6502,10 +6505,16 @@ PLAN_ROWS_JS = """title => { const bad = [], seen = [], lines = {};
     if (r.matches('.tv-plan .tv-step')) {
       const lh = parseFloat(getComputedStyle(t).lineHeight), n = Math.round(tr.height / lh); if (t === first) lines[state] = n;
       if (!(n === 1 || n === 2) || Math.abs(tr.height - n * lh) > 1) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall, a line is ' + lh + 'px (one line or two)');
-      if (t.scrollHeight > t.clientHeight + 1) bad.push(name + ': title cut off, ' + t.scrollHeight + ' of ' + t.clientHeight + 'px shown');
+      if (t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1)
+        bad.push(name + ': title cut off, needs ' + t.scrollWidth + 'x' + t.scrollHeight + ', has ' + t.clientWidth + 'x' + t.clientHeight);
     } else if (tr.height < 16 || tr.height > 30) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall (one line)');
     if (tr.top < rr.top - 1 || tr.bottom > rr.bottom + 1 || tr.right > rr.right + 1) bad.push(name + ': title outside the row');
-    if (m && m.textContent.trim()) { const mr = m.getBoundingClientRect(); if (mr.right > rr.right + 1 || mr.bottom > rr.bottom + 1) bad.push(name + ': grey side outside the row'); }
+    if (m && m.textContent.trim()) {
+      const mr = m.getBoundingClientRect();
+      if (mr.right > rr.right + 1 || mr.bottom > rr.bottom + 1) bad.push(name + ': grey side outside the row');
+      if (mr.left < tr.right - 1) bad.push(name + ': time overlaps title');
+      if (mr.height > 30) bad.push(name + ': time wraps');
+    }
     [...r.querySelectorAll('span, b, i')].filter(e => !e.classList.contains('n') && !e.closest('.n') && !e.classList.contains('ai-mark') && fill(e)).forEach(e => bad.push(name + ': a filled bar ' + e.className + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)));
     if (rr.height < 44) bad.push(name + ': row ' + Math.round(rr.height) + 'px tall'); };
   const folds = [...document.querySelectorAll('#view .today-plan details:not([open])')]; folds.forEach(d => { d.open = true; });  // 还有时间的话 too
@@ -6514,6 +6523,7 @@ PLAN_ROWS_JS = """title => { const bad = [], seen = [], lines = {};
   rows.filter(r => !r.classList.contains('done')).forEach(r => { r.classList.add('done'); one(r, 'marked done'); r.classList.remove('done'); });
   folds.forEach(d => { d.open = false; });
   if (title && first) first.textContent = was;
+  if (sample && row) { row.setAttribute('href', original); time.textContent = before; }
   return { bad, seen, lines: Object.values(lines), week: document.querySelectorAll('#view .tp-week .tv-row').length }; }"""
 
 TODAY_VIEW_SET = "([v, c]) => fetch('/api/next/today-view', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': c}, body: JSON.stringify({view: v})}).then(r => r.status)"
@@ -6577,10 +6587,17 @@ def progress_run(pw):
                 rows = ex.evaluate(PLAN_ROWS_JS)
                 check(dev, f'{tag}: 今日 plan rows, 本周任务 too, to do and done: a step’s title on one line or two and whole, the other rows on one line, title and time inside the row, no grey bars', rows['week'] >= 1 and not rows['bad'], rows)
                 # and with a short and a long title of our own, not only today's article (12-16: a title of two lines came up at midnight)
-                for title, want in (('读短文', {1}), ('安慰剂为什么会“起作用”，又不总起作用', {2} if w <= 360 else {1, 2})):
+                for title, want in (('读短文', {1}), ('安慰剂为什么会“起作用”，又不总起作用', {2} if w <= 360 else {1, 2}),
+                                    ('保存口述故事中的不同视角 · B2 · 修订题组', {2} if w < 400 else {1, 2})):
                     rows = ex.evaluate(PLAN_ROWS_JS, title)
                     check(dev, f'{tag}: the plan with 「{title}」 as a step: {"two lines" if want == {2} else "one line" if want == {1} else "one line or two"}, whole, the row and the others still right',
                           rows['lines'] and set(rows['lines']) <= want and not rows['bad'], rows)
+                for href, title, minutes in (('#/mix', '语法混合复习：have / get something done等44个点', '约 3 分钟'),
+                                             ('#/mix/exam/cet6', '考点语法：动词、形容词与介词的搭配等6个点', '约 4 分钟'),
+                                             ('#/mix', 'Mix: Non-defining relative clauses (44)', 'About 3 min'),
+                                             ('#/mix/exam/cet6', 'Exam: Non-defining relative clauses (6)', 'About 4 min')):
+                    rows = ex.evaluate(PLAN_ROWS_JS, dict(href=href, title=title, time=minutes))
+                    check(dev, f'{tag}: {title} and {minutes} both fit', rows['lines'] and not rows['bad'], rows)
                 ec.close()
                 path = home['path']; plan = pg.evaluate(PLAN_JS)
                 ring = pg.get_attribute('#view .today-plan .tp-count', 'aria-label') or ''

@@ -374,6 +374,12 @@ def _listen(c, uid, now, minutes, must, rest, pick, recite):
             'desk_left': sum(1 for s in must if s['listen'] is None and not s['done'])}
 
 
+def _plan_grammar_names(titles, points):
+    first = points[0]
+    name = titles.get(first, {}).get('title', first)
+    return name + (f'等{len(points)}个点' if len(points) > 1 else '')
+
+
 def daily_path(c, uid, home, now=None):
     """Today's plan packed into the learner's minutes (time_budget, r28 第 1 段). Every step says about how long it takes
     ('minutes') and which part of the day's budget it uses ('part'). 必做 ('group': 'must') holds the words, today's text
@@ -567,7 +573,7 @@ def daily_path(c, uid, home, now=None):
             add({'key': 'grammar', 'title': '语法复习', 'href': '#/mix',
                  'sub': f'今天做了 {practised} 题' + (f' · 还有 {left} 个点明天接着练' if left else ' · 都练到了'), 'done': True}, max(1, practised // 2), ('grammar',), 7)
         else:
-            names = '、'.join(titles.get(n, {}).get('title', n) for n in nodes[:2]) + (f' 等 {len(nodes)} 个点' if len(nodes) > 2 else '')
+            names = _plan_grammar_names(titles, nodes)
             add({'key': 'grammar', 'title': '语法混合复习：' + names, 'href': '#/mix', 'sub': f'{size} 道题混着做', 'done': False},
                 max(2, size // 2), ('grammar',), 7)
     if drill and b['exam']:
@@ -597,7 +603,7 @@ def daily_path(c, uid, home, now=None):
         pts = sp.grammar_nodes(c, uid, sprint['exam'], now)[:6]
         if pts:
             titles = nx.nodes_meta(c)
-            names = '、'.join(titles.get(n, {}).get('title', n) for n in pts[:2]) + (f' 等 {len(pts)} 个点' if len(pts) > 2 else '')
+            names = _plan_grammar_names(titles, pts)
             add({'key': 'exam-grammar', 'title': f"考点语法：{names}", 'href': '#/mix/exam/' + sprint['exam'], 'done': answered >= 4,
                  'sub': f'今天做了 {answered} 题' if answered >= 4 else f"{sprint['short']}常考的语法点混着练，8 道题"}, 4, ('grammar', 'exam'), 6)
     stale = __import__('ability_radar').due_today(c, uid, now)
