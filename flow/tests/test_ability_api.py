@@ -1,6 +1,6 @@
 """能力页新版's data (G1-rules §6.4): GET /api/next/radar?v=2, and the new state of a grammar point in the graph, on its
 page and after an answer. The 内测版 only, and only for a page that asks; the rules themselves are in test_ability_rules."""
-import itertools, json, os, sys, tempfile, time, unittest
+import datetime, itertools, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -433,6 +433,41 @@ class RoundTests(Db):
             self.clock.return_value += 3 * DAY
         self.assertEqual([a for a, b in zip(asked, asked[1:]) if a == b], [])
         self.assertTrue(len(set(asked)) >= 3 and ids[7] in asked and ids[0] not in asked, asked)
+
+    def test_review_turns_across_midnight(self):
+        self._review_turns('16T23:30', '17T00:30', '17T07:30')
+
+    def test_review_turns_same_day(self):
+        self._review_turns('17T08:05', '17T08:30', '17T09:30')
+
+    def test_review_turns_simultaneous_ratings(self):
+        self._review_turns('17T08:05', '17T08:30', '17T09:30', spacing=0)
+
+    def _review_turns(self, start, first, second, spacing=10):
+        import vocab_service as vs
+        node = 'det-article'
+        at = lambda t: datetime.datetime.fromisoformat('2026-12-' + t + ':00+08:00').timestamp()
+        answers = dict(self.questions(node))
+        for i in range(3):
+            self.answer(i - 3, False, at(start) + i * spacing, node=node, **{'from': None})
+
+        def batch(t):
+            self.clock.return_value = at(t)
+            return {x['id']: x['variant']['id'] for x in vs.queue(self.c, self.uid, part='other')['items']}
+
+        before = batch(first)
+        self.assertEqual(len(set(before.values())), 3)
+        for i, (card, q) in enumerate(before.items()):
+            when = at(first) + i * spacing
+            self.clock.return_value = when
+            self.assertEqual(nx.node_answer(self.c, self.uid, {'question': q, 'choice': (answers[q] + 1) % 4,
+                                                              'from': 'review', 'assisted': False})[1], 200)
+            self.clock.return_value = when + 2
+            self.assertEqual(vs.rate(self.c, self.uid, {'id': card, 'rating': 'again', 'at': when + 1})[1], 200)
+        after = batch(second)
+        self.assertEqual(set(after), set(before))
+        self.assertEqual(len(set(after.values())), 3, after)
+        self.assertTrue(all(after[k] != before[k] for k in before))
 
     def test_mistake_turns_wrap_without_changing_progress(self):
         import vocab_service as vs

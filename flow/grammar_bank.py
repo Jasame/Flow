@@ -580,6 +580,28 @@ def draw(c, node, k=4, seed=None, uid=None, keep=False):
 TURN = 3  # 换一道: at least so many questions take turns, or the answer is learnt by heart (G1-rules §6.2 题不够用)
 
 
+def _last_review_item(c, uid, node, exclude, last):
+    """Only attribute an answer to a card when its rating and the reveal are unambiguous.
+    The point's last learning event can belong to another card: same-day answers are coalesced."""
+    ratings = c.execute("SELECT r.created, k.norm FROM next_reviews r JOIN next_cards k ON k.id=r.card "
+                        "WHERE r.user_id=? AND k.user_id=? AND k.node=? AND k.norm LIKE 'gq:%' AND r.created<=? "
+                        "ORDER BY r.created DESC LIMIT 2", (uid, uid, node, last)).fetchall()
+    if not ratings:
+        # Legacy callers supply a cutoff without any card rating history.
+        event = c.execute("SELECT item FROM learning_events WHERE user_id=? AND node=? AND created<=? "
+                          "ORDER BY created DESC, id DESC LIMIT 1", (uid, node, last)).fetchone()
+        return int(event[0]) if event and str(event[0]).isdigit() else None
+    if ratings[0]['created'] != last or ratings[0]['norm'] != f'gq:{exclude}':
+        return None
+    lower = ratings[1]['created'] if len(ratings) > 1 else 0
+    if lower == last:
+        return None
+    reveals = c.execute("SELECT q.id FROM questions q JOIN item_exposures e ON e.item='gq:' || q.id "
+                        "WHERE q.node=? AND e.user_id=? AND e.surface='review-retry' AND e.event='revealed' "
+                        "AND e.created>? AND e.created<=? LIMIT 2", (node, uid, lower, last)).fetchall()
+    return reveals[0][0] if len(reveals) == 1 else None
+
+
 def variant(c, node, exclude, k, uid=None, last=None):
     """Another question on the same point for a grammar mistake in review: the k-th of the others in turn, so the rule is
     what is practised, not the memory of one item. The turns begin after the one missed: several mistakes on one point,
@@ -598,9 +620,7 @@ def variant(c, node, exclude, k, uid=None, last=None):
         add = {r['id'] for r in new[:max(min(TURN - old, len(new) - (len(rows) + 2) // 2), 0 if old else 1)]}
         rows = [r for r in rows if str(r['id']) in had or r['id'] in add]
     k += sum(r['id'] < exclude for r in rows)
-    before = on and last and c.execute('SELECT item FROM learning_events WHERE user_id=? AND node=? AND created<=? ORDER BY created DESC, id DESC LIMIT 1',
-                                       (uid, node, last)).fetchone()
-    if before and before[0] == str(rows[k % len(rows)]['id']):
+    if on and last and _last_review_item(c, uid, node, exclude, last) == rows[k % len(rows)]['id']:
         k += 1
     r = rows[k % len(rows)]
     opts = json.loads(r['options'])
