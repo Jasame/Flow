@@ -158,6 +158,9 @@
   body.wide-speak .msg .fix,body.wide-speak .msg .pace{font-size:var(--t-note)}
   /* under the talk: the record key, large and alone; 「打字」 brings the box and 发送 back beside it */
   body.wide-speak #dlgIn{position:sticky;z-index:5;bottom:0;justify-items:center;gap:10px;padding:20px 0 calc(16px + var(--sab));background:linear-gradient(transparent,var(--bg) 22px)}
+  /* Keep the composer in sight during scrollback. The visual viewport
+     supplies the inset; a WebView that already shrank has a zero inset. */
+  body.wide-speak.kb-open #dlgIn.typing{bottom:var(--kb,0px)}
   body.wide-speak #dlgIn>*{width:100%}
   body.wide-speak #dlgIn>#dlgHint:empty{display:none}
   body.wide-speak #dlgIn>.dlg-new{width:auto;min-height:56px;padding:0 24px;border-radius:28px;background:var(--paper);color:var(--green-ink);font-weight:600}

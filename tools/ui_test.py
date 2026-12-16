@@ -4126,6 +4126,76 @@ def speak_bar_check(browser):
             seen.append(pg.evaluate(READ))
         return ctx, pg, seen, errors
     clear = lambda x: x['ai'] and x['bottom'] <= x['bar'] + 1 and x['mid']
+    # Safari can move before it delivers scroll. Hold the notification until
+    # the incoming sentence has had a layout frame, then deliver it.
+    ctx, pg, seen, errors = talk(1180, 820, True, en=True)
+    pg.wait_for_timeout(1100)
+    start = pg.evaluate('scrollY')
+    pg.evaluate("""() => {
+      const stop = e => e.stopImmediatePropagation();
+      window.addEventListener('scroll', stop, true);
+      scrollBy(0, -360);
+      document.querySelector('#chat .msg.ai:last-child .b').append(' Another sentence.');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.removeEventListener('scroll', stop, true);
+        window.dispatchEvent(new Event('scroll'));
+      }));
+    }""")
+    pg.wait_for_timeout(450)
+    pos = pg.evaluate('scrollY')
+    check(dev, 'Status bar: late scroll notification during a reply keeps the earlier text in sight',
+          start > 360 and pos <= start - 350 and pg.is_visible('.dlg-new') and not errors, (start, pos, errors))
+    ctx.close()
+
+    ctx, pg, seen, errors = talk(1024, 768, True)
+    pg.wait_for_timeout(1100)
+    # A button in the bar starts the own-scroll window. Move the reference
+    # line down too, so scroll anchoring alone cannot explain the change.
+    back = pg.evaluate("""() => {
+      document.querySelector('#dlgSend').click();
+      const before = scrollY;
+      scrollBy(0, -110); dispatchEvent(new Event('scroll'));
+      return [before - scrollY, !!document.querySelector('#chat').dataset.back];
+    }""")
+    check(dev, 'A bar action can move the page back without pausing follow', back == [110, False], back)
+    pg.evaluate("""() => {
+      scrollBy(0, 110); dispatchEvent(new Event('scroll'));
+      const m = [...document.querySelectorAll('#chat .msg.me')].pop();
+      m.replaceWith(m.cloneNode(true));
+    }""")
+    pg.wait_for_timeout(800)
+    # No scroll between the newly rendered learner line and a real move
+    # back. clear() must have measured the new line even though it fitted.
+    pg.evaluate('scrollBy(0, -170)')
+    pg.wait_for_timeout(160)
+    check(dev, 'A replacement line that fits is the next scroll reference',
+          pg.evaluate("document.querySelector('#chat').dataset.back === '1'") and not errors, errors)
+    ctx.close()
+
+    for w, h in ((1180, 820), (820, 1180)):
+        ctx, pg, seen, errors = talk(w, h, True, lines=6)
+        pg.evaluate("""() => {
+          document.querySelector('#dlgText').focus({preventScroll:true});
+          Object.defineProperty(visualViewport, 'height', {value:innerHeight - 340, configurable:true});
+          visualViewport.dispatchEvent(new Event('resize'));
+        }""")
+        pg.wait_for_timeout(1450)
+        y = pg.evaluate("""() => {
+          dispatchEvent(new Event('touchmove')); scrollBy(0,-360);
+          visualViewport.dispatchEvent(new Event('scroll')); return scrollY;
+        }""")
+        pg.wait_for_timeout(250)
+        pg.evaluate("document.querySelector('#chat .msg.ai:last-child .b').append(' Another reply.')")
+        pg.wait_for_timeout(500)
+        state = pg.evaluate("""() => {
+          const fits = s => {const b = document.querySelector(s).getBoundingClientRect();
+            return b.height > 0 && b.top >= 0 && b.bottom <= visualViewport.height + 1;};
+          return [scrollY, fits('#dlgText'), fits('#dlgSend'), fits('.dlg-new'), document.activeElement.id];
+        }""")
+        check(dev, f'Keyboard open {w}: reading back keeps the input and new reply button above the keyboard',
+              abs(state[0] - y) < 3 and state[1:] == [True, True, True, 'dlgText'] and not errors, (y, state, errors))
+        ctx.close()
+
     for name, w, h in (('upright 820×1180', 820, 1180), ('upright 768×1024', 768, 1024), ('sideways 1024×768', 1024, 768), ('sideways 1180×820', 1180, 820)):
         for typed in (False, True):
             ctx, pg, seen, errors = talk(w, h, typed)
@@ -4521,6 +4591,86 @@ def speak_bar_check(browser):
     x = seen[-1]
     check(dev, '口语情景 on a phone: the box is not stuck, the 4th answer is on the screen', not x['stuck'] and x['ai'] and x['bottom'] <= x['h'] and x['mid'] and not errors, (x, errors[:1]))
     ctx.close()
+
+
+def speak_tap_check(browser):
+    """口语情景: 「英文单词点一下可以查词」 holds for the AI's lines as they are written out (B8, 2026-12-15). A line that came
+    whole had its words tappable; one written sentence by sentence had none, the opening line and every answer: the words
+    were written again and not made tappable again. Here the answers come through the page's own stream, one event at a
+    time: while a line is being written and once it is whole, each of its words can be tapped, and one tap opens its card
+    once (two listeners on a line written twice open it twice); and so for the learner's own line, said again as it was heard."""
+    STREAM = """() => { const real = window.fetch; window.__sse = null;
+      window.fetch = function (u, o) {
+        if (String(u).indexOf('/api/next/dialog') < 0 || !o || !/event-stream/.test((o.headers || {}).Accept || '')) return real.apply(this, arguments);
+        const enc = new TextEncoder();
+        const body = new ReadableStream({ start(c) { window.__sse = { push: s => c.enqueue(enc.encode(s)), end: () => c.close(), asked: JSON.parse(o.body) }; } });
+        return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })); }; }"""
+    ev = lambda n, d: f'event: {n}\ndata: {json.dumps(d)}\n\n'
+    # the last line of a side: its text, the words in it, and those of them that can be tapped
+    LINE = """side => { const b = [...document.querySelectorAll('#chat .msg.' + side + ' > .b')].pop(); if (!b) return null;
+      return { text: b.textContent, words: (b.textContent.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g) || []).length, tap: b.querySelectorAll('.wt').length }; }"""
+    for dev, w, h in (('phone-speak-tap', 390, 844), ('tablet-speak-tap', 1180, 820)):
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, locale='zh-CN', service_workers='block', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errors = []; looked = []
+        pg.on('pageerror', lambda e: errors.append(page_error(pg, e)))
+        pg.on('request', lambda r: looked.append(r.url.split('w=')[-1]) if '/api/next/lookup?' in r.url else None)
+        pg.goto(BASE + '/#/speak/cafe-order', wait_until='networkidle'); settle(pg); pg.evaluate(STREAM)
+        # a card opened: it waits for its word first (the request of a second one at once is the first one's, so requests do not tell)
+        pg.evaluate("() => { window.__opened = 0; new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.matches('.loading')) window.__opened++; }))).observe(document.getElementById('sheetCard'), { childList: true, subtree: true }); }")
+
+        def push(name, data):
+            pg.evaluate('s => window.__sse.push(s)', ev(name, data))
+
+        def said(side, text):  # the line as the page has it once this much of it has come
+            pg.wait_for_function("([side, text]) => { const b = [...document.querySelectorAll('#chat .msg.' + side + ' > .b')].pop(); return !!b && b.textContent === text; }", arg=[side, text], timeout=8000)
+            return pg.evaluate(LINE, side)
+
+        def result(reply, heard=None, **more):
+            asked = pg.evaluate('window.__sse.asked')
+            res = {'reply': reply, 'pace': 'same', 'hint': 'Say what size you would like.', 'say': '', **more}
+            if heard is not None:
+                res['heard'] = heard
+            pg.evaluate('s => { window.__sse.push(s); window.__sse.end(); }', ev('result', {'result': res, 'remaining': 9, 'request_id': asked.get('request_id')}))
+            pg.wait_for_function("!document.getElementById('dlgEnd').disabled", timeout=8000); pg.wait_for_timeout(200)
+
+        def touch(side, word):  # the word touched as a finger does: the card it opens, and what was asked for; None: it cannot be
+            at = pg.evaluate("""([side, word]) => { const b = [...document.querySelectorAll('#chat .msg.' + side + ' > .b')].pop(), w = b && [...b.querySelectorAll('.wt')].find(x => x.textContent === word);
+              if (!w) return null; w.scrollIntoView({ block: 'center' }); const r = w.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }""", [side, word])
+            if not at:
+                return None
+            looked.clear(); pg.evaluate('window.__opened = 0'); pg.touchscreen.tap(*at)
+            pg.wait_for_selector('#sheetCard .word', timeout=6000); pg.wait_for_timeout(400)
+            card = (pg.text_content('#sheetCard .word') or '').strip()
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+            return {'card': card, 'asked': list(looked), 'opened': pg.evaluate('window.__opened')}
+
+        whole = lambda x: bool(x) and x['words'] > 3 and x['tap'] == x['words']
+        one = lambda t, word: bool(t) and word.lower() in t['card'].lower() and t['asked'] == [word] and t['opened'] == 1
+        # the opening line
+        pg.click('#dlgStart'); pg.wait_for_function('window.__sse', timeout=8000)
+        push('sentence', {'i': 0, 'text': 'Hi there, welcome in!'}); said('ai', 'Hi there, welcome in!')
+        push('sentence', {'i': 1, 'text': 'What can I get for you this morning?'}); a = said('ai', 'Hi there, welcome in! What can I get for you this morning?')
+        ta = touch('ai', 'morning')
+        result('Hi there, welcome in! What can I get for you this fine morning?', scene='You are at the counter of a café.', role='barista')
+        b = said('ai', 'Hi there, welcome in! What can I get for you this fine morning?'); tb = touch('ai', 'welcome')
+        check(dev, '口语情景: the opening line written out sentence by sentence: every word of it can be tapped, as it is written and once it is whole; a word opens its card once',
+              whole(a) and whole(b) and one(ta, 'morning') and one(tb, 'welcome') and not errors, {'as written': a, 'a word': ta, 'whole': b, 'another word': tb, 'errors': errors[:1]})
+        # an answer, and the learner's own line said again as it was heard
+        typing(pg); pg.evaluate('window.__sse = null')
+        pg.fill('#dlgText', 'i want large coffee'); pg.click('#dlgSend'); pg.wait_for_function('window.__sse', timeout=8000)
+        push('sentence', {'i': 0, 'text': 'Sure, one large coffee.'}); a0 = said('ai', 'Sure, one large coffee.')
+        push('sentence', {'i': 1, 'text': 'Would you like some milk?'}); a1 = said('ai', 'Sure, one large coffee. Would you like some milk?')
+        push('sentence', {'i': 2, 'text': 'We have oat as well.'}); a2 = said('ai', 'Sure, one large coffee. Would you like some milk? We have oat as well.')
+        t1 = touch('ai', 'milk')
+        result('Sure, one large coffee. Would you like some milk? We have oat as well.', heard='I want a large coffee.')
+        a3 = pg.evaluate(LINE, 'ai'); t2 = touch('ai', 'large'); me = said('me', 'I want a large coffee.'); t3 = touch('me', 'coffee')
+        check(dev, '口语情景: an answer written out sentence by sentence: every word of it can be tapped after each sentence and once it is whole; a word opens its card once',
+              all(whole(x) for x in (a0, a1, a2, a3)) and one(t1, 'milk') and one(t2, 'large') and not errors,
+              {'words, can be tapped': [(x['words'], x['tap']) for x in (a0, a1, a2, a3)], 'a word as written': t1, 'a word once whole': t2, 'errors': errors[:1]})
+        check(dev, "口语情景: the learner's own line, said again as it was heard: every word of it can be tapped, and opens its card once",
+              whole(me) and one(t3, 'coffee') and not errors, {'line': me, 'a word': t3, 'errors': errors[:1]})
+        ctx.close()
 
 
 def listen_speak_run(pw):
@@ -5150,6 +5300,7 @@ def listen_speak_run(pw):
         ielts_write_check(browser)
         walk_tablet_check(browser)
         speak_bar_check(browser)
+        speak_tap_check(browser)
     finally:
         _listen_cleanup(browser.close)
 
