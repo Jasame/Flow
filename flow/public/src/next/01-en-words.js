@@ -66,6 +66,7 @@
     '单词工具': 'Word tools',
     '统计和复习预测': 'Stats and forecast',
     '已掌握 {n}': '{1} learned', '学习中 {n}': '{1} learning', '· 词汇量约 {x}': '· About {1} words',
+    '在学 {n} · 已掌握 {n} · 词汇量约 {x}': '{1} learning · {2} learned · About {3} words',
     '词汇量估计': 'Estimated vocabulary',
     '未来 7 天的复习量': 'Reviews, next 7 days', '按你的记忆情况算出': 'Based on your memory', '未来 7 天复习量': 'Reviews in the next 7 days',
     '开始学习后，这里会显示每天大约要复习多少个。': 'Once you start, this shows about how many reviews each day has.',

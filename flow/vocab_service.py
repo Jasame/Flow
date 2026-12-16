@@ -1971,7 +1971,9 @@ def score_test(c, uid, data):
         drop_skipped(c, uid)
         c.commit()
         # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)
-        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest,
+        # A completed test can estimate zero. Outside tests zero still means missing practice data.
+        idx = 0.0 if estimate == 0 else ar.vocab_index(estimate)
+        ar.record(c, uid, 'vocab', idx, {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest,
                   # 内测版: [known, asked] of each list and of the made-up words, and how long each list was that day: the
                   # range of the size is worked out from these (G1-rules §6.3). Counts only, never which words
                   **({'per': per, 'fake': fake, 'sizes': sizes} if nx.phase1() else {})})

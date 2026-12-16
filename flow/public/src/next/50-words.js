@@ -291,7 +291,7 @@
           ${n ? `<div class="wp-row">${fi('again')}<span>收藏的词：复习 ${o.due} · 待学 ${o.new}</span><a class="wp-link" href="#/review">开始复习 ›</a></div>` : ''}</section>
         <a class="btn primary wp-go" href="#/vocab/plan">选词书</a><p class="tc"><a class="wp-link" href="#/vocab/test">先测词汇量（约 3 分钟）›</a></p>`;
     let statsOpen = false; try { statsOpen = localStorage.getItem('flow-words-stats') === 'open'; } catch (e) { /* private mode */ }
-    const est = (o.plan && o.plan.estimate) || (o.test && o.test.estimate);
+    const est = o.plan && o.plan.estimate != null ? o.plan.estimate : o.test && o.test.estimate;
     const TAP = { '#/vocab/plan': 'words-plan', '#/words/confuse': 'words-confuse', '#/cards/mistake': 'words-mistake', '#/vocab/test': 'words-test', imp: 'words-import' };
     // no words yet (a new account): the block above says how to start; counts of 0, a search box and filters wait for words
     const none = !o.total;
@@ -302,10 +302,10 @@
     const partB = `${today}
       <nav class="tools wp-tools" aria-label="单词工具">${WORD_TOOLS.map(([to, label, icon]) => `${to[0] === '#' ? `<a href="${to}" data-tap="${TAP[to]}">` : `<button type="button" id="${to}" data-tap="${TAP[to]}">`}
         ${fi(icon)}<span>${label}</span>${to[0] === '#' ? '</a>' : '</button>'}`).join('')}</nav>
-      ${none ? '' : `<details class="fold wp-stats" id="vStats"${statsOpen ? ' open' : ''}><summary data-tap="words-stats">${fi('bars')}<b>统计和复习预测</b><span class="wp-r">在学 ${o.learning} · 已掌握 ${o.mastered}${est ? ` · 词汇量约 ${est.toLocaleString()}` : ''}</span></summary>
+      ${none ? '' : `<details class="fold wp-stats" id="vStats"${statsOpen ? ' open' : ''}><summary data-tap="words-stats">${fi('bars')}<b>统计和复习预测</b><span class="wp-r">在学 ${o.learning} · 已掌握 ${o.mastered}${est != null ? ` · 词汇量约 ${est.toLocaleString()}` : ''}</span></summary>
         <div class="stack-s wp-stats-in">
         <div class="stat-grid"><div class="card sunk stat"><b>${o.mastered}</b><span class="tiny muted">已掌握</span></div><div class="card sunk stat"><b>${o.learning}</b><span class="tiny muted">学习中</span></div>
-          <div class="card sunk stat"><b>${est ? est.toLocaleString() : '—'}</b><span class="tiny muted">${est ? '词汇量估计' : '<a class="link" href="#/vocab/test">测词汇量</a>'}</span></div></div>
+          <div class="card sunk stat"><b>${est != null ? est.toLocaleString() : '—'}</b><span class="tiny muted">${est != null ? '词汇量估计' : '<a class="link" href="#/vocab/test">测词汇量</a>'}</span></div></div>
         <div class="row between"><b class="small">未来 7 天的复习量</b><span class="tiny muted">按你的记忆情况算出</span></div>
         ${o.forecast.some(Boolean) ? `<div class="forecast" aria-label="未来 7 天复习量">${o.forecast.map((v, k) => { const d = new Date(start.getTime() + k * 864e5); return `<div><span class="n">${v || ''}</span><i data-h="${v / maxF * 100}"></i><span class="tiny muted">${k === 0 ? '今天' : k === 1 ? '明天' : '周' + '日一二三四五六'[d.getDay()]}</span></div>`; }).join('')}</div>`
           : '<p class="muted tiny">开始学习后，这里会显示每天大约要复习多少个。</p>'}

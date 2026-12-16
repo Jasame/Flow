@@ -312,6 +312,40 @@ class VocabTests(unittest.TestCase):
         self.assertTrue(vs.score_test(self.c, 1, {'answers': bad})[0]['guessing'])
         self.assertEqual(self.c.total_changes, before)
 
+    def test_vocab_zero_is_a_valid_first_assessment(self):
+        import ability_radar as ar
+        answers = dict.fromkeys(vs.test_items(seed=7)['items'], False)
+        result, code = vs.score_test(self.c, 1, {'answers': answers})
+        self.assertEqual((code, result['guessing'], result['estimate']), (200, False, 0))
+        self.assertEqual(vs.last_test(self.c, 1), {'estimate': 0, 'skip_rank': 0, 'suggest': 'core'})
+        self.assertEqual(ar.current(self.c, 1)['vocab']['index'], 0)
+        self.assertIsNone(vs.last_test(self.c, 2))
+
+    def test_vocab_zero_replaces_high_result_before_and_after_plan_creation(self):
+        import ability_radar as ar
+        items = vs.test_items(seed=7)['items']
+        plan = {'book': 'ielts', 'daily_new': 10}
+        for uid in (1, 2):
+            with self.subTest(existing_plan=uid == 2):
+                if uid == 2:
+                    vs.save_plan(self.c, uid, plan)
+                high, _ = vs.score_test(self.c, uid, {'answers': {w: w not in vs.PSEUDO for w in items}})
+                self.assertGreater(high['skip_rank'], 0)
+                vs.score_test(self.c, uid, {'answers': dict.fromkeys(items, False)})
+                before = self.c.total_changes
+                self.assertTrue(vs.score_test(self.c, uid, {'answers': dict.fromkeys(items, True)})[0]['guessing'])
+                self.assertEqual(self.c.total_changes, before)
+                if uid == 1:
+                    vs.save_plan(self.c, uid, plan)
+                o = vs.overview(self.c, uid)
+                p = o['plan']
+                self.assertEqual((p['estimate'], p['test_skip'], p['skip_rank'], p['suggest']), (0, 0, 0, 'core'))
+                self.assertEqual(next(b['skippable'] for b in o['books'] if b['id'] == 'ielts'), 0)
+                self.assertEqual(vs.last_test(self.c, uid)['estimate'], 0)
+                self.assertEqual(ar.current(self.c, uid)['vocab']['index'], 0)
+                self.assertEqual(self.c.execute("SELECT count(*) FROM next_assess WHERE user_id=? AND skill='vocab'",
+                                                (uid,)).fetchone()[0], 2)
+
     def test_vocab_test_estimate_corrects_for_guessing(self):
         items = vs.test_items(seed=1)['items']
         self.assertGreaterEqual(len(items), 40)
