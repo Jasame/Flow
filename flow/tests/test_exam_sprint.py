@@ -180,6 +180,18 @@ class SprintTests(unittest.TestCase):
         self.assertEqual(cd['left'], before - 30)
         self.assertEqual(cd['week_avg'], round(30 / 7, 1))  # really learned in the last seven days
 
+    def test_plan_names_one_grammar_point_and_counts_all_candidates(self):
+        self.goal('cet6', 20)
+        points = ['voice-causative', 'subjunctive-wish', 'modal-obligation', 'link-purpose',
+                  'prep-time-place', 'prep-pattern', 'tense-perfect']
+        for count in (1, 2, 7):
+            name = 'have / get something done'
+            with patch.object(nx.GB, 'mix_nodes', return_value=points[:count]), \
+                    patch.object(sp, 'grammar_nodes', return_value=points[:count]):
+                steps = {s['key']: s for s in nx.home(self.c, 1)['path']['steps']}
+            self.assertEqual(steps['grammar']['title'], '语法混合复习：' + name + (f'等{count}个点' if count > 1 else ''))
+            self.assertEqual(steps['exam-grammar']['title'], '考点语法：' + name + (f'等{min(6, count)}个点' if count > 1 else ''))
+
     def test_home_and_plan_add_the_weekly_set_and_grammar_in_the_last_four_weeks(self):
         self.goal('cet6', 40)
         h = nx.home(self.c, 1)
