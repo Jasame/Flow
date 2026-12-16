@@ -181,7 +181,7 @@ class VocabTests(unittest.TestCase):
         # a frequency book skips nothing by the test (the test points to the right book instead): nothing taken out
         vs.save_plan(self.c, 2, {'book': 'mid', 'daily_new': 10})
         queued = vs.queue(self.c, 2)['items']
-        vs.score_test(self.c, 2, {'answers': {w: True for w in vs.test_items(2)['items']}})
+        vs.score_test(self.c, 2, {'answers': {w: w not in vs.PSEUDO for w in vs.test_items(2)['items']}})
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=2 AND source='book'").fetchone()[0], len(queued))
         # 跳过已认识的 turned off and on again on the plan page: the same words go when it is back on
         vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10, 'skip_known': False})
@@ -190,7 +190,7 @@ class VocabTests(unittest.TestCase):
         self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE user_id=1 AND norm='people'").fetchone())
 
     def test_skip_can_be_turned_off_and_a_later_plan_change_keeps_it(self):
-        vs.score_test(self.c, 1, {'answers': {w: True for w in vs.test_items(2)['items']}})  # all known: large skip, guessing corrected
+        vs.score_test(self.c, 1, {'answers': {w: w not in vs.PSEUDO for w in vs.test_items(2)['items']}})  # all real words known
         vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'skip_known': False})
         self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 0)
         self.assertGreater(vs.plan(self.c, 1)['test_skip'], -1)
@@ -256,6 +256,95 @@ class VocabTests(unittest.TestCase):
         self.assertEqual(vs.mode(row(stability=8)), 'recall')
         self.assertEqual(vs.mode(row(stability=40)), 'spell')
         self.assertEqual(vs.mode(row(kind='phrase', text='make it', context='We can make it.')), 'cloze')
+
+    def test_vocab_excess_fake_claims_do_not_change_evidence_plan_or_queue(self):
+        items = vs.test_items(seed=1)['items']
+        fakes = [w for w in items if w in vs.PSEUDO]
+        self.assertEqual(len(fakes), 6)
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        self.assertTrue(vs.queue(self.c, 1)['items'])
+        before = self.c.total_changes
+        for beta in (True, False):
+            for count in (2, 5, 6):
+                answers = {w: w not in fakes[count:] for w in items}
+                for uid in (1, 2, None):
+                    with self.subTest(beta=beta, count=count, uid=uid), patch.object(nx, 'phase1', return_value=beta):
+                        r, code = vs.score_test(self.c, uid, {'answers': answers})
+                        self.assertEqual(code, 200)
+                        self.assertTrue(r['guessing'])
+                        self.assertEqual((r['estimate'], r['skip_rank'], r['ceiling']), (0, 0, False))
+                        self.assertFalse(any(r['bands'].values()))
+                        self.assertNotEqual(r['suggest'], 'gre')
+                        self.assertEqual(self.c.total_changes, before)
+        self.assertIsNone(vs.last_test(self.c, 2))
+
+    def test_vocab_unusable_answers_cannot_set_a_level(self):
+        items = vs.test_items(seed=7)['items']
+        real = {w: True for w in items if w not in vs.PSEUDO}
+        fakes = [w for w in items if w in vs.PSEUDO]
+        before = self.c.total_changes
+        for answers in (real, {**real, **dict.fromkeys(fakes, 'false')},
+                        {**dict.fromkeys(real, 'false'), **dict.fromkeys(fakes, False)}):
+            self.assertEqual(vs.score_test(self.c, 1, {'answers': answers})[1], 400)
+        # One of four exceeds 20%, one of five is still a valid test.
+        answers = {**real, **dict.fromkeys(fakes[:4], False), fakes[0]: True}
+        self.assertTrue(vs.score_test(self.c, 1, {'answers': answers})[0]['guessing'])
+        self.assertEqual(self.c.total_changes, before)
+        answers[fakes[4]] = False
+        self.assertFalse(vs.score_test(self.c, 1, {'answers': answers})[0]['guessing'])
+        self.assertTrue(vs.last_test(self.c, 1))
+
+    def test_vocab_high_scorer_can_miss_one_fake_and_bad_retest_preserves_result(self):
+        items = vs.test_items(seed=2)['items']
+        fakes = [w for w in items if w in vs.PSEUDO]
+        for count in (0, 1):
+            answers = {w: w not in fakes[count:] for w in items}
+            r, code = vs.score_test(self.c, 1, {'answers': answers})
+            self.assertEqual(code, 200)
+            self.assertFalse(r['guessing'])
+            self.assertEqual((r['skip_rank'], r['suggest'], r['ceiling']), (vs.BEYOND, 'gre', True))
+            self.assertGreater(r['estimate'], 18000)
+        self.assertEqual(vs.last_test(self.c, 1)['estimate'], r['estimate'])
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        before = self.c.total_changes
+        # Even a low estimate from an unreliable retest must not reset a previous skip.
+        bad = {w: w in fakes[:2] for w in items}
+        self.assertTrue(vs.score_test(self.c, 1, {'answers': bad})[0]['guessing'])
+        self.assertEqual(self.c.total_changes, before)
+
+    def test_vocab_zero_is_a_valid_first_assessment(self):
+        import ability_radar as ar
+        answers = dict.fromkeys(vs.test_items(seed=7)['items'], False)
+        result, code = vs.score_test(self.c, 1, {'answers': answers})
+        self.assertEqual((code, result['guessing'], result['estimate']), (200, False, 0))
+        self.assertEqual(vs.last_test(self.c, 1), {'estimate': 0, 'skip_rank': 0, 'suggest': 'core'})
+        self.assertEqual(ar.current(self.c, 1)['vocab']['index'], 0)
+        self.assertIsNone(vs.last_test(self.c, 2))
+
+    def test_vocab_zero_replaces_high_result_before_and_after_plan_creation(self):
+        import ability_radar as ar
+        items = vs.test_items(seed=7)['items']
+        plan = {'book': 'ielts', 'daily_new': 10}
+        for uid in (1, 2):
+            with self.subTest(existing_plan=uid == 2):
+                if uid == 2:
+                    vs.save_plan(self.c, uid, plan)
+                high, _ = vs.score_test(self.c, uid, {'answers': {w: w not in vs.PSEUDO for w in items}})
+                self.assertGreater(high['skip_rank'], 0)
+                vs.score_test(self.c, uid, {'answers': dict.fromkeys(items, False)})
+                before = self.c.total_changes
+                self.assertTrue(vs.score_test(self.c, uid, {'answers': dict.fromkeys(items, True)})[0]['guessing'])
+                self.assertEqual(self.c.total_changes, before)
+                if uid == 1:
+                    vs.save_plan(self.c, uid, plan)
+                o = vs.overview(self.c, uid)
+                p = o['plan']
+                self.assertEqual((p['estimate'], p['test_skip'], p['skip_rank'], p['suggest']), (0, 0, 0, 'core'))
+                self.assertEqual(next(b['skippable'] for b in o['books'] if b['id'] == 'ielts'), 0)
+                self.assertEqual(vs.last_test(self.c, uid)['estimate'], 0)
+                self.assertEqual(ar.current(self.c, uid)['vocab']['index'], 0)
+                self.assertEqual(self.c.execute("SELECT count(*) FROM next_assess WHERE user_id=? AND skill='vocab'",
+                                                (uid,)).fetchone()[0], 2)
 
     def test_vocab_test_estimate_corrects_for_guessing(self):
         items = vs.test_items(seed=1)['items']

@@ -183,6 +183,14 @@ class RadarTests(unittest.TestCase):
         # the level ranges are worked out from these (G1-rules §6.3); the 正式版 keeps what it always has
         words = {w: True for w in [w for _, w in vs.book_words()['core'][:5]] + list(vs.PSEUDO)[:1]}
         words.update({w: False for w in [w for _, w in vs.book_words()['core'][5:8]] + list(vs.PSEUDO)[1:4]})
+        # The original 1/4 fixture is above the threshold and must no longer feed the radar.
+        for beta in (False, True):
+            with patch.object(nx, 'phase1', return_value=beta):
+                before = self.c.total_changes
+                invalid, code = vs.score_test(self.c, 1, {'answers': words})
+                self.assertEqual((code, invalid['guessing'], invalid['skip_rank']), (200, True, 0))
+                self.assertEqual(self.c.total_changes, before)
+        words[list(vs.PSEUDO)[4]] = False  # 1/5 is valid, including the per-band counts below
         t = GB.placement_items(self.c, seed=2)['items']
         right = lambda i: self.c.execute('SELECT answer FROM questions WHERE id=?', (i['id'],)).fetchone()[0]
         answers = [{'question': i['id'], 'choice': right(i)} for i in t[:5]] + [{'question': i['id'], 'choice': None} for i in t[5:8]]
@@ -197,7 +205,7 @@ class RadarTests(unittest.TestCase):
             if not beta:
                 self.assertEqual((sorted(vocab), sorted(grammar)), (['estimate', 'skip_rank', 'suggest'], ['scores']))
         self.assertEqual(grammar['levels'], {'A2': {'right': 4, 'of': 4}, 'B1': {'right': 1, 'of': 4}})  # as 阅读 and 听力 keep theirs
-        self.assertEqual((vocab['per']['core'], vocab['per']['beyond'], vocab['fake']), ([5, 8], [0, 0], [1, 4]))
+        self.assertEqual((vocab['per']['core'], vocab['per']['beyond'], vocab['fake']), ([5, 8], [0, 0], [1, 5]))
         self.assertEqual(vocab['sizes']['core'], len(vs.book_words()['core']))
         self.assertEqual(sorted(vocab['sizes']), sorted(vocab['per']))
         self.assertFalse([w for w in words if f'"{w}"' in json.dumps(vocab)])  # counts, never which words

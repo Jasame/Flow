@@ -10,6 +10,7 @@ TEXT = 'Synthetic guest essay C1.'
 # Keep first reopens independent. A successful read can migrate or consume the source.
 # name, login response ID, home ID, storage fault, expected editor after login, reopens
 CASES = [
+    ('guessing', 7, 7, 'none', 'essay', [(7, 'essay')]),
     ('handoff', 7, 7, 'none', 'essay', [(7, 'essay'), (8, 'blank')]),
     ('other-first', 7, 7, 'none', 'essay', [(8, 'blank'), (7, 'essay')]),
     ('cold-unbound', None, 0, 'none', None, [(7, 'blank')]),
@@ -52,7 +53,7 @@ def check(browser, assets, case):
     name, login_id, home_id, fault, first, reopens = case
     retry = name in ('login-lost-other', 'home-lost-same', 'login-401-same')
     rejected = name in ('mismatch', 'missing-id', 'missing-id-no-draft')
-    sync_probe = rejected or retry or name in ('handoff', 'offline-before-send')
+    sync_probe = rejected or retry or name in ('handoff', 'offline-before-send', 'guessing')
     uid = 7 if name == 'signed-refresh' else 0
     events, errors, observations = [], [], []
     ctx = browser.new_context(service_workers='block', reduced_motion='reduce')
@@ -90,6 +91,8 @@ def check(browser, assets, case):
             return route.fulfill(json=reply)
         if sync_probe and req.method == 'POST' and path == '/api/next/vocab/test':
             if uid == 0:
+                if req.post_data_json['answers'] == {'fixture': False}:
+                    return route.fulfill(json=dict(guessing=True, estimate=0, bands={}, suggest='core'))
                 return route.fulfill(json=dict(estimate=1200, bands={}, suggest='basic', titles={}))
             events.append('sync')
             if req.post_data_json != {'answers': {'fixture': True}}:
@@ -155,8 +158,19 @@ def check(browser, assets, case):
             # A different unbound result on disk must never replace the test
             # taken here or be sent after the original login response was lost.
             page.evaluate("location.hash = '#/vocab/test'")
-            page.click('.vtest [data-a="1"]')
-            page.wait_for_selector('#useBook')
+            if name != 'guessing':
+                page.click('.vtest [data-a="1"]')
+                page.wait_for_selector('#useBook')
+            if name in ('guessing', 'handoff'):
+                # A rejected first attempt transfers nothing. A rejected retest
+                # must leave the earlier valid guest answers intact.
+                if name == 'handoff':
+                    page.click('#retest')
+                page.click('.vtest [data-a="0"]')
+                page.wait_for_selector('.done-card #retest')
+                assert not page.locator('#useBook, .vt-bands, .done-card .huge').count()
+                page.click('#retest')
+                page.wait_for_selector('.vtest [data-a]')
             page.evaluate("location.hash = '#/write'")
             page.wait_for_selector('#wrIn')
         if name != 'missing-id-no-draft':
@@ -224,7 +238,7 @@ def check(browser, assets, case):
                 observations.append(f"sync={events.count('sync')} welcome={page.evaluate('window.welcomed')}")
                 if rejected and not page.evaluate("localStorage.getItem('flow-next-guest-test')"):
                     errors.append('unverified login discarded pending sync')
-                expected_sync = 0 if rejected or name == 'login-lost-other' else 1
+                expected_sync = 0 if rejected or name in ('login-lost-other', 'guessing') else 1
                 if events.count('sync') != expected_sync:
                     errors.append('incorrect vocabulary handoff count')
                 if not rejected and not page.evaluate('window.welcomed'):
