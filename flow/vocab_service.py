@@ -1936,17 +1936,25 @@ def score_test(c, uid, data):
     per = {k: [0, 0] for k in (*BOOKS, 'beyond')}
     fake = [0, 0]
     for w, yes in answers.items():
+        if not isinstance(yes, bool):
+            return {'error': '测试结果不完整'}, 400
         w = str(w).lower()[:40]
         if w in PSEUDO and w not in real:
             fake[0] += bool(yes); fake[1] += 1
         elif w in band_of:
             per[band_of[w]][0] += bool(yes); per[band_of[w]][1] += 1
-    fa = fake[0] / fake[1] if fake[1] else 0
+    if not fake[1] or not any(n for _, n in per.values()):
+        return {'error': '测试结果不完整'}, 400
+    ar = __import__('ability_radar')
+    fa = fake[0] / fake[1]
+    guessing = fa > ar.FAKE_MAX
+    # With every real word claimed, (1 - fa) / (1 - fa) still gives full marks.
+    # Keep the all-yes response shape for older clients, but never apply an invalid test.
     sizes = {**{k: len(book_words()[k]) for k in BOOKS}, 'beyond': len(deep)}
     known = {}
     for k, (y, n) in per.items():
         p = y / n if n else 0
-        known[k] = max(0.0, (p - fa) / (1 - fa)) if fa < 1 else 0.0  # correct for guessing
+        known[k] = max(0.0, (p - fa) / (1 - fa)) if not guessing else 0.0  # correct only reliable tests
     estimate = int(round(sum(known[k] * sizes[k] for k in sizes), -2))
     suggest = next((k for k in BOOKS if known[k] < 0.8), None)
     # Past the frequency books: GRE when the rare band is already half known, otherwise the last frequency book.
@@ -1957,12 +1965,11 @@ def score_test(c, uid, data):
         if known[k] < 0.85:
             break
         skip_rank = hi
-    if uid:
+    if uid and not guessing:
         c.execute('UPDATE next_vocab_plans SET estimate=?, skip_rank=?, test_skip=?, suggest=?, updated=? WHERE user_id=?',
                   (estimate, skip_rank, skip_rank, suggest, time.time(), uid))
         drop_skipped(c, uid)
         c.commit()
-        ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
         # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)
         ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest,
                   # 内测版: [known, asked] of each list and of the made-up words, and how long each list was that day: the
@@ -1970,7 +1977,7 @@ def score_test(c, uid, data):
                   **({'per': per, 'fake': fake, 'sizes': sizes} if nx.phase1() else {})})
     return {'estimate': estimate, 'suggest': suggest, 'bands': {k: round(v, 2) for k, v in known.items()}, 'ceiling': ceiling,
             'titles': {**{b['id']: b['title'] for b in registry()}, 'beyond': '超纲难词'},
-            'guessing': fa > 0.2, 'skip_rank': skip_rank}, 200
+            'guessing': guessing, 'skip_rank': skip_rank}, 200
 
 
 def import_words(c, uid, data):
