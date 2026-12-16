@@ -149,6 +149,9 @@
       if (!w) { tail = chat.lastElementChild; if (!atEnd) { atEnd = true; mark(); } return; }
       const wait = hold - Date.now();
       if (atEnd && wait > 0) { clearTimeout(later); later = setTimeout(soon, wait + 20); return; }  // a new line too: the page moved under a finger stops it dead
+      // A status-bar tap can move Safari before it delivers scroll. Account for
+      // that move before seen() replaces the reference or a new sentence follows.
+      if (atEnd && (vv ? vv.pageTop : scrollY) < lastY - 24) scrolled();
       const fresh = w.m !== tail, ai = chat.querySelectorAll('.msg.ai > .b'), n = ai.length, len = n ? ai[n - 1].textContent.length : 0;
       if (n < tailN) news = false;  // taken away again: the turn failed
       else if (!atEnd && (n > tailN || len > tailLen) && w.under > 1) news = true;

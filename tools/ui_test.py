@@ -4126,6 +4126,76 @@ def speak_bar_check(browser):
             seen.append(pg.evaluate(READ))
         return ctx, pg, seen, errors
     clear = lambda x: x['ai'] and x['bottom'] <= x['bar'] + 1 and x['mid']
+    # Safari can move before it delivers scroll. Hold the notification until
+    # the incoming sentence has had a layout frame, then deliver it.
+    ctx, pg, seen, errors = talk(1180, 820, True, en=True)
+    pg.wait_for_timeout(1100)
+    start = pg.evaluate('scrollY')
+    pg.evaluate("""() => {
+      const stop = e => e.stopImmediatePropagation();
+      window.addEventListener('scroll', stop, true);
+      scrollBy(0, -360);
+      document.querySelector('#chat .msg.ai:last-child .b').append(' Another sentence.');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.removeEventListener('scroll', stop, true);
+        window.dispatchEvent(new Event('scroll'));
+      }));
+    }""")
+    pg.wait_for_timeout(450)
+    pos = pg.evaluate('scrollY')
+    check(dev, 'Status bar: late scroll notification during a reply keeps the earlier text in sight',
+          start > 360 and pos <= start - 350 and pg.is_visible('.dlg-new') and not errors, (start, pos, errors))
+    ctx.close()
+
+    ctx, pg, seen, errors = talk(1024, 768, True)
+    pg.wait_for_timeout(1100)
+    # A button in the bar starts the own-scroll window. Move the reference
+    # line down too, so scroll anchoring alone cannot explain the change.
+    back = pg.evaluate("""() => {
+      document.querySelector('#dlgSend').click();
+      const before = scrollY;
+      scrollBy(0, -110); dispatchEvent(new Event('scroll'));
+      return [before - scrollY, !!document.querySelector('#chat').dataset.back];
+    }""")
+    check(dev, 'A bar action can move the page back without pausing follow', back == [110, False], back)
+    pg.evaluate("""() => {
+      scrollBy(0, 110); dispatchEvent(new Event('scroll'));
+      const m = [...document.querySelectorAll('#chat .msg.me')].pop();
+      m.replaceWith(m.cloneNode(true));
+    }""")
+    pg.wait_for_timeout(800)
+    # No scroll between the newly rendered learner line and a real move
+    # back. clear() must have measured the new line even though it fitted.
+    pg.evaluate('scrollBy(0, -170)')
+    pg.wait_for_timeout(160)
+    check(dev, 'A replacement line that fits is the next scroll reference',
+          pg.evaluate("document.querySelector('#chat').dataset.back === '1'") and not errors, errors)
+    ctx.close()
+
+    for w, h in ((1180, 820), (820, 1180)):
+        ctx, pg, seen, errors = talk(w, h, True, lines=6)
+        pg.evaluate("""() => {
+          document.querySelector('#dlgText').focus({preventScroll:true});
+          Object.defineProperty(visualViewport, 'height', {value:innerHeight - 340, configurable:true});
+          visualViewport.dispatchEvent(new Event('resize'));
+        }""")
+        pg.wait_for_timeout(1450)
+        y = pg.evaluate("""() => {
+          dispatchEvent(new Event('touchmove')); scrollBy(0,-360);
+          visualViewport.dispatchEvent(new Event('scroll')); return scrollY;
+        }""")
+        pg.wait_for_timeout(250)
+        pg.evaluate("document.querySelector('#chat .msg.ai:last-child .b').append(' Another reply.')")
+        pg.wait_for_timeout(500)
+        state = pg.evaluate("""() => {
+          const fits = s => {const b = document.querySelector(s).getBoundingClientRect();
+            return b.height > 0 && b.top >= 0 && b.bottom <= visualViewport.height + 1;};
+          return [scrollY, fits('#dlgText'), fits('#dlgSend'), fits('.dlg-new'), document.activeElement.id];
+        }""")
+        check(dev, f'Keyboard open {w}: reading back keeps the input and new reply button above the keyboard',
+              abs(state[0] - y) < 3 and state[1:] == [True, True, True, 'dlgText'] and not errors, (y, state, errors))
+        ctx.close()
+
     for name, w, h in (('upright 820×1180', 820, 1180), ('upright 768×1024', 768, 1024), ('sideways 1024×768', 1024, 768), ('sideways 1180×820', 1180, 820)):
         for typed in (False, True):
             ctx, pg, seen, errors = talk(w, h, typed)
