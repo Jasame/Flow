@@ -178,6 +178,9 @@
   .tv-plan .tv-step:is([href="#/mix"],[href^="#/mix/exam/"]) .n{width:22px;height:22px}
   .tv-plan .tv-step:is([href="#/mix"],[href^="#/mix/exam/"]) .m{font-size:var(--t-note)}
 }
+@media(max-width:359px){
+  .tv-plan .tv-step:is([href="#/mix"],[href^="#/mix/exam/"]) .t{display:block;-webkit-line-clamp:unset}
+}
 @media (min-width:420px) and (max-width:959px) and (max-height:500px){
   /* On a sideways phone, give the steps the entire height beside the plan summary. */
   .tv-dc.tv-plan{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:minmax(0,1fr) auto;column-gap:16px;padding:10px 14px}

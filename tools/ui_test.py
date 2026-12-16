@@ -6490,9 +6490,10 @@ PLAN_JS = r"""() => {
 # week-days bar's class and its spans became 6 px grey bars): the title and grey side inside the row, no filled bar except
 # the step's number, 44 px or more to tap. A step of 今天的计划 (必做) has its title on one line or two, whole: two since
 # 12-12 (97-today-views.css, .tv-plan .tv-step .t), so the time stays beside a long title. Every other row is one line.
+# Below 360px only grammar steps may grow past two lines.
 # title: put in the first step for this look, then taken back, so a short and a long one are seen whatever today's article is
 PLAN_ROWS_JS = """title => { const bad = [], seen = [], lines = {};
-  const first = document.querySelector('#view .today-plan .tv-plan .tv-step .t'), was = first && first.textContent;
+  const first = document.querySelector('#view .today-plan .tv-plan .tv-step .t, #view .today-plan.tv-plan .tv-step .t'), was = first && first.textContent;
   const sample = typeof title === 'object' && title, row = first && first.closest('.tv-step');
   const original = row && row.getAttribute('href'), time = row && row.querySelector('.m'), before = time && time.textContent;
   if (sample && row) { row.setAttribute('href', sample.href); time.textContent = sample.time; title = sample.title; }
@@ -6504,7 +6505,15 @@ PLAN_ROWS_JS = """title => { const bad = [], seen = [], lines = {};
     const tr = t.getBoundingClientRect();
     if (r.matches('.tv-plan .tv-step')) {
       const lh = parseFloat(getComputedStyle(t).lineHeight), n = Math.round(tr.height / lh); if (t === first) lines[state] = n;
-      if (!(n === 1 || n === 2) || Math.abs(tr.height - n * lh) > 1) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall, a line is ' + lh + 'px (one line or two)');
+      const wrap = innerWidth < 360 && r.matches('[href="#/mix"],[href^="#/mix/exam/"]');
+      if (n < 1 || (!wrap && n > 2) || Math.abs(tr.height - n * lh) > 1) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall, a line is ' + lh + 'px');
+      if (wrap) {
+        const plan = r.closest('.today-plan'), card = r.closest('.tv-plan').getBoundingClientRect();
+        const go = plan.querySelector('.go-next').getBoundingClientRect(), scroll = r.closest('.tv-scroll');
+        if (rr.left < card.left - 1 || rr.right > card.right + 1 || go.left < -1 || go.right > innerWidth + 1
+            || go.height < 44 || (scroll ? scroll.getBoundingClientRect().bottom : card.bottom) > go.top + 1
+            || (scroll && go.bottom > card.bottom + 1)) bad.push(name + ': plan row or button outside its space');
+      }
       if (t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1)
         bad.push(name + ': title cut off, needs ' + t.scrollWidth + 'x' + t.scrollHeight + ', has ' + t.clientWidth + 'x' + t.clientHeight);
     } else if (tr.height < 16 || tr.height > 30) bad.push(name + ': title ' + Math.round(tr.height) + 'px tall (one line)');
@@ -6518,7 +6527,7 @@ PLAN_ROWS_JS = """title => { const bad = [], seen = [], lines = {};
     [...r.querySelectorAll('span, b, i')].filter(e => !e.classList.contains('n') && !e.closest('.n') && !e.classList.contains('ai-mark') && fill(e)).forEach(e => bad.push(name + ': a filled bar ' + e.className + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)));
     if (rr.height < 44) bad.push(name + ': row ' + Math.round(rr.height) + 'px tall'); };
   const folds = [...document.querySelectorAll('#view .today-plan details:not([open])')]; folds.forEach(d => { d.open = true; });  // 还有时间的话 too
-  const rows = [...document.querySelectorAll('#view .today-plan .tv-step, #view .today-plan .tv-row')];
+  const rows = sample && sample.narrow && row ? [row] : [...document.querySelectorAll('#view .today-plan .tv-step, #view .today-plan .tv-row')];
   rows.forEach(r => one(r, r.classList.contains('done') ? 'done' : 'to do'));
   rows.filter(r => !r.classList.contains('done')).forEach(r => { r.classList.add('done'); one(r, 'marked done'); r.classList.remove('done'); });
   folds.forEach(d => { d.open = false; });
@@ -6531,6 +6540,22 @@ TODAY_VIEW_SET = "([v, c]) => fetch('/api/next/today-view', {method: 'POST', hea
 
 def progress_run(pw):
     dev = 'progress'
+
+    def grammar_rows(page, label, narrow=False):
+        for href, title, minutes in (('#/mix', '语法混合复习：have / get something done等44个点', '约 3 分钟'),
+                                     ('#/mix/exam/cet6', '考点语法：动词、形容词与介词的搭配等6个点', '约 4 分钟'),
+                                     ('#/mix', 'Mix: Non-defining relative clauses (44)', 'About 3 min'),
+                                     ('#/mix/exam/cet6', 'Exam: Non-defining relative clauses (6)', 'About 4 min')):
+            rows = page.evaluate(PLAN_ROWS_JS, dict(href=href, title=title, time=minutes, narrow=narrow))
+            check(dev, f'{label}: {title} and {minutes} both fit', rows['lines'] and not rows['bad'], rows)
+
+    def narrow_grammar(page, label, width, height):
+        page.set_viewport_size({'width': 320, 'height': 820})
+        page.wait_for_timeout(800)
+        grammar_rows(page, label + ' resized to 320', narrow=True)
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_timeout(300)
+
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
     try:
         for size, (w, h) in PROGRESS_SIZES.items():
@@ -6592,12 +6617,9 @@ def progress_run(pw):
                     rows = ex.evaluate(PLAN_ROWS_JS, title)
                     check(dev, f'{tag}: the plan with 「{title}」 as a step: {"two lines" if want == {2} else "one line" if want == {1} else "one line or two"}, whole, the row and the others still right',
                           rows['lines'] and set(rows['lines']) <= want and not rows['bad'], rows)
-                for href, title, minutes in (('#/mix', '语法混合复习：have / get something done等44个点', '约 3 分钟'),
-                                             ('#/mix/exam/cet6', '考点语法：动词、形容词与介词的搭配等6个点', '约 4 分钟'),
-                                             ('#/mix', 'Mix: Non-defining relative clauses (44)', 'About 3 min'),
-                                             ('#/mix/exam/cet6', 'Exam: Non-defining relative clauses (6)', 'About 4 min')):
-                    rows = ex.evaluate(PLAN_ROWS_JS, dict(href=href, title=title, time=minutes))
-                    check(dev, f'{tag}: {title} and {minutes} both fit', rows['lines'] and not rows['bad'], rows)
+                grammar_rows(ex, tag)
+                if w == 390:
+                    narrow_grammar(ex, tag + ' list', w, h)
                 ec.close()
                 path = home['path']; plan = pg.evaluate(PLAN_JS)
                 ring = pg.get_attribute('#view .today-plan .tp-count', 'aria-label') or ''
@@ -6632,6 +6654,8 @@ def progress_run(pw):
                 with pg.expect_response(lambda r: '/api/next/today-view' in r.url):
                     pg.click('.vt-today [data-today-view="cards"]')
                 pg.wait_for_selector('#tvDeck', timeout=8000); pg.wait_for_timeout(300)
+                if w == 390:
+                    narrow_grammar(pg, tag + ' cards', w, h)
                 deck = pg.evaluate(DECK_JS)
                 keys = [k for k in ('plan', 'week', 'line', 'mine', 'news', 'extra') if k in deck['keys']]
                 n = len(deck['keys']); k_plan = 0
