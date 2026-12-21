@@ -3177,3 +3177,10 @@
   - #988 词汇量测试：误选假词过多时提示重测，保留原计划和新卡（单词、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49721535559
+
+### b391 · 2026-12-21 12:36
+- main `2e46bd3`，构建 `a9fbe09`
+- 新合并的 PR（自 b390 起）：
+  - #991 正式版更新记录：12 月 21 日口语、语法复习与词汇测评（内容）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/50729225388
