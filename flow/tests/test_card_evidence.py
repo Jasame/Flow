@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, card_evidence as ce, next_service as nx, vocab_service as vs  # noqa: E402
-import class_service, growth_report, progress_service as ps  # noqa: E402
+import class_service, growth_report, history_service, progress_service as ps  # noqa: E402
 
 DAY = 86400
 
@@ -104,6 +104,35 @@ class CardEvidenceTests(unittest.TestCase):
         self.assertIsNone(led['first_attempt'])          # as if never answered ...
         self.assertIsNotNone(led['first_revealed'])      # ... but the answer was on screen
 
+    def answer(self, cid, mode, op):
+        """Due again, answered: (first, seen_answer) of its row."""
+        self.c.execute('UPDATE next_cards SET due=0 WHERE id=?', (cid,)); self.c.commit()
+        self.rate(cid, 'good', mode=mode, operation_id=op)
+        r = self.rows(cid)[-1]
+        return r['first'], r['seen_answer']
+
+    def test_after_all_records_are_deleted_an_answered_card_is_still_an_old_one(self):
+        # 删除全部记录 empties item_ledger and keeps a word card's answers (B1, 2026-12-15)
+        cid = self.card('commute')
+        self.assertEqual(self.answer(cid, 'recognize', 'f-1'), (1, 0))
+        self.assertEqual(history_service.delete_all(self.c, 1, {'mistakes': False})[1], 200)
+        self.assertIsNone(self.ledger('cf:commute:recognize'))
+        self.assertEqual(self.answer(cid, 'recognize', 'f-2'), (0, 1))
+        self.assertEqual(self.answer(cid, 'spell', 'f-3'), (1, 0))  # spelling it is new still
+
+    def test_a_card_reviewed_before_these_records_began_is_an_old_one(self):
+        old, unsaid, read = self.card('gather'), self.card('fetch'), self.card('borrow')
+        self.beta = False  # an older version, or the 正式版: no evidence written
+        self.rate(old, 'good', mode='recognize', operation_id='g-1')
+        self.rate(unsaid, 'good')  # a page that did not say how it asked: it may have been any way
+        self.assertEqual(self.rows(old) + self.rows(unsaid), [])
+        self.c.execute("INSERT INTO next_reviews(user_id,card,rating,created,mode) VALUES(1,?,'lookup',?,'reading')", (read, time.time() - DAY))
+        self.beta = True
+        self.assertEqual(self.answer(old, 'recognize', 'g-2'), (0, 1))
+        self.assertEqual(self.answer(old, 'recall', 'g-3'), (1, 0))
+        self.assertEqual(self.answer(unsaid, 'recall', 'g-4'), (0, 1))
+        self.assertEqual(self.answer(read, 'recognize', 'g-5'), (1, 0))  # looked up while reading: no answer to the card
+
     def test_a_late_offline_answer_says_so(self):
         cid = self.card('commute')
         self.rate(cid, 'good', mode='recognize', operation_id='l-1', at=int(time.time() - 30 * DAY))
@@ -113,6 +142,28 @@ class CardEvidenceTests(unittest.TestCase):
         self.rate(cid2, 'good', mode='recognize', operation_id='l-2', at=at)
         [r] = self.rows(cid2)
         self.assertEqual((r['created'], __import__('json').loads(r['details'])), (at, {'rating': 'good'}))
+
+    def test_an_answer_another_device_has_overtaken_is_late(self):
+        cid, now = self.card('commute'), time.time()
+        self.rate(cid, 'good', mode='recognize', operation_id='o-1', at=int(now - 60))
+        self.rate(cid, 'good', mode='recognize', operation_id='o-2', at=int(now - 2 * DAY))  # given before it, sent after
+        r = self.rows(cid)[1]
+        self.assertEqual(__import__('json').loads(r['details']), {'rating': 'good', 'late': 1})
+        self.assertGreaterEqual(r['created'], now)
+
+    def test_a_phone_with_a_wrong_clock(self):
+        load, now = __import__('json').loads, time.time()
+        with patch('time.time', lambda: now):
+            for word, clock in (('commute', -2 * DAY), ('gather', 2 * DAY), ('fetch', -40 * DAY)):
+                cid = self.card(word)
+                self.rate(cid, 'good', mode='recognize', operation_id='w-' + word, at=int(now + clock), sent=now + clock + 0.5)
+                [r] = self.rows(cid)  # answered online: just now, and not late
+                self.assertLess(abs(r['created'] - now), 2, word)
+                self.assertEqual((load(r['details']), r['first'], r['seen_answer']), ({'rating': 'good'}, 1, 0), word)
+            cid = self.card('borrow')  # a page that does not say when it sent it, its clock ahead: no telling when, so late
+            self.rate(cid, 'good', mode='recognize', operation_id='w-borrow', at=int(now + 2 * DAY))
+            [r] = self.rows(cid)
+            self.assertEqual((r['created'], load(r['details'])), (now, {'rating': 'good', 'late': 1}))
 
     def test_the_round_given_is_issued(self):
         a, b = self.card('commute'), self.card('make the bus')
@@ -193,6 +244,10 @@ class NotOnTheMainSite(CardEvidenceTests):
     test_a_phrase_recall_has_no_first_letter_and_the_page_can_only_raise_the_help = None
     test_an_older_page_leaves_what_it_did_not_say_unknown = None
     test_a_replayed_answer_is_one_row_and_undo_takes_it_back = None
+    test_after_all_records_are_deleted_an_answered_card_is_still_an_old_one = None
+    test_an_answer_another_device_has_overtaken_is_late = None
+    test_a_phone_with_a_wrong_clock = None
+    test_a_card_reviewed_before_these_records_began_is_an_old_one = None
     test_a_late_offline_answer_says_so = None
     test_the_round_given_is_issued = None
     test_a_locked_database_does_not_hold_the_review_page_up = None

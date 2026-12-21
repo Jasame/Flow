@@ -18,6 +18,7 @@ import contextlib
 import sqlite3
 import time
 
+import event_service as ev
 import evidence_rules as ER
 
 CARD_KINDS = ('word', 'phrase', 'sentence')  # the word cards; mistake cards (fix, question, sound) are the grammar batches'
@@ -47,14 +48,6 @@ def surface(kind, text, mode):
     if mode in ('recall', 'cloze'):  # a word's recall front shows 「首字母 x · n 个字母」; a phrase's does not
         return 'card-recall-letter' if kind == 'word' and len(text or '') > 1 else 'card-recall'
     return None
-
-
-def _ledger(c, uid, fam, field, at, support=None):
-    c.execute('INSERT OR IGNORE INTO item_ledger(user_id, family) VALUES(?,?)', (uid, fam))
-    c.execute(f'UPDATE item_ledger SET {field}=MIN(COALESCE({field}, ?), ?) WHERE user_id=? AND family=?', (at, at, uid, fam))
-    if support is not None:
-        c.execute('UPDATE item_ledger SET max_support=MAX(COALESCE(max_support, ?), ?) WHERE user_id=? AND family=?',
-                  (support, support, uid, fam))
 
 
 def _expose(c, uid, card, fam, event, surf, op, at, level=None):
@@ -92,11 +85,18 @@ def issued(c, uid, rows, mode_of, now=None):
             m = mode_of(r)
             fam = family(r['norm'], m)
             _expose(c, uid, r['id'], fam, 'issued', surface(r['kind'], r['text'], m), op, now)
-            _ledger(c, uid, fam, 'first_issued', now)
+            ev._note(c, uid, fam, 'first_issued', now)
 
 
 def source(op, review_id):
     return f'review:{op}' if op else f'review-row:{review_id}'
+
+
+def _reviewed_before(c, uid, card, m, at, review_id):
+    """A review of the card in this mode from before these records began (a page from before 12-12 did not say its mode:
+    it may have been this one). It was answered, and its answer shown, then."""
+    return bool(c.execute('SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created<? AND id<>? AND (mode=? OR mode IS NULL) LIMIT 1',
+                          (uid, card, at, review_id, m)).fetchone())
 
 
 def answered(c, uid, r, data, rating, at, review_id, fallback_mode, late=False):
@@ -106,25 +106,22 @@ def answered(c, uid, r, data, rating, at, review_id, fallback_mode, late=False):
     told = data.get('mode') if data.get('mode') in MODES else None  # the mode the page showed; older pages do not say
     m = told or fallback_mode
     fam = family(r['norm'], m)
-    led = c.execute('SELECT first_revealed, first_attempt FROM item_ledger WHERE user_id=? AND family=?', (uid, fam)).fetchone()
-    first = 1 if not led or led['first_attempt'] is None else 0
-    seen = 1 if led and led['first_revealed'] is not None and led['first_revealed'] < at else 0
     surf = surface(r['kind'], r['text'], told) if told else None
     level = ER.support_level(surf, ER.client_level(data)) if surf else ER.support_level('legacy', ER.client_level(data))
     rule = m == 'spell'
     correct = (1 if rating == 'good' else 0) if rule else {'good': 1, 'again': 0}.get(rating)  # a self 模糊 is neither
     ms = data.get('ms') if isinstance(data.get('ms'), int) and 0 <= data.get('ms') < 3600000 else None
     src = source(data.get('operation_id'), review_id)
+    first, seen = ev.firsts(c, uid, fam, level, at, _reviewed_before(c, uid, r['id'], m, at, review_id))
     details = {'rating': rating}
     if late:
         details['late'] = 1  # sent from the offline queue after the window: booked when it arrived (G1-events §4)
-    __import__('event_service').record(
+    ev.record(
         c, uid, item(r['id']), src, 'card', item(r['id']), '', correct, ER.assisted(None, level), 'rule' if rule else 'self',
         details, at, support=level, first=first, family=fam, format=told, channel=('type' if rule else 'tap') if told else None,
         ms=ms, seen_answer=seen)
-    _ledger(c, uid, fam, 'first_attempt', at, level)
     _expose(c, uid, r['id'], fam, 'revealed', surf, src, at)
-    _ledger(c, uid, fam, 'first_revealed', at)
+    ev._note(c, uid, fam, 'first_revealed', at)
 
 
 def taken_back(c, uid, card, op, review_id):
