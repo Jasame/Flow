@@ -89,21 +89,33 @@ python3 tools/release_manifest.py --tools "$BUILD" > "$WT/TOOLS" 2>/dev/null || 
 TH=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$WT/TOOLS")
 printf '%s %s%s%s tag=%s%s tools=%s\n# %s%s %s: %s%s\n# Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.\n' \
   "$BUILD" "$MAN" "$E2E" "$REF" "$P" "$N" "$TH" "$P" "$N" "$BR" "$(git log -1 --format=%s "$SHA")" "$FROM" > "$WT/REQUEST"
-# The signature (ssh-keygen -Y sign; the namespaces keep the two keys' signatures apart). 语流: the owner's key, whose
-# private half stays in the Mac's keychain (ssh-agent); the 内测版: the key .github/workflows/beta.yml hands over in
-# FLOW_SIGN_KEY_FILE (a GitHub environment for main only). No key: the request goes out unsigned, and a server that
-# requires signatures refuses it.
+# The signature (ssh-keygen -Y sign; the namespaces keep the two keys' signatures apart). 语流: the owner's Secretive key
+# flow-release-touch (its private half never leaves the Mac's Secure Enclave; each signature asks for Touch ID), reached
+# through Secretive's agent for this one command only (FLOW_SIGN_AGENT); FLOW_SIGN_KEY=~/.ssh/flow-release.pub still
+# signs with the earlier keychain key through the default ssh-agent, until that key is retired. The 内测版: the key
+# .github/workflows/beta.yml hands over in FLOW_SIGN_KEY_FILE (a GitHub environment for main only). No key: the request
+# goes out unsigned, and a server that requires signatures refuses it.
 NS=flow-release; [ $P = b ] && NS=flow-beta-release
-KEY=${FLOW_SIGN_KEY_FILE:-}
+KEY=${FLOW_SIGN_KEY_FILE:-}; AGENT=""
 if [ -z "$KEY" ] && [ $P = r ]; then
-  KEY=${FLOW_SIGN_KEY:-$HOME/.ssh/flow-release.pub}
-  if [ "$(uname)" = Darwin ]; then ssh-add --apple-load-keychain -q 2>/dev/null || true; fi
+  KEY=${FLOW_SIGN_KEY:-$HOME/.ssh/flow-release-touch.pub}
+  if [ "$KEY" = "$HOME/.ssh/flow-release.pub" ]; then
+    if [ "$(uname)" = Darwin ]; then ssh-add --apple-load-keychain -q 2>/dev/null || true; fi
+  else
+    AGENT=${FLOW_SIGN_AGENT:-$HOME/Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data/socket.ssh}
+  fi
 fi
 rm -f "$WT/REQUEST.sig"; git -C "$WT" rm -q --cached --ignore-unmatch REQUEST.sig
 SIGNED=""
 if [ -n "$KEY" ] && [ -f "$KEY" ]; then
-  ssh-keygen -Y sign -q -f "$KEY" -n "$NS" "$WT/REQUEST" \
-    || { echo "could not sign REQUEST with $KEY ($NS): for 语流 the key must be in ssh-agent: ssh-add --apple-use-keychain ~/.ssh/flow-release"; exit 1; }
+  if [ -n "$AGENT" ]; then
+    echo "语流 $P$N: signing the request with $KEY: press Touch ID on the Mac"
+    SSH_AUTH_SOCK="$AGENT" ssh-keygen -Y sign -q -f "$KEY" -n "$NS" "$WT/REQUEST" \
+      || { echo "could not sign REQUEST with $KEY ($NS): check that Secretive is running, holds flow-release-touch, and Touch ID was pressed; the earlier key for now: FLOW_SIGN_KEY=~/.ssh/flow-release.pub"; exit 1; }
+  else
+    ssh-keygen -Y sign -q -f "$KEY" -n "$NS" "$WT/REQUEST" \
+      || { echo "could not sign REQUEST with $KEY ($NS): for 语流 the key must be in ssh-agent: ssh-add --apple-use-keychain ~/.ssh/flow-release"; exit 1; }
+  fi
   git -C "$WT" add REQUEST.sig; SIGNED=", signed ($NS)"
 else
   echo "note: $P$N goes out unsigned (no signing key${KEY:+ at $KEY}); a server that requires signatures refuses it"
